@@ -305,6 +305,42 @@ func TestNoChains(t *testing.T) {
 	}
 }
 
+// TestDocJumpSplit keeps the jump split example in doc.go honest.
+func TestDocJumpSplit(t *testing.T) {
+	t.Parallel()
+	n := new(Node[int])
+	n.Insert(mpp("2001:c00::/24"), 1)         // forces a node at depth 2, base 2001::/16
+	n.Insert(mpp("2001:db8:1:0:100::/72"), 2) // two prefixes below 2001:db8:1::/64,
+	n.Insert(mpp("2001:db8:1:0:200::/72"), 3) // a node at depth 8 behind a jump
+
+	want := "::/0 pfxs=[]\n" +
+		"  ~2001::/16 pfxs=[] fringe=2001:c00::/24\n" +
+		"  ~  ~2001:db8:1::/64 pfxs=[] fringe=2001:db8:1:0:100::/72 fringe=2001:db8:1:0:200::/72\n"
+	if got := dump(n, false); got != want {
+		t.Fatalf("before split, got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// the jump from depth 2 to depth 8 is split at depth 5, the old skip
+	// object hangs below the new node mid
+	n.Insert(mpp("2001:db8:9::/64"), 4)
+	want = "::/0 pfxs=[]\n" +
+		"  ~2001::/16 pfxs=[] fringe=2001:c00::/24\n" +
+		"  ~  ~2001:db8::/40 pfxs=[] leaf=2001:db8:9::/64\n" +
+		"  ~  ~  ~2001:db8:1::/64 pfxs=[] fringe=2001:db8:1:0:100::/72 fringe=2001:db8:1:0:200::/72\n"
+	if got := dump(n, false); got != want {
+		t.Fatalf("after split, got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// and back: deleting the new prefix merges mid away again
+	n.Delete(mpp("2001:db8:9::/64"))
+	want = "::/0 pfxs=[]\n" +
+		"  ~2001::/16 pfxs=[] fringe=2001:c00::/24\n" +
+		"  ~  ~2001:db8:1::/64 pfxs=[] fringe=2001:db8:1:0:100::/72 fringe=2001:db8:1:0:200::/72\n"
+	if got := dump(n, false); got != want {
+		t.Fatalf("after merge, got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestEdgeCases(t *testing.T) {
 	t.Parallel()
 	n4, n6 := new(Node[int]), new(Node[int])
