@@ -1,0 +1,205 @@
+// Copyright (c) 2026 Karl Gaissmaier
+// SPDX-License-Identifier: MIT
+
+package bart
+
+import (
+	"math/rand/v2"
+	"net/netip"
+	"runtime"
+	"testing"
+)
+
+// table2Bench is the common interface of Table and Table2 for the
+// side by side benchmarks.
+type table2Bench interface {
+	Insert(netip.Prefix, bool)
+	Delete(netip.Prefix)
+	Contains(netip.Addr) bool
+	Lookup(netip.Addr) (bool, bool)
+}
+
+func table2Impls() []struct {
+	name string
+	mk   func() table2Bench
+} {
+	return []struct {
+		name string
+		mk   func() table2Bench
+	}{
+		{"Table", func() table2Bench { return new(Table[bool]) }},
+		{"Table2", func() table2Bench { return new(Table2[bool]) }},
+	}
+}
+
+// hostPairs6 returns n random IPv6 host routes, in pairs that differ only in
+// the last bit: the worst case for Table without internal path compression.
+func hostPairs6(n int) []netip.Prefix {
+	prng := rand.New(rand.NewPCG(1, 2))
+	out := make([]netip.Prefix, 0, n)
+	for len(out) < n {
+		var a [16]byte
+		for i := range a {
+			a[i] = byte(prng.Uint32())
+		}
+		out = append(out, netip.PrefixFrom(netip.AddrFrom16(a), 128))
+		a[15] ^= 1
+		out = append(out, netip.PrefixFrom(netip.AddrFrom16(a), 128))
+	}
+	return out
+}
+
+func BenchmarkTable2FullMatch(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+		ips    []netip.Addr
+	}{
+		{"4", tier1.routes4(), tier1.matchIP4()},
+		{"6", tier1.routes6(), tier1.matchIP6()},
+	} {
+		for _, impl := range table2Impls() {
+			tbl := impl.mk()
+			for _, pfx := range ds.routes {
+				tbl.Insert(pfx, true)
+			}
+			b.Run(ds.name+"/Contains/"+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.Contains(ds.ips[i&mask])
+				}
+			})
+			b.Run(ds.name+"/Lookup/"+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.Lookup(ds.ips[i&mask])
+				}
+			})
+		}
+	}
+}
+
+func BenchmarkTable2FullMiss(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+		ips    []netip.Addr
+	}{
+		{"4", tier1.routes4(), tier1.missIP4()},
+		{"6", tier1.routes6(), tier1.missIP6()},
+	} {
+		for _, impl := range table2Impls() {
+			tbl := impl.mk()
+			for _, pfx := range ds.routes {
+				tbl.Insert(pfx, true)
+			}
+			b.Run(ds.name+"/Contains/"+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.Contains(ds.ips[i&mask])
+				}
+			})
+			b.Run(ds.name+"/Lookup/"+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.Lookup(ds.ips[i&mask])
+				}
+			})
+		}
+	}
+}
+
+func BenchmarkTable2WorstCase(b *testing.B) {
+	routes := hostPairs6(100_000)
+	prng := rand.New(rand.NewPCG(3, 3))
+	ips := make([]netip.Addr, n)
+	for i := range ips {
+		ips[i] = randomAddrIn(prng, netip.PrefixFrom(routes[prng.IntN(len(routes))].Addr(), 120))
+	}
+
+	for _, impl := range table2Impls() {
+		tbl := impl.mk()
+		for _, pfx := range routes {
+			tbl.Insert(pfx, true)
+		}
+		b.Run("Contains/"+impl.name, func(b *testing.B) {
+			for i := 0; b.Loop(); i++ {
+				tbl.Contains(ips[i&mask])
+			}
+		})
+		b.Run("Lookup/"+impl.name, func(b *testing.B) {
+			for i := 0; b.Loop(); i++ {
+				tbl.Lookup(ips[i&mask])
+			}
+		})
+	}
+}
+
+func BenchmarkTable2Insert(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"Tier1_4", tier1.routes4()},
+		{"Tier1_6", tier1.routes6()},
+		{"HostPairs6", hostPairs6(100_000)},
+	} {
+		for _, impl := range table2Impls() {
+			b.Run(ds.name+"/"+impl.name, func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					tbl := impl.mk()
+					for _, pfx := range ds.routes {
+						tbl.Insert(pfx, true)
+					}
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkTable2Flap inserts and deletes a neighbor of an existing IPv6
+// host route, e.g. a flapping route.
+func BenchmarkTable2Flap(b *testing.B) {
+	p1 := mpp("2001:db8::1/128")
+	p2 := mpp("2001:db8::2/128")
+	for _, impl := range table2Impls() {
+		b.Run(impl.name, func(b *testing.B) {
+			tbl := impl.mk()
+			tbl.Insert(p1, true)
+			b.ReportAllocs()
+			for b.Loop() {
+				tbl.Insert(p2, true)
+				tbl.Delete(p2)
+			}
+		})
+	}
+}
+
+// BenchmarkTable2Mem reports the heap bytes per prefix.
+func BenchmarkTable2Mem(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"Tier1_4", tier1.routes4()},
+		{"Tier1_6", tier1.routes6()},
+		{"HostPairs6", hostPairs6(100_000)},
+	} {
+		for _, impl := range table2Impls() {
+			b.Run(ds.name+"/"+impl.name, func(b *testing.B) {
+				var tbl table2Bench
+				var startMem, endMem runtime.MemStats
+				for b.Loop() {
+					runtime.GC()
+					runtime.ReadMemStats(&startMem)
+					tbl = impl.mk()
+					for _, pfx := range ds.routes {
+						tbl.Insert(pfx, true)
+					}
+					runtime.GC()
+					runtime.ReadMemStats(&endMem)
+				}
+				b.ReportMetric(float64(endMem.HeapAlloc-startMem.HeapAlloc)/float64(len(ds.routes)), "bytes/pfx")
+				b.ReportMetric(0, "ns/op")
+				runtime.KeepAlive(tbl)
+			})
+		}
+	}
+}
