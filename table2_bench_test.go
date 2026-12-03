@@ -12,6 +12,13 @@ import (
 
 // table2Bench is the common interface of Table and Table2 for the
 // side by side benchmarks.
+//
+// The sub-benchmark names use the key=value form, e.g.
+// BenchmarkTable2FullMatch/ip=4/op=Lookup/impl=Table2, so that benchstat
+// can put Table and Table2 into columns:
+//
+//	go test -run='^$' -bench=Table2 -count=10 . > bench.txt
+//	benchstat -col /impl bench.txt
 type table2Bench interface {
 	Insert(netip.Prefix, bool)
 	Delete(netip.Prefix)
@@ -55,20 +62,20 @@ func BenchmarkTable2FullMatch(b *testing.B) {
 		routes []netip.Prefix
 		ips    []netip.Addr
 	}{
-		{"4", tier1.routes4(), tier1.matchIP4()},
-		{"6", tier1.routes6(), tier1.matchIP6()},
+		{"ip=4", tier1.routes4(), tier1.matchIP4()},
+		{"ip=6", tier1.routes6(), tier1.matchIP6()},
 	} {
 		for _, impl := range table2Impls() {
 			tbl := impl.mk()
 			for _, pfx := range ds.routes {
 				tbl.Insert(pfx, true)
 			}
-			b.Run(ds.name+"/Contains/"+impl.name, func(b *testing.B) {
+			b.Run(ds.name+"/op=Contains/impl="+impl.name, func(b *testing.B) {
 				for i := 0; b.Loop(); i++ {
 					tbl.Contains(ds.ips[i&mask])
 				}
 			})
-			b.Run(ds.name+"/Lookup/"+impl.name, func(b *testing.B) {
+			b.Run(ds.name+"/op=Lookup/impl="+impl.name, func(b *testing.B) {
 				for i := 0; b.Loop(); i++ {
 					tbl.Lookup(ds.ips[i&mask])
 				}
@@ -83,20 +90,20 @@ func BenchmarkTable2FullMiss(b *testing.B) {
 		routes []netip.Prefix
 		ips    []netip.Addr
 	}{
-		{"4", tier1.routes4(), tier1.missIP4()},
-		{"6", tier1.routes6(), tier1.missIP6()},
+		{"ip=4", tier1.routes4(), tier1.missIP4()},
+		{"ip=6", tier1.routes6(), tier1.missIP6()},
 	} {
 		for _, impl := range table2Impls() {
 			tbl := impl.mk()
 			for _, pfx := range ds.routes {
 				tbl.Insert(pfx, true)
 			}
-			b.Run(ds.name+"/Contains/"+impl.name, func(b *testing.B) {
+			b.Run(ds.name+"/op=Contains/impl="+impl.name, func(b *testing.B) {
 				for i := 0; b.Loop(); i++ {
 					tbl.Contains(ds.ips[i&mask])
 				}
 			})
-			b.Run(ds.name+"/Lookup/"+impl.name, func(b *testing.B) {
+			b.Run(ds.name+"/op=Lookup/impl="+impl.name, func(b *testing.B) {
 				for i := 0; b.Loop(); i++ {
 					tbl.Lookup(ds.ips[i&mask])
 				}
@@ -118,12 +125,12 @@ func BenchmarkTable2WorstCase(b *testing.B) {
 		for _, pfx := range routes {
 			tbl.Insert(pfx, true)
 		}
-		b.Run("Contains/"+impl.name, func(b *testing.B) {
+		b.Run("op=Contains/impl="+impl.name, func(b *testing.B) {
 			for i := 0; b.Loop(); i++ {
 				tbl.Contains(ips[i&mask])
 			}
 		})
-		b.Run("Lookup/"+impl.name, func(b *testing.B) {
+		b.Run("op=Lookup/impl="+impl.name, func(b *testing.B) {
 			for i := 0; b.Loop(); i++ {
 				tbl.Lookup(ips[i&mask])
 			}
@@ -136,12 +143,12 @@ func BenchmarkTable2Insert(b *testing.B) {
 		name   string
 		routes []netip.Prefix
 	}{
-		{"Tier1_4", tier1.routes4()},
-		{"Tier1_6", tier1.routes6()},
-		{"HostPairs6", hostPairs6(100_000)},
+		{"data=tier1-4", tier1.routes4()},
+		{"data=tier1-6", tier1.routes6()},
+		{"data=hostpairs-6", hostPairs6(100_000)},
 	} {
 		for _, impl := range table2Impls() {
-			b.Run(ds.name+"/"+impl.name, func(b *testing.B) {
+			b.Run(ds.name+"/impl="+impl.name, func(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
 					tbl := impl.mk()
@@ -160,7 +167,7 @@ func BenchmarkTable2Flap(b *testing.B) {
 	p1 := mpp("2001:db8::1/128")
 	p2 := mpp("2001:db8::2/128")
 	for _, impl := range table2Impls() {
-		b.Run(impl.name, func(b *testing.B) {
+		b.Run("impl="+impl.name, func(b *testing.B) {
 			tbl := impl.mk()
 			tbl.Insert(p1, true)
 			b.ReportAllocs()
@@ -172,18 +179,20 @@ func BenchmarkTable2Flap(b *testing.B) {
 	}
 }
 
-// BenchmarkTable2Mem reports the heap bytes per prefix.
+// BenchmarkTable2Mem reports the heap bytes per prefix as unit bytes/pfx.
+// Its sec/op is the time to build the table including two GCs, use the
+// Insert benchmark for the build time.
 func BenchmarkTable2Mem(b *testing.B) {
 	for _, ds := range []struct {
 		name   string
 		routes []netip.Prefix
 	}{
-		{"Tier1_4", tier1.routes4()},
-		{"Tier1_6", tier1.routes6()},
-		{"HostPairs6", hostPairs6(100_000)},
+		{"data=tier1-4", tier1.routes4()},
+		{"data=tier1-6", tier1.routes6()},
+		{"data=hostpairs-6", hostPairs6(100_000)},
 	} {
 		for _, impl := range table2Impls() {
-			b.Run(ds.name+"/"+impl.name, func(b *testing.B) {
+			b.Run(ds.name+"/impl="+impl.name, func(b *testing.B) {
 				var tbl table2Bench
 				var startMem, endMem runtime.MemStats
 				for b.Loop() {
@@ -197,7 +206,6 @@ func BenchmarkTable2Mem(b *testing.B) {
 					runtime.ReadMemStats(&endMem)
 				}
 				b.ReportMetric(float64(endMem.HeapAlloc-startMem.HeapAlloc)/float64(len(ds.routes)), "bytes/pfx")
-				b.ReportMetric(0, "ns/op")
 				runtime.KeepAlive(tbl)
 			})
 		}
