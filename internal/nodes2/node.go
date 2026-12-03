@@ -474,7 +474,15 @@ func (n *Node[T]) Contains(ip netip.Addr) bool {
 			return true
 		case *leaf[T]:
 			// a leaf is the only entry in its slot, nothing else below
-			return kid.prefix.Contains(stripZone(ip))
+			//
+			// netip.Prefix.Contains is false for an address with zone,
+			// strip it. Done here and not in a helper function: that would
+			// not be inlinable. netip.Addr.WithZone("") isn't either,
+			// PrefixFrom drops the zone and is.
+			if !ip.Is4() {
+				ip = netip.PrefixFrom(ip, 0).Addr()
+			}
+			return kid.prefix.Contains(ip)
 		case *skip[T]:
 			// The skipped octets must match, otherwise nothing below the
 			// jump covers ip, and nothing else is in this slot.
@@ -533,7 +541,11 @@ LOOP:
 		case *fringe[T]:
 			return kid.value, true
 		case *leaf[T]:
-			if kid.prefix.Contains(stripZone(ip)) {
+			// strip the zone for netip.Prefix.Contains, see Contains
+			if !ip.Is4() {
+				ip = netip.PrefixFrom(ip, 0).Addr()
+			}
+			if kid.prefix.Contains(ip) {
 				return kid.value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper
@@ -566,14 +578,4 @@ LOOP:
 		}
 	}
 	return val, false
-}
-
-// stripZone removes an IPv6 zone, netip.Prefix.Contains is false otherwise.
-// It is only called on leaf hits, IPv4 addresses are returned unchanged.
-func stripZone(ip netip.Addr) netip.Addr {
-	if ip.Is4() {
-		return ip
-	}
-	// netip.Addr.WithZone("") is not inlinable, PrefixFrom drops the zone
-	return netip.PrefixFrom(ip, 0).Addr()
 }
