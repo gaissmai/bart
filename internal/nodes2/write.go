@@ -16,39 +16,63 @@ import (
 // ---- writer ----
 
 // writer decides what happens before something in the trie is changed.
+// It has three modes:
 //
-// In place (the zero value) every change is done directly on the trie.
-// Persistent, the nodes on the path are copied first and changed values get
-// new leaf and fringe objects; everything else is shared with the old
-// version, see Persistence in the package documentation. Transactions will
-// copy each node only once. All changes go through the methods below, so
-// only the writer differs between these modes, not the algorithms.
+//	in place     the zero value: every change is done directly
+//	persistent   persist: the nodes on the path are copied first, changed
+//	             values get new leaf and fringe objects; everything else is
+//	             shared with the old version, see Persistence
+//	transaction  owned != nil: like persistent, but each node is copied
+//	             only once; the copies and new nodes belong to the
+//	             transaction and are changed in place afterwards, see
+//	             Transactions
+//
+// All changes go through the methods below, so only the writer differs
+// between these modes, not the algorithms.
 type writer[T any] struct {
 	persist bool
+
+	// owned holds the nodes the transaction created or copied, nil if
+	// this is no transaction.
+	owned map[*Node[T]]struct{}
 }
 
-// writable returns the node to change instead of n: n itself in place, a
-// flat copy of n when persistent. The caller must make n's slot in the
-// parent point to the returned node if it differs from n, see Writing in
-// the package documentation.
+// writable returns the node to change instead of n: n itself in place or if
+// the transaction owns it, otherwise a flat copy of n. The caller must make
+// n's slot in the parent point to the returned node if it differs from n,
+// see Writing in the package documentation.
 func (w *writer[T]) writable(n *Node[T]) *Node[T] {
-	if !w.persist {
+	switch {
+	case w.owned != nil:
+		if _, ok := w.owned[n]; ok {
+			return n
+		}
+		c := n.cloneFlat()
+		w.owned[c] = struct{}{}
+		return c
+	case w.persist:
+		return n.cloneFlat()
+	default:
 		return n
 	}
-	return n.cloneFlat()
 }
 
 // newNode returns a new, empty node. New nodes are always writable; a
-// transaction will remember them as its own.
+// transaction remembers them as its own.
 func (w *writer[T]) newNode() *Node[T] {
-	return new(Node[T])
+	n := new(Node[T])
+	if w.owned != nil {
+		w.owned[n] = struct{}{}
+	}
+	return n
 }
 
 // leafWithValue returns a leaf with prefix of l and value val, to be put
-// into the slot of l. In place l itself is changed; persistent it is a new
-// leaf, since l may be shared with older versions.
+// into the slot of l. In place l itself is changed; otherwise it is a new
+// leaf, since l may be shared with older versions. A transaction doesn't
+// track the leaves it created, so it always takes a new one as well.
 func (w *writer[T]) leafWithValue(l *Leaf[T], val T) *Leaf[T] {
-	if w.persist {
+	if w.persist || w.owned != nil {
 		return &Leaf[T]{Value: val, Prefix: l.Prefix}
 	}
 	l.Value = val
@@ -57,7 +81,7 @@ func (w *writer[T]) leafWithValue(l *Leaf[T], val T) *Leaf[T] {
 
 // fringeWithValue is like leafWithValue for a fringe.
 func (w *writer[T]) fringeWithValue(f *Fringe[T], val T) *Fringe[T] {
-	if w.persist {
+	if w.persist || w.owned != nil {
 		return &Fringe[T]{Value: val}
 	}
 	f.Value = val
@@ -90,6 +114,12 @@ func (n *Node[T]) Insert(pfx netip.Prefix, val T) (exists bool) {
 // version and whether pfx existed.
 func (n *Node[T]) InsertPersist(pfx netip.Prefix, val T) (newRoot *Node[T], exists bool) {
 	w := writer[T]{persist: true}
+	return n.insertWith(&w, pfx, val)
+}
+
+// insertWith inserts pfx with writer w, starting with a writable root. n may
+// be nil for an empty trie. It returns the root after the insert.
+func (n *Node[T]) insertWith(w *writer[T], pfx netip.Prefix, val T) (newRoot *Node[T], exists bool) {
 	if n == nil {
 		newRoot = w.newNode()
 	} else {
@@ -448,16 +478,28 @@ func (f *Found[T]) Delete() {
 // prefix existed.
 func (f *Found[T]) StorePersist(val T) (newRoot *Node[T], existed bool) {
 	w := writer[T]{persist: true}
-	newRoot = f.makeWritable(&w)
-	existed = f.store(&w, val)
-	return newRoot, existed
+	return f.storeWith(&w, val)
 }
 
 // DeletePersist is the persistent Delete, see StorePersist. It returns the
 // root of the new version. The prefix must exist.
 func (f *Found[T]) DeletePersist() (newRoot *Node[T]) {
 	w := writer[T]{persist: true}
-	newRoot = f.makeWritable(&w)
+	return f.deleteWith(&w)
+}
+
+// storeWith makes the path writable with w, then stores. It returns the
+// writable root.
+func (f *Found[T]) storeWith(w *writer[T], val T) (newRoot *Node[T], existed bool) {
+	newRoot = f.makeWritable(w)
+	existed = f.store(w, val)
+	return newRoot, existed
+}
+
+// deleteWith makes the path writable with w, then deletes. It returns the
+// writable root.
+func (f *Found[T]) deleteWith(w *writer[T]) (newRoot *Node[T]) {
+	newRoot = f.makeWritable(w)
 	f.delete()
 	return newRoot
 }
@@ -577,5 +619,67 @@ func (f *Found[T]) merge() {
 
 		// two or more entries: n is fine, and so are all ancestors
 		return
+	}
+}
+
+// ---- transactions ----
+
+// TxnWriter is the writer of a transaction, for bart.Txn: it copies each
+// node at most once, then changes its copies in place. See Transactions in
+// the package documentation.
+//
+// A TxnWriter must only be used by one goroutine. After Close it must not
+// be used again: the trie it worked on may be published, its nodes are no
+// longer its own.
+type TxnWriter[T any] struct {
+	w      writer[T]
+	closed bool
+}
+
+// NewTxnWriter returns a writer for a new transaction.
+func NewTxnWriter[T any]() *TxnWriter[T] {
+	return &TxnWriter[T]{w: writer[T]{owned: map[*Node[T]]struct{}{}}}
+}
+
+// Insert inserts or updates pfx below root, which may be nil. It returns
+// the root after the insert and whether pfx existed.
+func (tw *TxnWriter[T]) Insert(root *Node[T], pfx netip.Prefix, val T) (newRoot *Node[T], exists bool) {
+	tw.mustBeOpen()
+	return root.insertWith(&tw.w, pfx, val)
+}
+
+// Store stores val for the prefix found with Find on the current root of
+// the transaction. It returns the root after the store and whether the
+// prefix existed.
+func (tw *TxnWriter[T]) Store(f *Found[T], val T) (newRoot *Node[T], existed bool) {
+	tw.mustBeOpen()
+	return f.storeWith(&tw.w, val)
+}
+
+// Delete deletes the prefix found with Find on the current root of the
+// transaction, it must exist. It returns the root after the delete.
+func (tw *TxnWriter[T]) Delete(f *Found[T]) (newRoot *Node[T]) {
+	tw.mustBeOpen()
+	return f.deleteWith(&tw.w)
+}
+
+// Owned returns the number of nodes the transaction created or copied.
+func (tw *TxnWriter[T]) Owned() int {
+	return len(tw.w.owned)
+}
+
+// Close ends the transaction: the writer forgets its nodes and panics on
+// any further use.
+func (tw *TxnWriter[T]) Close() {
+	tw.w.owned = nil
+	tw.w.persist = false
+	tw.closed = true
+}
+
+// mustBeOpen panics if the transaction is closed. A closed writer would
+// fall back to in place changes on nodes that may be published already.
+func (tw *TxnWriter[T]) mustBeOpen() {
+	if tw.closed {
+		panic("bart: transaction used after Commit")
 	}
 }

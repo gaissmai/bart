@@ -266,6 +266,36 @@
 // the fringe 2, which is a new fringe. The old version still has the old
 // fringe with the old value.
 //
-// Planned: transactions will copy each node only once and change the nodes
-// they created or copied in place. Only the writer changes for that.
+// # Transactions
+//
+// A persistent update copies the whole path, even if the previous update
+// copied the same nodes and nobody will ever see that intermediate
+// version. A transaction avoids this: its writer remembers the nodes it
+// created or copied in a set (owned). writable returns an owned node
+// itself and copies only nodes outside the set, which belong to the
+// version the transaction started from or to its older versions. So each
+// node is copied at most once per transaction, after that it is changed in
+// place; many updates on the same region cost only the changes themselves.
+//
+// The relinking rule of Writing still holds: the first writable call on a
+// node returns a copy, the parent must point to it. The parent is writable
+// itself at that moment, so it is owned and is changed in place.
+//
+// Leaves and fringes are not tracked: a transaction always puts a new
+// object into the slot, as a persistent update does. Tracking them would
+// cost a map entry per changed value to save a small allocation.
+//
+// Nodes removed by a merge stay in the set. They are no longer reachable
+// from the new root, so nothing writes to them anymore; the set just keeps
+// them alive until the transaction ends.
+//
+// The set grows with the number of nodes the transaction touches. A
+// transaction over most of a large table holds a map entry for most of its
+// nodes until the commit. A possible extension is a bounded set: when it
+// is full, the transaction would start a new generation, i.e. treat all
+// its nodes as shared again; this trades some copies for bounded memory.
+//
+// After Close the writer must not be used again: the trie is published,
+// its nodes may be read concurrently. TxnWriter panics on any use after
+// Close instead of silently falling back to in place changes.
 package nodes2

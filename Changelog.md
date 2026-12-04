@@ -18,6 +18,12 @@
   `(*Table2[T], value, exists)`, a breaking change compared to
   `Table.ModifyPersist`, and returns the receiver for `OpKeep` without
   copying anything.
+- `Table2.Txn` starts a transaction (`bart.Txn`): `Insert`, `Delete` and
+  `Modify` on a private copy that copies each node at most once, reads with
+  `Get`, `Lookup`, `Contains` and `Size` on the current state, and `Commit`
+  returns the new table. The original table stays unchanged, the
+  transaction panics after `Commit`. Meant for batches of updates, e.g. a
+  BGP session reset, published with an `atomic.Pointer`.
 - `Table2.Fprint` uses a new format: a header per IP version with the
   prefix count, values after an arrow. `Table2` has no `MarshalText` and
   no `MarshalJSON`.

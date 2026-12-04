@@ -338,3 +338,75 @@ func BenchmarkTable2Persist(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkTable2Txn: a batch of 1000 updates of existing prefixes, as a
+// chain of persistent inserts and as one transaction. In place on a
+// Table2 for reference; this destroys nothing, the values only change.
+func BenchmarkTable2Txn(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"ip=4", tier1.routes4()},
+		{"ip=6", tier1.routes6()},
+	} {
+		base := new(Table2[int])
+		for i, pfx := range ds.routes {
+			base.Insert(pfx, i)
+		}
+		for _, batch := range []struct {
+			name string
+			pfxs []netip.Prefix
+		}{
+			// random prefixes from the whole table
+			{"batch=random", func() []netip.Prefix {
+				prng := rand.New(rand.NewPCG(5, 5))
+				pfxs := make([]netip.Prefix, 1000)
+				for i := range pfxs {
+					pfxs[i] = ds.routes[prng.IntN(len(ds.routes))]
+				}
+				return pfxs
+			}()},
+			// neighbours in sorted order, like the routes of one peer
+			{"batch=sorted", func() []netip.Prefix {
+				pfxs := make([]netip.Prefix, 0, 1000)
+				for pfx := range base.AllSorted() {
+					pfxs = append(pfxs, pfx)
+					if len(pfxs) == 1000 {
+						break
+					}
+				}
+				return pfxs
+			}()},
+		} {
+			b.Run(ds.name+"/"+batch.name+"/mode=persist", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					pt := base
+					for i, pfx := range batch.pfxs {
+						pt = pt.InsertPersist(pfx, -i)
+					}
+				}
+			})
+			b.Run(ds.name+"/"+batch.name+"/mode=txn", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					tx := base.Txn()
+					for i, pfx := range batch.pfxs {
+						tx.Insert(pfx, -i)
+					}
+					_ = tx.Commit()
+				}
+			})
+			b.Run(ds.name+"/"+batch.name+"/mode=inplace", func(b *testing.B) {
+				tbl := base.Clone()
+				b.ReportAllocs()
+				for b.Loop() {
+					for i, pfx := range batch.pfxs {
+						tbl.Insert(pfx, -i)
+					}
+				}
+			})
+		}
+	}
+}
