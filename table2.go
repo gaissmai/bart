@@ -435,8 +435,22 @@ func (t *Table2[T]) shallowCopy() *Table2[T] {
 	return &Table2[T]{root4: t.root4, root6: t.root6, size4: t.size4, size6: t.size6}
 }
 
-// Clone returns a deep copy of the table: nothing is shared with t, later
-// changes to either table don't affect the other.
+// Clone returns a deep copy of the table: it shares no nodes with t or with
+// any other version, later changes to either table don't affect the other.
+// It copies all nodes, so it costs O(n) in time and memory.
+//
+// Use it for:
+//
+//   - Decoupling: a table from InsertPersist, DeletePersist, ModifyPersist
+//     or [Txn.Commit] may share nodes with other versions and must not be
+//     updated in place. Its clone shares nothing, in place updates (Insert,
+//     Delete, Modify) are allowed on it again.
+//   - Snapshots of a table that is only updated in place, also when the
+//     values are changed in place, e.g. counters: the clone keeps the state
+//     of the moment, if T has a Clone method, see below.
+//
+// To get a next version with some changes, use [Table2.Txn] instead: a
+// transaction copies only the nodes it changes, not the whole table.
 //
 // If the value type T implements a method Clone() T, it is used to copy
 // the values; otherwise values are copied by assignment, which shares
