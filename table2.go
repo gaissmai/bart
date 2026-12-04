@@ -126,18 +126,21 @@ func (t *Table2[T]) Delete(pfx netip.Prefix) {
 // The traversal is written here and not as method of the root node: that
 // would cost a second, not inlinable function call per query.
 func (t *Table2[T]) Contains(ip netip.Addr) bool {
-	// No is4 := ip.Is4() variable here, on purpose. It would be live over
-	// the whole function and occupy a register in the hot loop, and the
-	// compiler may spill the current octet to the stack; on one test
-	// machine the IPv6 miss lookup got about 25% slower. ip.Is4() is
-	// inlined and cheap, it is evaluated where needed: here, on a jump and
-	// on a leaf hit, the latter two are rare.
+	// AsSlice already tells the IP version: 4 octets for IPv4, 16 for
+	// IPv6, also for IPv4-mapped IPv6, nil for an invalid ip. So the
+	// length is used wherever the version matters, no ip.Is4() calls.
+	//
+	// No is4 variable, on purpose. It would be live over the whole
+	// function and occupy a register in the hot loop, and the compiler
+	// may spill the current octet to the stack; on one test machine the
+	// IPv6 miss lookup got about 25% slower. len(octets) costs nothing,
+	// the loop needs the slice anyway.
+	octets := ip.AsSlice()
+
 	n := t.root6
-	if ip.Is4() {
+	if len(octets) == 4 {
 		n = t.root4
 	}
-
-	octets := ip.AsSlice()
 	if octets == nil || n == nil {
 		return false // invalid ip or empty table
 	}
@@ -172,7 +175,7 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 			// strip it. Done here and not in a helper function: that would
 			// not be inlinable. netip.Addr.WithZone("") isn't either,
 			// PrefixFrom drops the zone and is.
-			if !ip.Is4() {
+			if len(octets) == 16 {
 				ip = netip.PrefixFrom(ip, 0).Addr()
 			}
 			return kid.Prefix.Contains(ip)
@@ -214,13 +217,13 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 // The traversal is written here and not as method of the root node, see
 // Contains.
 func (t *Table2[T]) Lookup(ip netip.Addr) (val T, ok bool) {
-	// No is4 variable on purpose, see Contains.
+	// the IP version from the octets, no is4 variable, see Contains
+	octets := ip.AsSlice()
+
 	n := t.root6
-	if ip.Is4() {
+	if len(octets) == 4 {
 		n = t.root4
 	}
-
-	octets := ip.AsSlice()
 	if octets == nil || n == nil {
 		return val, false // invalid ip or empty table
 	}
@@ -250,7 +253,7 @@ LOOP:
 
 		case *nodes2.Leaf[T]:
 			// strip the zone for netip.Prefix.Contains, see Contains
-			if !ip.Is4() {
+			if len(octets) == 16 {
 				ip = netip.PrefixFrom(ip, 0).Addr()
 			}
 			if kid.Prefix.Contains(ip) {
