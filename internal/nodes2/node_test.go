@@ -406,12 +406,12 @@ func TestOctetsToU128(t *testing.T) {
 			a16[i] = byte(r.Uint32())
 		}
 		ip6 := netip.AddrFrom16(a16)
-		if got, want := OctetsToU128v6(ip6.AsSlice()), ToU128v6(ip6); got != want {
-			t.Fatalf("OctetsToU128v6(%v) = %v, want %v", ip6, got, want)
+		if got, want := OctetsToU128(ip6.AsSlice()), ToU128v6(ip6); got != want {
+			t.Fatalf("OctetsToU128(%v) = %v, want %v", ip6, got, want)
 		}
 		ip4 := netip.AddrFrom4([4]byte(a16[:4]))
-		if got, want := OctetsToU128v4(ip4.AsSlice()), ToU128v4(ip4); got != want {
-			t.Fatalf("OctetsToU128v4(%v) = %v, want %v", ip4, got, want)
+		if got, want := OctetsToU128(ip4.AsSlice()), ToU128v4(ip4); got != want {
+			t.Fatalf("OctetsToU128(%v) = %v, want %v", ip4, got, want)
 		}
 	}
 }

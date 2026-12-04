@@ -38,18 +38,17 @@ func ToU128v6(ip netip.Addr) U128 {
 	return U128{hi: binary.BigEndian.Uint64(b[:8]), lo: binary.BigEndian.Uint64(b[8:])}
 }
 
-// OctetsToU128v4 converts the 4 octets of an IPv4 address, as returned by
-// netip.Addr.AsSlice. On hot paths that already hold the octets this saves
-// the copy of netip.Addr.As4 in ToU128v4.
-func OctetsToU128v4(octets []byte) U128 {
-	_ = octets[3] // BCE
-	return U128{hi: uint64(binary.BigEndian.Uint32(octets[:4])) << 32}
-}
-
-// OctetsToU128v6 converts the 16 octets of an IPv6 address, as returned by
-// netip.Addr.AsSlice. On hot paths that already hold the octets this saves
-// the copy of netip.Addr.As16 in ToU128v6.
-func OctetsToU128v6(octets []byte) U128 {
+// OctetsToU128 converts the octets of an IP address, as returned by
+// netip.Addr.AsSlice: 4 octets for IPv4, 16 for IPv6.
+//
+// On hot paths that already hold the octets this saves the copy of
+// netip.Addr.As4/As16 in ToU128v4/ToU128v6, and it is inlinable for both
+// versions, unlike ToU128.
+func OctetsToU128(octets []byte) U128 {
+	if len(octets) == 4 {
+		_ = octets[3] // BCE
+		return U128{hi: uint64(binary.BigEndian.Uint32(octets[:4])) << 32}
+	}
 	_ = octets[15] // BCE
 	return U128{hi: binary.BigEndian.Uint64(octets[:8]), lo: binary.BigEndian.Uint64(octets[8:16])}
 }
