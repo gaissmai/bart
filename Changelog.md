@@ -17,9 +17,10 @@
   compared to `Table.ModifyPersist`, and returns the receiver for `OpKeep`
   without copying anything.
 - **Values are never cloned implicitly by `Table2`**, unlike `Table`, whose
-  persistent methods clone values with a `Clone` method. The callbacks of
-  `ModifyPersist` and `Txn.Modify` get the stored value itself, shared with
-  older versions. If the value type contains pointers, slices or maps,
+  persistent methods and `Union` clone values with a `Clone` method. The
+  callbacks of `ModifyPersist` and `Txn.Modify` get the stored value
+  itself, shared with older versions; `Union`, `UnionPersist` and
+  `Txn.Union` share the values of the other table. If the value type contains pointers, slices or maps,
   don't change it in place; return a new value, e.g. `old.Clone()` with
   the change applied. A callback migrated from `Table` that changes the old
   value in place would now change older versions as well and race with

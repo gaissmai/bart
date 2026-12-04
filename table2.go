@@ -75,8 +75,9 @@ const depthMask2 = maxDepth2 - 1
 //
 // Work in progress: implemented are Insert, Delete, Get, Modify, the
 // persistent variants, transactions ([Table2.Txn]), Contains, Lookup,
-// LookupPrefix, LookupPrefixLPM, Supernets, Subnets, OverlapsPrefix, Clone,
-// All, AllSorted, Size, Fprint and String. Modify differs from [Table.Modify]: its callback
+// LookupPrefix, LookupPrefixLPM, Supernets, Subnets, OverlapsPrefix,
+// Overlaps, Equal, Union, UnionPersist, Clone, All, AllSorted, Size, Fprint
+// and String. Modify differs from [Table.Modify]: its callback
 // returns an [Op] instead of a delete flag.
 type Table2[T any] struct {
 	// used by -copylocks checker from `go vet`.
@@ -893,6 +894,79 @@ func (t *Table2[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 	}
 	pfx = pfx.Masked()
 	return t.root(pfx.Addr().Is4()).OverlapsPrefix(pfx)
+}
+
+// Equal reports whether t and o hold the same prefixes with equal values.
+//
+// If T has a method Equal(T) bool, it compares the values, otherwise ==;
+// a value type that is not comparable and has no Equal method panics, as
+// with [Table.Equal]. If Equal has a pointer receiver, it should handle
+// nil receivers.
+//
+// Versions from persistent updates or transactions share most of their
+// nodes. Shared parts are equal without comparing them, so comparing two
+// versions costs only the parts where they differ.
+func (t *Table2[T]) Equal(o *Table2[T]) bool {
+	if t == o {
+		return true
+	}
+	if t.size4 != o.size4 || t.size6 != o.size6 {
+		return false
+	}
+	return t.root4.Equal(o.root4) && t.root6.Equal(o.root6)
+}
+
+// Overlaps reports whether any stored prefix of t overlaps any stored
+// prefix of o, i.e. shares at least one address with it: equal prefixes,
+// or one is a supernet of the other.
+//
+// Example: a table with 10.0.0.0/8 overlaps a table with 10.1.2.0/24, a
+// table with 10.1.0.0/16 doesn't overlap one with 10.2.0.0/16.
+func (t *Table2[T]) Overlaps(o *Table2[T]) bool {
+	return t.Overlaps4(o) || t.Overlaps6(o)
+}
+
+// Overlaps4 is like [Table2.Overlaps] but only for the IPv4 prefixes.
+func (t *Table2[T]) Overlaps4(o *Table2[T]) bool {
+	return t.root4.Overlaps(o.root4, true)
+}
+
+// Overlaps6 is like [Table2.Overlaps] but only for the IPv6 prefixes.
+func (t *Table2[T]) Overlaps6(o *Table2[T]) bool {
+	return t.root6.Overlaps(o.root6, false)
+}
+
+// Union inserts all prefixes of o into t, in place. For a prefix stored in
+// both tables the value of o wins.
+//
+// Values are not copied: t and o share them afterwards, see Persistent
+// updates in the type documentation. Unlike [Table.Union], a Clone method
+// on T is not used.
+//
+// Union inserts the prefixes of o one by one; it is meant for occasional
+// use, not optimized for speed.
+func (t *Table2[T]) Union(o *Table2[T]) {
+	if t == o {
+		return
+	}
+	for pfx, val := range o.All() {
+		t.Insert(pfx, val)
+	}
+}
+
+// UnionPersist is the persistent Union: t isn't changed, it returns a new
+// table with all prefixes of t and o. For a prefix stored in both tables
+// the value of o wins. If o is empty, it returns t itself.
+//
+// It runs as a transaction, see [Table2.Txn]: each node of t is copied at
+// most once. Values are shared, as with Union.
+func (t *Table2[T]) UnionPersist(o *Table2[T]) *Table2[T] {
+	if t == o || o.Size() == 0 {
+		return t
+	}
+	tx := t.Txn()
+	tx.Union(o)
+	return tx.Commit()
 }
 
 // All returns an iterator over all prefixes and values of the table, IPv4

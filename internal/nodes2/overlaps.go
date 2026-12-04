@@ -34,12 +34,19 @@ func (n *Node[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 	if n == nil {
 		return false
 	}
+	return n.overlapsPrefixAt(0, pfx)
+}
+
+// overlapsPrefixAt is OverlapsPrefix starting at node n at depth d. n must
+// lie on the path of pfx: its base equals the first d octets of pfx, and
+// pfx is not shorter than 8d bits. Overlaps uses it for a leaf against a
+// subtree, see subtreeOverlapsPrefix.
+func (n *Node[T]) overlapsPrefixAt(d int, pfx netip.Prefix) bool {
 	ip := pfx.Addr()
 	octets := ip.AsSlice()
 	is4 := len(octets) == 4
 	lastDepth, lastBits := divMod8(pfx.Bits())
 
-	d := 0
 	for {
 		if d == lastDepth {
 			return n.overlapsIdx(art.PfxToIdx(octets[d], lastBits))

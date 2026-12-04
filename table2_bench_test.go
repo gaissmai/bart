@@ -559,3 +559,83 @@ func BenchmarkTable2All(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkTable2Equal: two independently built equal tables, and two
+// versions of one table that differ by one update.
+func BenchmarkTable2Equal(b *testing.B) {
+	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
+	t1a, t1b := new(Table[int]), new(Table[int])
+	t2a, t2b := new(Table2[int]), new(Table2[int])
+	for i, p := range routes {
+		t1a.Insert(p, i)
+		t1b.Insert(p, i)
+		t2a.Insert(p, i)
+		t2b.Insert(p, i)
+	}
+	b.Run("op=Equal/impl=Table", func(b *testing.B) {
+		for b.Loop() {
+			_ = t1a.Equal(t1b)
+		}
+	})
+	b.Run("op=Equal/impl=Table2", func(b *testing.B) {
+		for b.Loop() {
+			_ = t2a.Equal(t2b)
+		}
+	})
+
+	v1 := t1a.InsertPersist(routes[1000], -1)
+	v2 := t2a.InsertPersist(routes[1000], -1)
+	b.Run("op=EqualVersions/impl=Table", func(b *testing.B) {
+		for b.Loop() {
+			_ = t1a.Equal(v1)
+		}
+	})
+	b.Run("op=EqualVersions/impl=Table2", func(b *testing.B) {
+		for b.Loop() {
+			_ = t2a.Equal(v2)
+		}
+	})
+}
+
+// BenchmarkTable2Overlaps: the full table against small tables of random
+// routes, mostly overlapping, and of unrouted prefixes, not overlapping.
+func BenchmarkTable2Overlaps(b *testing.B) {
+	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
+	big1, big2 := new(Table[int]), new(Table2[int])
+	for i, p := range routes {
+		big1.Insert(p, i)
+		big2.Insert(p, i)
+	}
+	prng := rand.New(rand.NewPCG(14, 14))
+	hit1, hit2 := new(Table[int]), new(Table2[int])
+	for i := range 20 {
+		p := routes[prng.IntN(len(routes))]
+		hit1.Insert(p, i)
+		hit2.Insert(p, i)
+	}
+	miss1, miss2 := new(Table[int]), new(Table2[int])
+	for i, s := range []string{"2001:db8::/32", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "fd00::/8"} {
+		miss1.Insert(mpp(s), i)
+		miss2.Insert(mpp(s), i)
+	}
+	b.Run("op=OverlapsHit/impl=Table", func(b *testing.B) {
+		for b.Loop() {
+			_ = big1.Overlaps(hit1)
+		}
+	})
+	b.Run("op=OverlapsHit/impl=Table2", func(b *testing.B) {
+		for b.Loop() {
+			_ = big2.Overlaps(hit2)
+		}
+	})
+	b.Run("op=OverlapsMiss/impl=Table", func(b *testing.B) {
+		for b.Loop() {
+			_ = big1.Overlaps(miss1)
+		}
+	})
+	b.Run("op=OverlapsMiss/impl=Table2", func(b *testing.B) {
+		for b.Loop() {
+			_ = big2.Overlaps(miss2)
+		}
+	})
+}

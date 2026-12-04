@@ -169,6 +169,16 @@ func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (
 	}
 }
 
+// Union inserts all prefixes of o into the transaction, see
+// [Table2.Union]. o may be the table the transaction started from or any
+// other table; it isn't changed.
+func (tx *Txn[T]) Union(o *Table2[T]) {
+	tx.mustBeOpen()
+	for pfx, val := range o.All() {
+		tx.Insert(pfx, val)
+	}
+}
+
 // Get returns the value of the exact prefix pfx in the current state of the
 // transaction, see [Table2.Get].
 func (tx *Txn[T]) Get(pfx netip.Prefix) (val T, exists bool) {
