@@ -70,9 +70,17 @@ func (a U128) addr(is4 bool) netip.Addr {
 // masks returns the masks for the leading depth*8 bits.
 // Shifts by >= 64 yield 0 in Go, this makes it branch free.
 func masks(depth int) (hi, lo uint64) {
-	b := uint(depth) * 8
+	b := uint(depth) * 8 // number of leading one bits, 0..128
+
+	// hi gets min(b, 64) ones: shift all ones left by the rest. For b = 0
+	// the shift is 64 and gives 0.
 	hi = ^uint64(0) << (64 - min(b, 64))
+
+	// lo gets the ones beyond the first 64: b-64 of them, or none for
+	// b <= 64, where the shift is 64 and gives 0.
 	lo = ^uint64(0) << (128 - max(b, 64))
+
+	// e.g. depth 9: b = 72, hi = all ones, lo = 0xff00_0000_0000_0000
 	return hi, lo
 }
 
@@ -90,9 +98,12 @@ func (a U128) equalTo(b U128, depth int) bool {
 
 // commonOctets returns the number of equal leading octets.
 func commonOctets(a, b U128) int {
+	// XOR has a one at every differing bit, the leading zeros are the
+	// common leading bits; divided by 8 (>> 3) the complete common octets.
 	if x := a.hi ^ b.hi; x != 0 {
 		return bits.LeadingZeros64(x) >> 3
 	}
+	// the first 8 octets are equal, continue in lo
 	return 8 + bits.LeadingZeros64(a.lo^b.lo)>>3 // 16 if equal
 }
 
@@ -100,6 +111,9 @@ func commonOctets(a, b U128) int {
 //
 //nolint:gosec // G115: int -> uint, i is in range 0..15
 func (a U128) octet(i int) uint8 {
+	// Octet 0 is the top byte of hi (bits 63..56), octet 7 the bottom one;
+	// octets 8..15 likewise in lo. Shift the octet down to the bottom
+	// byte, the conversion to uint8 cuts off the rest.
 	if i < 8 {
 		return uint8(a.hi >> (56 - 8*uint(i)))
 	}
@@ -108,6 +122,8 @@ func (a U128) octet(i int) uint8 {
 
 // withOctet returns a with the octet at depth i replaced by o.
 func (a U128) withOctet(i int, o uint8) U128 {
+	// sh is the bit position of octet i in its half, see octet. Clear the
+	// 8 bits there (&^ 0xff<<sh) and set o in their place.
 	if i < 8 {
 		sh := 56 - 8*uint(i)
 		a.hi = a.hi&^(0xff<<sh) | uint64(o)<<sh

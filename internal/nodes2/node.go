@@ -405,6 +405,7 @@ func (n *Node[T]) Delete(pfx netip.Prefix) (exists bool) {
 //
 // See the table in Merge in the package documentation.
 func (n *Node[T]) lastEntry(d int, a U128, is4 bool, pd int) any {
+	// a is any address on the path of n, its leading d octets are the base
 	base := a.mask(d)
 
 	if n.Children.Len() == 1 {
@@ -420,16 +421,16 @@ func (n *Node[T]) lastEntry(d int, a U128, is4 bool, pd int) any {
 		case *Node[T]:
 			// A plain kid at depth d+1 is now reached from the parent at
 			// depth pd < d, so it becomes a real jump. Its base is the
-			// base of n plus the slot octet.
-			return &Skip[T]{base: base.withOctet(d, octet).mask(d + 1), depth: d + 1, node: kid}
+			// base of n plus the slot octet, masked to d+1 octets.
+			kidBase := base.withOctet(d, octet).mask(d + 1)
+			return &Skip[T]{base: kidBase, depth: d + 1, node: kid}
 
 		case *Fringe[T]:
 			// A fringe is only valid at its own depth: its prefix of
 			// length 8(d+1) would be a fringe in the parent only if the
 			// parent were at depth d, which it isn't. So it becomes a leaf
 			// with the prefix reconstructed from base and slot octet.
-			pfx := netip.PrefixFrom(base.withOctet(d, octet).addr(is4), (d+1)*8)
-			return &Leaf[T]{Value: kid.Value, Prefix: pfx}
+			return &Leaf[T]{Value: kid.Value, Prefix: fringePrefix(base, d, octet, is4)}
 
 		default:
 			panic("logic error, wrong node type")
@@ -441,7 +442,5 @@ func (n *Node[T]) lastEntry(d int, a U128, is4 bool, pd int) any {
 	// the default route of n (index 1, length 8d) and the parent is directly
 	// above (pd == d-1), otherwise as leaf.
 	idx, _ := n.Prefixes.FirstSet()
-	octet, relLen := art.IdxToPfx(idx)
-	pfx := netip.PrefixFrom(base.withOctet(d, octet).addr(is4), d*8+int(relLen)).Masked()
-	return newLeafOrFringe(pd, pfx, n.Prefixes.MustGet(idx))
+	return newLeafOrFringe(pd, tablePrefix(base, d, idx, is4), n.Prefixes.MustGet(idx))
 }

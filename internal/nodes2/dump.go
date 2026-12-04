@@ -6,10 +6,7 @@ package nodes2
 import (
 	"fmt"
 	"io"
-	"net/netip"
 	"strings"
-
-	"github.com/gaissmai/bart/internal/art"
 )
 
 // DumpOptions control the output of Dump.
@@ -53,68 +50,79 @@ func (n *Node[T]) Dump(w io.Writer, is4 bool, opts DumpOptions[T]) {
 	if n == nil {
 		return
 	}
-	fmt.Fprintf(w, "● %s  depth 0\n", netip.PrefixFrom(U128{}.addr(is4), 0))
+	fmt.Fprintf(w, "● %s  depth 0\n", basePrefix(U128{}, 0, is4))
 	n.dumpRec(w, 0, U128{}, is4, "", opts)
 }
 
 // dumpRec writes the prefixes and slots of n at depth d with the given
-// base. indent is the tree drawing in front of the entries of n.
+// base. indent is the tree drawing in front of the entries of n: one
+// segment per ancestor, "│  " if that ancestor has more slots below,
+// "   " if not.
 func (n *Node[T]) dumpRec(w io.Writer, d int, base U128, is4 bool, indent string, opts DumpOptions[T]) {
-	// prefix lines: the vertical line continues if slots follow
+	// ---- the prefixes of the prefix table ----
+	//
+	// They have no connector of their own. The vertical line in front of
+	// them continues only if slots follow below, otherwise it would end
+	// in nothing.
 	bar := " "
 	if n.Children.Len() != 0 {
 		bar = "│"
 	}
 	for _, idx := range n.Prefixes.Bits() {
-		octet, relLen := art.IdxToPfx(idx)
-		pfx := netip.PrefixFrom(base.withOctet(d, octet).addr(is4), d*8+int(relLen)).Masked()
-
 		var sb strings.Builder
 		if opts.Indices {
 			fmt.Fprintf(&sb, "[%d] ", idx)
 		}
-		sb.WriteString(pfx.String())
+		sb.WriteString(tablePrefix(base, d, idx, is4).String())
 		writeValue(&sb, n.Prefixes.MustGet(idx), opts)
 		fmt.Fprintf(w, "%s%s     %s\n", indent, bar, sb.String())
 	}
 
-	// slot lines
+	// ---- the slots, in octet order ----
 	last := n.Children.Len() - 1
 	i := 0
 	for octet, anyKid := range n.Children.All() {
+		// The last slot gets the corner and no vertical line for its
+		// subtree, all others the tee and a continuing line.
 		connector, childIndent := "├─", indent+"│  "
 		if i == last {
 			connector, childIndent = "└─", indent+"   "
 		}
 		i++
 
+		// common start of the slot line, e.g. "│  ├─[0x20] "
 		head := fmt.Sprintf("%s%s[%s] ", indent, connector, fmtSlot(is4, octet))
-		path := base.withOctet(d, octet)
 
 		switch kid := anyKid.(type) {
 		case *Node[T]:
-			kidBase := path.mask(d + 1)
-			fmt.Fprintf(w, "%snode  %s  depth %d\n", head, netip.PrefixFrom(kidBase.addr(is4), (d+1)*8), d+1)
+			// plain edge: the kid is at depth d+1, its base is our base
+			// plus the slot octet
+			kidBase := base.withOctet(d, octet).mask(d + 1)
+			fmt.Fprintf(w, "%snode  %s  depth %d\n", head, basePrefix(kidBase, d+1, is4), d+1)
 			kid.dumpRec(w, d+1, kidBase, is4, childIndent, opts)
 
 		case *Skip[T]:
+			// The skipped octets are those between the slot octet at depth
+			// d and the target at kid.depth, taken from the skip base.
 			skipped := make([]uint8, 0, kid.depth-d-1)
 			for k := d + 1; k < kid.depth; k++ {
 				skipped = append(skipped, kid.base.octet(k))
 			}
 			fmt.Fprintf(w, "%sskip %s ⇒ node  %s  depth %d\n", head, fmtSkipped(is4, skipped),
-				netip.PrefixFrom(kid.base.addr(is4), kid.depth*8), kid.depth)
+				basePrefix(kid.base, kid.depth, is4), kid.depth)
 			kid.node.dumpRec(w, kid.depth, kid.base, is4, childIndent, opts)
 
 		case *Leaf[T]:
+			// a leaf stores its full prefix
 			var sb strings.Builder
 			sb.WriteString(kid.Prefix.String())
 			writeValue(&sb, kid.Value, opts)
 			fmt.Fprintf(w, "%sleaf  %s\n", head, sb.String())
 
 		case *Fringe[T]:
+			// a fringe stores only the value, the prefix follows from the slot
 			var sb strings.Builder
-			sb.WriteString(netip.PrefixFrom(path.addr(is4), (d+1)*8).String())
+			sb.WriteString(fringePrefix(base, d, octet, is4).String())
 			writeValue(&sb, kid.Value, opts)
 			fmt.Fprintf(w, "%sfringe  %s\n", head, sb.String())
 

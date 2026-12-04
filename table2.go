@@ -154,7 +154,11 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 		d &= depthMask2 // BCE
 		octet := octets[d]
 
-		// any prefix in this stride that covers the octet?
+		// Any prefix in this stride that covers the octet? OctetToIdx is
+		// the index of the /7 that contains the octet, the most specific
+		// prefix a table can hold. LookupTbl[idx] is the bitset of idx and
+		// all its ancestors, i.e. all table prefixes that cover the octet;
+		// any overlap with the stored prefixes is a match.
 		if n.Prefixes.Len() != 0 && n.Prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)]) {
 			return true
 		}
@@ -289,8 +293,10 @@ LOOP:
 		if n == nil || n.Prefixes.Len() == 0 {
 			continue
 		}
-		// the highest set index of the intersection with the ancestors of
-		// the octet's index is the longest match in this stride
+		// As in Contains, LookupTbl gives all table prefixes that cover the
+		// octet. In the ART tree a longer prefix has a higher index, so the
+		// highest index in the intersection with the stored prefixes
+		// (AndTop) is the longest match in this stride.
 		if top, hit := n.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
 			return n.Prefixes.MustGet(top), true
 		}

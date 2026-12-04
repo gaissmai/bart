@@ -32,20 +32,34 @@ func (n *Node[T]) AllSorted(is4 bool) iter.Seq2[netip.Prefix, T] {
 }
 
 // allSortedRec yields the prefixes of n at depth d with the given base and
-// below, in canonical order. It returns false if yield asked to stop.
+// below, in canonical order. It returns false if yield asked to stop, the
+// callers pass that up and end the whole walk.
 func (n *Node[T]) allSortedRec(d int, base U128, is4 bool, yield func(netip.Prefix, T) bool) bool {
+	// Buffers on the stack: a node has at most 255 prefixes and 256 slots.
+	// This keeps the walk free of heap allocations.
 	var idxBuf, octetBuf [256]uint8
 
+	// The ART indices of the prefix table, in canonical order. The bitset
+	// yields them by index number, that is shorter prefixes first, which
+	// is not the address order.
 	indices := n.Prefixes.AppendBits(idxBuf[:0])
 	slices.SortFunc(indices, cmpIndexRank)
 
+	// The occupied slots, already in octet order.
 	octets := n.Children.AppendBits(octetBuf[:0])
+
+	// Merge both lists like two sorted lists: cursor is the next slot not
+	// yet yielded.
 	cursor := 0
 
 	for _, idx := range indices {
-		first, relLen := art.IdxToPfx(idx)
+		// first is the first octet covered by this table prefix
+		first, _ := art.IdxToPfx(idx)
 
-		// slots with a smaller octet come first
+		// All slots before that octet come first: their addresses are
+		// smaller. A slot with exactly that octet comes after the prefix:
+		// same address start, but everything below a slot is longer than
+		// any table prefix of this node.
 		for cursor < len(octets) && octets[cursor] < first {
 			if !n.yieldSlotSorted(d, base, is4, octets[cursor], yield) {
 				return false
@@ -53,13 +67,12 @@ func (n *Node[T]) allSortedRec(d int, base U128, is4 bool, yield func(netip.Pref
 			cursor++
 		}
 
-		pfx := netip.PrefixFrom(base.withOctet(d, first).addr(is4), d*8+int(relLen)).Masked()
-		if !yield(pfx, n.Prefixes.MustGet(idx)) {
+		if !yield(tablePrefix(base, d, idx, is4), n.Prefixes.MustGet(idx)) {
 			return false
 		}
 	}
 
-	// the remaining slots
+	// the slots after the last table prefix
 	for _, octet := range octets[cursor:] {
 		if !n.yieldSlotSorted(d, base, is4, octet, yield) {
 			return false
@@ -68,19 +81,29 @@ func (n *Node[T]) allSortedRec(d int, base U128, is4 bool, yield func(netip.Pref
 	return true
 }
 
-// yieldSlotSorted yields the content of the slot octet of n at depth d.
+// yieldSlotSorted yields the content of the slot octet of n at depth d,
+// for a subtree all its prefixes in canonical order.
 func (n *Node[T]) yieldSlotSorted(d int, base U128, is4 bool, octet uint8, yield func(netip.Prefix, T) bool) bool {
-	path := base.withOctet(d, octet)
-
 	switch kid := n.Children.MustGet(octet).(type) {
 	case *Node[T]:
-		return kid.allSortedRec(d+1, path.mask(d+1), is4, yield)
+		// plain edge: the kid is at depth d+1, its base is our base plus
+		// the slot octet
+		kidBase := base.withOctet(d, octet).mask(d + 1)
+		return kid.allSortedRec(d+1, kidBase, is4, yield)
+
 	case *Skip[T]:
+		// jump: depth and base of the target are stored in the skip, the
+		// skipped octets are part of that base
 		return kid.node.allSortedRec(kid.depth, kid.base, is4, yield)
+
 	case *Leaf[T]:
+		// a leaf stores its full prefix
 		return yield(kid.Prefix, kid.Value)
+
 	case *Fringe[T]:
-		return yield(netip.PrefixFrom(path.addr(is4), (d+1)*8), kid.Value)
+		// a fringe stores only the value, the prefix follows from the slot
+		return yield(fringePrefix(base, d, octet, is4), kid.Value)
+
 	default:
 		panic("logic error, wrong node type")
 	}

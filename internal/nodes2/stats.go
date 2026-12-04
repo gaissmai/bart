@@ -109,6 +109,8 @@ func (n *Node[T]) statsRec(s *Stats, d, hops int, isRoot bool) {
 	s.Nodes++
 	s.NodesAt[d]++
 
+	// The prefixes in the table of n are held by n: they count at the
+	// depth of n, and their path is the path to n (hops edges).
 	pfxs := n.Prefixes.Len()
 	s.Prefixes += pfxs
 	s.PrefixesAt[d] += pfxs
@@ -116,6 +118,7 @@ func (n *Node[T]) statsRec(s *Stats, d, hops int, isRoot bool) {
 	s.SumDepth += d * pfxs
 	s.SumHops += hops * pfxs
 
+	// Fill degree only below the root, invariant 1 doesn't apply to it.
 	if !isRoot {
 		e := n.entries()
 		s.EntryBuckets[entryBucket(e)]++
@@ -130,9 +133,12 @@ func (n *Node[T]) statsRec(s *Stats, d, hops int, isRoot bool) {
 	for _, anyKid := range n.Children.All() {
 		switch kid := anyKid.(type) {
 		case *Node[T]:
+			// plain edge: one level deeper, one edge more
 			kid.statsRec(s, d+1, hops+1, false)
 
 		case *Skip[T]:
+			// Jump from depth d to kid.depth: the octets d+1 .. kid.depth-1
+			// are skipped, still only one edge more.
 			s.Skips++
 			skipped := kid.depth - d - 1
 			s.SkipLen[skipped]++
@@ -140,6 +146,8 @@ func (n *Node[T]) statsRec(s *Stats, d, hops int, isRoot bool) {
 			kid.node.statsRec(s, kid.depth, hops+1, false)
 
 		case *Leaf[T]:
+			// Held by n, in a slot: same depth and path as the table
+			// prefixes of n.
 			s.Leaves++
 			s.LeavesAt[d]++
 			s.HopsHist[hops]++
@@ -147,6 +155,7 @@ func (n *Node[T]) statsRec(s *Stats, d, hops int, isRoot bool) {
 			s.SumHops += hops
 
 		case *Fringe[T]:
+			// held by n, like a leaf
 			s.Fringes++
 			s.FringesAt[d]++
 			s.HopsHist[hops]++
