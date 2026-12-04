@@ -28,6 +28,8 @@ type table2Bench interface {
 	Lookup(netip.Addr) (bool, bool)
 	AllSorted() iter.Seq2[netip.Prefix, bool]
 	Fprint(io.Writer) error
+	LookupPrefix(netip.Prefix) (bool, bool)
+	LookupPrefixLPM(netip.Prefix) (netip.Prefix, bool, bool)
 }
 
 func table2Impls() []struct {
@@ -405,6 +407,48 @@ func BenchmarkTable2Txn(b *testing.B) {
 					for i, pfx := range batch.pfxs {
 						tbl.Insert(pfx, -i)
 					}
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkTable2LookupPrefix: queries are the routes themselves with a
+// random length, i.e. sub- and supernets of stored routes, and the worst
+// case with IPv6 host pairs, where the queries hit the long paths.
+func BenchmarkTable2LookupPrefix(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"ip=4", tier1.routes4()},
+		{"ip=6", tier1.routes6()},
+		{"ip=6worst", hostPairs6()},
+	} {
+		prng := rand.New(rand.NewPCG(8, 8))
+		queries := make([]netip.Prefix, n)
+		for i := range queries {
+			r := ds.routes[prng.IntN(len(ds.routes))]
+			bits := r.Bits()
+			if ds.name != "ip=6worst" {
+				bits = prng.IntN(r.Addr().BitLen() + 1)
+			}
+			queries[i], _ = randomAddrIn(prng, r).Prefix(bits)
+		}
+
+		for _, impl := range table2Impls() {
+			tbl := impl.mk()
+			for _, pfx := range ds.routes {
+				tbl.Insert(pfx, true)
+			}
+			b.Run(ds.name+"/op=LookupPrefix/impl="+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.LookupPrefix(queries[i&mask])
+				}
+			})
+			b.Run(ds.name+"/op=LookupPrefixLPM/impl="+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.LookupPrefixLPM(queries[i&mask])
 				}
 			})
 		}

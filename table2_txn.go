@@ -185,6 +185,22 @@ func (tx *Txn[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	return view.Lookup(ip)
 }
 
+// LookupPrefix is [Table2.LookupPrefix] on the current state of the
+// transaction.
+func (tx *Txn[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
+	tx.mustBeOpen()
+	view := tx.view()
+	return view.LookupPrefix(pfx)
+}
+
+// LookupPrefixLPM is [Table2.LookupPrefixLPM] on the current state of the
+// transaction.
+func (tx *Txn[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val T, ok bool) {
+	tx.mustBeOpen()
+	view := tx.view()
+	return view.LookupPrefixLPM(pfx)
+}
+
 // Contains reports whether any prefix covers ip in the current state of the
 // transaction, see [Table2.Contains].
 func (tx *Txn[T]) Contains(ip netip.Addr) bool {

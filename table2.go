@@ -74,8 +74,9 @@ const depthMask2 = maxDepth2 - 1
 // versions.
 //
 // Work in progress: implemented are Insert, Delete, Get, Modify, the
-// persistent variants, Contains, Lookup, Clone, AllSorted, Size, Fprint and
-// String. Modify differs from [Table.Modify]: its callback returns an [Op]
+// persistent variants, transactions ([Table2.Txn]), Contains, Lookup,
+// LookupPrefix, LookupPrefixLPM, Clone, AllSorted, Size, Fprint and String.
+// Modify differs from [Table.Modify]: its callback returns an [Op]
 // instead of a delete flag.
 type Table2[T any] struct {
 	// used by -copylocks checker from `go vet`.
@@ -666,6 +667,149 @@ LOOP:
 		}
 	}
 	return val, false
+}
+
+// LookupPrefix returns the value of the longest prefix in the table that
+// covers the whole prefix pfx, i.e. the most specific supernet of pfx or
+// pfx itself, see [Table.LookupPrefix].
+//
+// The prefix is canonicalized using pfx.Masked().
+func (t *Table2[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
+	_, val, ok = t.lookupPrefixLPM(pfx, false)
+	return val, ok
+}
+
+// LookupPrefixLPM is like LookupPrefix, but also returns the matching
+// prefix itself. Rebuilding it costs a little, use LookupPrefix if only the
+// value is needed.
+//
+// The prefix is canonicalized using pfx.Masked().
+func (t *Table2[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val T, ok bool) {
+	return t.lookupPrefixLPM(pfx, true)
+}
+
+// lookupPrefixLPM is the implementation of LookupPrefix and LookupPrefixLPM,
+// withLPM selects whether the matching prefix is rebuilt.
+//
+// It works like Lookup, with the address of pfx as ip, but must not match
+// anything longer than pfx. The prefix ends in the stride of depth
+// lastDepth, with lastBits bits in that stride:
+//
+//   - The descent stops at lastDepth at the latest; everything below that
+//     node is longer than pfx.
+//   - A leaf or fringe above lastDepth matches only if it is not longer
+//     than pfx.
+//   - A jump is taken only if its target is not deeper than lastDepth and
+//     covers the address, like in Lookup. A deeper target holds only
+//     entries longer than pfx.
+//   - When backtracking, the node at lastDepth is searched with the ART
+//     index of the last bits of pfx, all nodes above with the index of the
+//     whole octet, as in Lookup.
+func (t *Table2[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx netip.Prefix, val T, ok bool) {
+	if !pfx.IsValid() {
+		return lpmPfx, val, false
+	}
+	pfx = pfx.Masked()
+
+	// a netip.Prefix has no zone, Leaf.Contains below needs no stripping
+	ip := pfx.Addr()
+	octets := ip.AsSlice()
+	bits := pfx.Bits()
+
+	n := t.root6
+	if len(octets) == 4 {
+		n = t.root4
+	}
+	if n == nil {
+		return lpmPfx, val, false // empty table
+	}
+
+	// lastDepth: the depth of the stride that holds the last bits of pfx,
+	// lastBits: the number of these bits, 0..7. Example: /20 → depth 2,
+	// 4 bits. For /32 and /128 lastDepth is one past the last octet; the
+	// descent ends earlier anyway, there are no nodes at that depth.
+	lastDepth, lastBits := bits>>3, uint8(bits&7)
+
+	var stack [maxDepth2]*nodes2.Node[T]
+
+	// ---- phase 1: descend, at most down to lastDepth ----
+	d := 0
+LOOP:
+	for {
+		d &= depthMask2 // BCE
+		stack[d] = n
+		if d == lastDepth {
+			break // all children are longer than pfx
+		}
+
+		anyKid, found := n.Children.Get(octets[d])
+		if !found {
+			break
+		}
+
+		switch kid := anyKid.(type) {
+		case *nodes2.Node[T]:
+			n, d = kid, d+1
+
+		case *nodes2.Fringe[T]:
+			// d < lastDepth, so the fringe with 8(d+1) bits is not longer
+			// than pfx, and it lies on the path of pfx: a match. Nothing
+			// else is in this slot, so it is the longest one.
+			fringeBits := (d + 1) << 3
+			if withLPM {
+				lpmPfx = netip.PrefixFrom(ip, fringeBits).Masked()
+			}
+			return lpmPfx, kid.Value, true
+
+		case *nodes2.Leaf[T]:
+			if kid.Prefix.Bits() <= bits && kid.Prefix.Contains(ip) {
+				return kid.Prefix, kid.Value, true
+			}
+			// the leaf is the only entry in this slot, nothing deeper
+			break LOOP
+
+		case *nodes2.Skip[T]:
+			// a target deeper than lastDepth holds only longer prefixes
+			if kid.Depth() > lastDepth || !kid.Covers(nodes2.OctetsToU128(octets)) {
+				break LOOP
+			}
+			n, d = kid.Target(), kid.Depth()
+
+		default:
+			panic("logic error, wrong node type")
+		}
+	}
+
+	// ---- phase 2: backtrack for the longest prefix match ----
+	for ; d >= 0; d-- {
+		d &= depthMask2 // BCE
+		n = stack[d]
+		if n == nil || n.Prefixes.Len() == 0 {
+			continue
+		}
+
+		// At lastDepth only the prefixes covering the last bits of pfx
+		// qualify: the index of pfx in this stride. Above, pfx covers the
+		// whole octet, so the index of the octet, as in Lookup.
+		var idx uint8
+		if d == lastDepth {
+			idx = art.PfxToIdx(octets[d], lastBits)
+		} else {
+			idx = art.OctetToIdx(octets[d])
+		}
+
+		top, hit := n.Prefixes.AndTop(&lpm.LookupTbl[idx])
+		if !hit {
+			continue
+		}
+		val = n.Prefixes.MustGet(top)
+		if withLPM {
+			// the length from depth and index, the address from pfx
+			lpmPfx = netip.PrefixFrom(ip, int(art.PfxBits(d, top))).Masked()
+		}
+		return lpmPfx, val, true
+	}
+	return lpmPfx, val, false
 }
 
 // AllSorted returns an iterator over all prefixes and values of the table,

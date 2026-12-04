@@ -70,6 +70,14 @@ func TestTxnRandom(t *testing.T) {
 						if tx.Contains(ip) != wok {
 							t.Fatalf("seed %d round %d: tx.Contains(%v) wrong", seed, round, ip)
 						}
+						q := clusterPfx(prng)
+						wp, wv, wok := modelLookupPrefix(model, q)
+						if gp, gv, gok := tx.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
+							t.Fatalf("seed %d round %d: tx.LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", seed, round, q, gp, gv, gok, wp, wv, wok)
+						}
+						if gv, gok := tx.LookupPrefix(q); gv != wv || gok != wok {
+							t.Fatalf("seed %d round %d: tx.LookupPrefix(%v) wrong", seed, round, q)
+						}
 					}
 					if v, ok := tx.Get(pfx); v != model[pfx] || ok != (func() bool { _, k := model[pfx]; return k })() {
 						t.Fatalf("seed %d round %d: tx.Get(%v) = %d,%v", seed, round, pfx, v, ok)
@@ -111,14 +119,16 @@ func TestTxnUseAfterCommit(t *testing.T) {
 	}
 
 	for name, fn := range map[string]func(){
-		"Insert":   func() { tx.Insert(mpp("10.1.0.0/16"), 2) },
-		"Delete":   func() { tx.Delete(mpp("10.0.0.0/8")) },
-		"Modify":   func() { tx.Modify(mpp("10.0.0.0/8"), func(v int, _ bool) (int, Op) { return v, OpKeep }) },
-		"Get":      func() { tx.Get(mpp("10.0.0.0/8")) },
-		"Lookup":   func() { tx.Lookup(mpa("10.0.0.1")) },
-		"Contains": func() { tx.Contains(mpa("10.0.0.1")) },
-		"Size":     func() { tx.Size() },
-		"Commit":   func() { tx.Commit() },
+		"Insert":          func() { tx.Insert(mpp("10.1.0.0/16"), 2) },
+		"Delete":          func() { tx.Delete(mpp("10.0.0.0/8")) },
+		"Modify":          func() { tx.Modify(mpp("10.0.0.0/8"), func(v int, _ bool) (int, Op) { return v, OpKeep }) },
+		"Get":             func() { tx.Get(mpp("10.0.0.0/8")) },
+		"Lookup":          func() { tx.Lookup(mpa("10.0.0.1")) },
+		"Contains":        func() { tx.Contains(mpa("10.0.0.1")) },
+		"LookupPrefix":    func() { tx.LookupPrefix(mpp("10.0.0.0/8")) },
+		"LookupPrefixLPM": func() { tx.LookupPrefixLPM(mpp("10.0.0.0/8")) },
+		"Size":            func() { tx.Size() },
+		"Commit":          func() { tx.Commit() },
 	} {
 		func() {
 			defer func() {

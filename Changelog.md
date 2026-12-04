@@ -27,7 +27,8 @@
   copy.
 - `Table2.Txn` starts a transaction (`bart.Txn`): `Insert`, `Delete` and
   `Modify` on a private copy that copies each node at most once, reads with
-  `Get`, `Lookup`, `Contains` and `Size` on the current state, and `Commit`
+  `Get`, `Lookup`, `LookupPrefix`, `LookupPrefixLPM`, `Contains` and `Size`
+  on the current state, and `Commit`
   returns the new table. The original table stays unchanged, the
   transaction panics after `Commit`. Meant for batches of updates, e.g. a
   BGP session reset, published with an `atomic.Pointer`.
