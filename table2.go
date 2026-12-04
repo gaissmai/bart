@@ -317,3 +317,9 @@ func (t *Table2[T]) Size4() int {
 func (t *Table2[T]) Size6() int {
 	return t.size6
 }
+
+// stats returns the structural statistics of the IPv4 and IPv6 trie, for
+// development and debugging. It walks the whole table.
+func (t *Table2[T]) stats() (s4, s6 nodes2.Stats) {
+	return t.root4.Stats(), t.root6.Stats()
+}

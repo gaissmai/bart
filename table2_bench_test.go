@@ -39,9 +39,11 @@ func table2Impls() []struct {
 	}
 }
 
-// hostPairs6 returns n random IPv6 host routes, in pairs that differ only in
-// the last bit: the worst case for Table without internal path compression.
-func hostPairs6(n int) []netip.Prefix {
+// hostPairs6 returns 100_000 random IPv6 host routes, in pairs that differ
+// only in the last bit: the worst case for Table without internal path
+// compression.
+func hostPairs6() []netip.Prefix {
+	const n = 100_000
 	prng := rand.New(rand.NewPCG(1, 2))
 	out := make([]netip.Prefix, 0, n)
 	for len(out) < n {
@@ -113,7 +115,7 @@ func BenchmarkTable2FullMiss(b *testing.B) {
 }
 
 func BenchmarkTable2WorstCase(b *testing.B) {
-	routes := hostPairs6(100_000)
+	routes := hostPairs6()
 	prng := rand.New(rand.NewPCG(3, 3))
 	ips := make([]netip.Addr, n)
 	for i := range ips {
@@ -176,7 +178,7 @@ func BenchmarkTable2Insert(b *testing.B) {
 	}{
 		{"data=tier1-4", tier1.routes4()},
 		{"data=tier1-6", tier1.routes6()},
-		{"data=hostpairs-6", hostPairs6(100_000)},
+		{"data=hostpairs-6", hostPairs6()},
 		{"data=tier1-4in6", mapRoutes4in6(tier1.routes4())},
 	} {
 		for _, impl := range table2Impls() {
@@ -221,7 +223,7 @@ func BenchmarkTable2Mem(b *testing.B) {
 	}{
 		{"data=tier1-4", tier1.routes4()},
 		{"data=tier1-6", tier1.routes6()},
-		{"data=hostpairs-6", hostPairs6(100_000)},
+		{"data=hostpairs-6", hostPairs6()},
 		{"data=tier1-4in6", mapRoutes4in6(tier1.routes4())},
 	} {
 		for _, impl := range table2Impls() {

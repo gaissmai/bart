@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/nodes2"
 )
 
 func TestTable2ZeroValue(t *testing.T) {
@@ -377,6 +379,43 @@ func clusterPfx(prng *rand.Rand) netip.Prefix {
 		bits = min([]int{0, 8, 16, 24, 32, 64, 120, 127, 128}[prng.IntN(9)], a.BitLen())
 	}
 	return netip.PrefixFrom(a, bits).Masked()
+}
+
+// TestTable2Stats checks the statistics on the large datasets against the
+// table size and invariant 1, run with -v to see them.
+func TestTable2Stats(t *testing.T) {
+	t.Parallel()
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"tier1", append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)},
+		{"tier1-4in6", mapRoutes4in6(tier1.routes4())},
+		{"hostpairs-6", hostPairs6()},
+	} {
+		tbl := new(Table2[int])
+		for i, pfx := range ds.routes {
+			tbl.Insert(pfx, i)
+		}
+		s4, s6 := tbl.stats()
+
+		for _, x := range []struct {
+			ver  string
+			s    nodes2.Stats
+			size int
+		}{{"IPv4", s4, tbl.Size4()}, {"IPv6", s6, tbl.Size6()}} {
+			if x.size == 0 {
+				continue
+			}
+			if x.s.Size() != x.size {
+				t.Errorf("%s %s: stats size %d, table size %d", ds.name, x.ver, x.s.Size(), x.size)
+			}
+			if x.s.Nodes > 1 && x.s.MinEntries < 2 {
+				t.Errorf("%s %s: invariant 1 violated, min entries %d", ds.name, x.ver, x.s.MinEntries)
+			}
+			t.Logf("%s %s:\n%s", ds.name, x.ver, x.s.String())
+		}
+	}
 }
 
 // randomAddrIn returns a random address in pfx.
