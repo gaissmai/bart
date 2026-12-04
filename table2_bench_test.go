@@ -4,6 +4,8 @@
 package bart
 
 import (
+	"io"
+	"iter"
 	"math/rand/v2"
 	"net/netip"
 	"runtime"
@@ -24,6 +26,8 @@ type table2Bench interface {
 	Delete(netip.Prefix)
 	Contains(netip.Addr) bool
 	Lookup(netip.Addr) (bool, bool)
+	AllSorted() iter.Seq2[netip.Prefix, bool]
+	Fprint(io.Writer) error
 }
 
 func table2Impls() []struct {
@@ -244,5 +248,44 @@ func BenchmarkTable2Mem(b *testing.B) {
 				runtime.KeepAlive(tbl)
 			})
 		}
+	}
+}
+
+// BenchmarkTable2AllSorted iterates the full tier1 table in sorted order.
+func BenchmarkTable2AllSorted(b *testing.B) {
+	for _, impl := range table2Impls() {
+		tbl := impl.mk()
+		for _, pfx := range tier1.routes4() {
+			tbl.Insert(pfx, true)
+		}
+		for _, pfx := range tier1.routes6() {
+			tbl.Insert(pfx, true)
+		}
+		b.Run("impl="+impl.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				for range tbl.AllSorted() {
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkTable2Fprint writes the full tier1 table as hierarchical tree.
+func BenchmarkTable2Fprint(b *testing.B) {
+	for _, impl := range table2Impls() {
+		tbl := impl.mk()
+		for _, pfx := range tier1.routes4() {
+			tbl.Insert(pfx, true)
+		}
+		for _, pfx := range tier1.routes6() {
+			tbl.Insert(pfx, true)
+		}
+		b.Run("impl="+impl.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = tbl.Fprint(io.Discard)
+			}
+		})
 	}
 }

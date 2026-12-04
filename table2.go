@@ -6,6 +6,7 @@ package bart
 import (
 	"fmt"
 	"io"
+	"iter"
 	"net/netip"
 	"strings"
 	"sync"
@@ -295,6 +296,36 @@ LOOP:
 		}
 	}
 	return val, false
+}
+
+// AllSorted returns an iterator over all prefixes and values of the table,
+// IPv4 first, in canonical CIDR order: by address, for equal addresses the
+// shorter prefix first. Every supernet comes before its subnets.
+//
+// The table must not be modified during the iteration.
+func (t *Table2[T]) AllSorted() iter.Seq2[netip.Prefix, T] {
+	return func(yield func(netip.Prefix, T) bool) {
+		for pfx, val := range t.root4.AllSorted(true) {
+			if !yield(pfx, val) {
+				return
+			}
+		}
+		for pfx, val := range t.root6.AllSorted(false) {
+			if !yield(pfx, val) {
+				return
+			}
+		}
+	}
+}
+
+// AllSorted4 is like [Table2.AllSorted] but only for the IPv4 prefixes.
+func (t *Table2[T]) AllSorted4() iter.Seq2[netip.Prefix, T] {
+	return t.root4.AllSorted(true)
+}
+
+// AllSorted6 is like [Table2.AllSorted] but only for the IPv6 prefixes.
+func (t *Table2[T]) AllSorted6() iter.Seq2[netip.Prefix, T] {
+	return t.root6.AllSorted(false)
 }
 
 // Size returns the prefix count.

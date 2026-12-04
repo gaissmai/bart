@@ -1,0 +1,190 @@
+// Copyright (c) 2026 Karl Gaissmaier
+// SPDX-License-Identifier: MIT
+
+package bart
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"iter"
+	"net/netip"
+	"strings"
+
+	"github.com/gaissmai/bart/internal/value"
+)
+
+// Fprint writes a hierarchical tree of the prefixes to w: every prefix
+// below its closest supernet, siblings in canonical CIDR order. IPv4 and
+// IPv6 each get a header with the prefix count, an empty IP version is left
+// out. Values are written after an arrow, unless T is an empty struct.
+//
+//	IPv4 (10 prefixes)
+//	└─ 0.0.0.0/0 → 0
+//	   ├─ 10.0.0.0/8 → 1
+//	   │  ├─ 10.1.0.0/16 → 2
+//	   │  │  ├─ 10.1.2.0/24 → 3
+//	   │  │  ├─ 10.1.3.0/24 → 4
+//	   │  │  └─ 10.1.4.0/22 → 5
+//	   │  └─ 10.2.0.0/16 → 6
+//	   │     └─ 10.2.3.0/24 → 7
+//	   └─ 192.168.0.0/16 → 8
+//	      └─ 192.168.1.128/25 → 9
+//
+//	IPv6 (2 prefixes)
+//	├─ 2001:db8::/32 → 10
+//	└─ fe80::/10 → 11
+//
+// Fprint returns the first error of w.
+func (t *Table2[T]) Fprint(w io.Writer) error {
+	ew := &errWriter{w: w}
+	sep := ""
+	for _, x := range []struct {
+		name string
+		size int
+		seq  iter.Seq2[netip.Prefix, T]
+	}{{"IPv4", t.size4, t.AllSorted4()}, {"IPv6", t.size6, t.AllSorted6()}} {
+		if x.size == 0 {
+			continue
+		}
+		noun := "prefixes"
+		if x.size == 1 {
+			noun = "prefix"
+		}
+		fmt.Fprintf(ew, "%s%s (%d %s)\n", sep, x.name, x.size, noun)
+		fprintTree(ew, x.seq, x.size)
+		sep = "\n"
+	}
+	return ew.err
+}
+
+// String returns the output of Fprint, see there.
+func (t *Table2[T]) String() string {
+	var sb strings.Builder
+	_ = t.Fprint(&sb) // a strings.Builder never fails
+	return sb.String()
+}
+
+// treeLine is one prefix of the hierarchical tree.
+type treeLine[T any] struct {
+	pfx   netip.Prefix
+	val   T
+	depth int  // number of supernets
+	last  bool // last child of its supernet
+}
+
+// fprintTree writes the prefixes of seq, which must be in canonical CIDR
+// order, as hierarchical tree to w. size is a capacity hint.
+func fprintTree[T any](w io.Writer, seq iter.Seq2[netip.Prefix, T], size int) {
+	lines := treeLines(seq, size)
+
+	printValues := !value.IsEmptyStruct[T]()
+
+	// Lines are appended to buf, which is written to w in blocks. The
+	// padding is built from the last flags of the supernets, one segment
+	// per level; padEnd[d] is the length of the padding in front of a
+	// prefix at depth d.
+	const flushSize = 64 << 10
+	buf := make([]byte, 0, flushSize+1024)
+	var pad []byte
+	padEnd := []int{0}
+
+	for _, ln := range lines {
+		pad = pad[:padEnd[ln.depth]]
+		padEnd = padEnd[:ln.depth+1]
+
+		buf = append(buf, pad...)
+		if ln.last {
+			buf = append(buf, "└─ "...)
+		} else {
+			buf = append(buf, "├─ "...)
+		}
+		buf = ln.pfx.AppendTo(buf)
+
+		if printValues {
+			buf = append(buf, " → "...)
+			start := len(buf)
+			buf = fmt.Append(buf, ln.val)
+			if bytes.IndexByte(buf[start:], '\n') >= 0 {
+				escaped := bytes.ReplaceAll(buf[start:], []byte("\n"), []byte(`\n`))
+				buf = append(buf[:start], escaped...)
+			}
+		}
+		buf = append(buf, '\n')
+
+		if len(buf) >= flushSize {
+			_, _ = w.Write(buf) // errors are kept by the errWriter
+			buf = buf[:0]
+		}
+
+		// the segment for the subnets of this prefix
+		if ln.last {
+			pad = append(pad, "   "...)
+		} else {
+			pad = append(pad, "│  "...)
+		}
+		padEnd = append(padEnd, len(pad))
+	}
+	_, _ = w.Write(buf)
+}
+
+// treeLines returns the prefixes of seq, which must be in canonical CIDR
+// order, with their depth and last flag in the hierarchical tree. size is a
+// capacity hint.
+//
+// In canonical order every supernet comes before its subnets, so one pass
+// with a stack of the open supernets gives each prefix its depth: pop what
+// doesn't contain the current prefix, the stack height is the depth.
+//
+// Whether a prefix is the last child of its supernet, and gets the glyph
+// └─ instead of ├─, is only known after its whole subtree. A backward pass
+// fills it in: walking backwards, a prefix is last if no sibling at its
+// depth followed; every prefix ends the sibling runs of all deeper levels.
+func treeLines[T any](seq iter.Seq2[netip.Prefix, T], size int) []treeLine[T] {
+	lines := make([]treeLine[T], 0, size)
+	var stack []netip.Prefix
+
+	for pfx, val := range seq {
+		for len(stack) > 0 && !covers(stack[len(stack)-1], pfx) {
+			stack = stack[:len(stack)-1]
+		}
+		lines = append(lines, treeLine[T]{pfx: pfx, val: val, depth: len(stack)})
+		stack = append(stack, pfx)
+	}
+
+	// backward pass for the last flags, depth is at most 128;
+	// maxDepth is the deepest level that may still be marked
+	var siblingFollows [129]bool
+	maxDepth := 0
+	for i := len(lines) - 1; i >= 0; i-- {
+		d := lines[i].depth
+		lines[i].last = !siblingFollows[d]
+		for j := d + 1; j <= maxDepth; j++ {
+			siblingFollows[j] = false
+		}
+		siblingFollows[d] = true
+		maxDepth = d
+	}
+
+	return lines
+}
+
+// covers reports whether the supernet super contains pfx.
+func covers(super, pfx netip.Prefix) bool {
+	return super.Bits() <= pfx.Bits() && super.Contains(pfx.Addr())
+}
+
+// errWriter remembers the first write error and drops all later writes.
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (ew *errWriter) Write(p []byte) (int, error) {
+	if ew.err != nil {
+		return 0, ew.err
+	}
+	n, err := ew.w.Write(p)
+	ew.err = err
+	return n, err
+}

@@ -1,0 +1,184 @@
+// Copyright (c) 2026 Karl Gaissmaier
+// SPDX-License-Identifier: MIT
+
+package bart
+
+import (
+	"errors"
+	"io"
+	"net/netip"
+	"testing"
+)
+
+// TestTable2AllSorted cross-checks the sorted iteration with Table.
+func TestTable2AllSorted(t *testing.T) {
+	t.Parallel()
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"tier1", append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)},
+		{"tier1-4in6", mapRoutes4in6(tier1.routes4())},
+		{"hostpairs-6", hostPairs6()},
+	} {
+		want, got := new(Table[int]), new(Table2[int])
+		for i, pfx := range ds.routes {
+			want.Insert(pfx, i)
+			got.Insert(pfx, i)
+		}
+
+		type item struct {
+			pfx netip.Prefix
+			val int
+		}
+		collect := func(seq func(func(netip.Prefix, int) bool)) (items []item) {
+			for pfx, val := range seq {
+				items = append(items, item{pfx, val})
+			}
+			return items
+		}
+		wantItems, gotItems := collect(want.AllSorted()), collect(got.AllSorted())
+		if len(gotItems) != len(wantItems) {
+			t.Fatalf("%s: %d items, want %d", ds.name, len(gotItems), len(wantItems))
+		}
+		for i := range wantItems {
+			if gotItems[i] != wantItems[i] {
+				t.Fatalf("%s: item %d is %v, want %v", ds.name, i, gotItems[i], wantItems[i])
+			}
+		}
+	}
+
+	// early break
+	tbl := new(Table2[int])
+	for i, pfx := range tier1.routes4()[:100] {
+		tbl.Insert(pfx, i)
+	}
+	n := 0
+	for range tbl.AllSorted() {
+		n++
+		if n == 10 {
+			break
+		}
+	}
+	if n != 10 {
+		t.Fatalf("early break: %d items, want 10", n)
+	}
+}
+
+func TestTable2Fprint(t *testing.T) {
+	t.Parallel()
+
+	tbl := new(Table2[int])
+	if got := tbl.String(); got != "" {
+		t.Errorf("empty table, got %q, want empty", got)
+	}
+
+	for i, s := range []string{
+		"0.0.0.0/0", "10.0.0.0/8", "10.1.0.0/16", "10.1.2.0/24", "10.1.3.0/24", "10.1.4.0/22",
+		"10.2.0.0/16", "10.2.3.0/24", "192.168.0.0/16", "192.168.1.128/25",
+		"2001:db8::1/128", "2001:db8::2/128", "2001:db8:1::/48", "fe80::/10", "2001:db8::/32",
+	} {
+		tbl.Insert(mpp(s), i)
+	}
+	want := `IPv4 (10 prefixes)
+└─ 0.0.0.0/0 → 0
+   ├─ 10.0.0.0/8 → 1
+   │  ├─ 10.1.0.0/16 → 2
+   │  │  ├─ 10.1.2.0/24 → 3
+   │  │  ├─ 10.1.3.0/24 → 4
+   │  │  └─ 10.1.4.0/22 → 5
+   │  └─ 10.2.0.0/16 → 6
+   │     └─ 10.2.3.0/24 → 7
+   └─ 192.168.0.0/16 → 8
+      └─ 192.168.1.128/25 → 9
+
+IPv6 (5 prefixes)
+├─ 2001:db8::/32 → 14
+│  ├─ 2001:db8::1/128 → 10
+│  ├─ 2001:db8::2/128 → 11
+│  └─ 2001:db8:1::/48 → 12
+└─ fe80::/10 → 13
+`
+	if got := tbl.String(); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// no values for an empty struct, singular header, IPv6 only
+	e := new(Table2[struct{}])
+	e.Insert(mpp("2001:db8::/32"), struct{}{})
+	want = "IPv6 (1 prefix)\n└─ 2001:db8::/32\n"
+	if got := e.String(); got != want {
+		t.Errorf("struct{} values, got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// line breaks in values
+	s := new(Table2[string])
+	s.Insert(mpp("10.0.0.0/8"), "a\nb")
+	want = "IPv4 (1 prefix)\n└─ 10.0.0.0/8 → a\\nb\n"
+	if got := s.String(); got != want {
+		t.Errorf("line break in value, got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// the first write error is returned
+	errFail := errors.New("write failed")
+	if err := tbl.Fprint(failWriter{errFail}); !errors.Is(err, errFail) {
+		t.Errorf("Fprint error = %v, want %v", err, errFail)
+	}
+}
+
+type failWriter struct{ err error }
+
+func (f failWriter) Write([]byte) (int, error) { return 0, f.err }
+
+var _ io.Writer = failWriter{}
+
+// TestTable2TreeLines cross-checks the hierarchy (depth and last child)
+// with Table.DumpList4 and DumpList6 on the tier1 routing table.
+func TestTable2TreeLines(t *testing.T) {
+	t.Parallel()
+	ref, tbl := new(Table[int]), new(Table2[int])
+	for i, pfx := range tier1.routes4() {
+		ref.Insert(pfx, i)
+		tbl.Insert(pfx, i)
+	}
+	for i, pfx := range tier1.routes6() {
+		ref.Insert(pfx, i)
+		tbl.Insert(pfx, i)
+	}
+
+	type pos struct {
+		depth int
+		last  bool
+	}
+	flatten := func(list []DumpListNode[int]) map[netip.Prefix]pos {
+		m := map[netip.Prefix]pos{}
+		var walk func([]DumpListNode[int], int)
+		walk = func(nodes []DumpListNode[int], depth int) {
+			for i, n := range nodes {
+				m[n.CIDR] = pos{depth, i == len(nodes)-1}
+				walk(n.Subnets, depth+1)
+			}
+		}
+		walk(list, 0)
+		return m
+	}
+
+	for _, x := range []struct {
+		name string
+		want map[netip.Prefix]pos
+		got  []treeLine[int]
+	}{
+		{"IPv4", flatten(ref.DumpList4()), treeLines(tbl.AllSorted4(), tbl.Size4())},
+		{"IPv6", flatten(ref.DumpList6()), treeLines(tbl.AllSorted6(), tbl.Size6())},
+	} {
+		if len(x.got) != len(x.want) {
+			t.Fatalf("%s: %d lines, want %d", x.name, len(x.got), len(x.want))
+		}
+		for _, ln := range x.got {
+			if w := x.want[ln.pfx]; w != (pos{ln.depth, ln.last}) {
+				t.Fatalf("%s: %v at depth %d last %v, want depth %d last %v",
+					x.name, ln.pfx, ln.depth, ln.last, w.depth, w.last)
+			}
+		}
+	}
+}
