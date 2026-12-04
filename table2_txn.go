@@ -8,7 +8,6 @@ import (
 	"net/netip"
 
 	"github.com/gaissmai/bart/internal/nodes2"
-	"github.com/gaissmai/bart/internal/value"
 )
 
 // Txn is a transaction on a [Table2]: it batches many updates into one new
@@ -39,8 +38,11 @@ import (
 // and ends the transaction; any further use panics. To discard a
 // transaction, just drop it.
 //
-// The rules of [Table2] for persistent updates apply: values are shared
-// with the original table, treat them as immutable.
+// Values are not copied: the committed table shares them with the table
+// the transaction started from. If T is or contains a pointer, slice or
+// map, never change a value from either table in place, also not the old
+// value in a Modify callback; store a new value instead. See Persistent
+// updates in [Table2].
 type Txn[T any] struct {
 	root4 *nodes2.Node[T]
 	root6 *nodes2.Node[T]
@@ -115,9 +117,9 @@ func (tx *Txn[T]) Delete(pfx netip.Prefix) {
 // Modify reads, changes or deletes the value of pfx in one descent, see
 // [Table2.Modify] for the callback.
 //
-// As with [Table2.ModifyPersist], the callback gets a clone of the current
-// value if T has a Clone method: the value may still be shared with the
-// table the transaction started from.
+// As with [Table2.ModifyPersist], the callback gets the stored value
+// itself, which may still be shared with the table the transaction started
+// from: don't change data it points to, return a new value instead.
 func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
 	tx.mustBeOpen()
 	if !pfx.IsValid() {
@@ -134,12 +136,6 @@ func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (
 		(*rp).Find(pfx, &f)
 		old, found = f.Value()
 	}
-	if found {
-		if cloneFn := value.CloneFnFactory[T](); cloneFn != nil {
-			old = cloneFn(old)
-		}
-	}
-
 	newVal, op := cb(old, found)
 
 	switch op {

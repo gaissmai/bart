@@ -226,15 +226,25 @@ func TestTable2PersistEmpty(t *testing.T) {
 
 // TestTable2ModifyPersistClone: with a Clone method the callback gets a
 // copy and may change it without affecting the receiver.
-func TestTable2ModifyPersistClone(t *testing.T) {
+func TestTable2ModifyPersistShared(t *testing.T) {
 	t.Parallel()
 	tbl := new(Table2[routeVal])
 	hops := []string{"a"}
 	tbl.Insert(mpp("10.0.0.0/8"), routeVal{&hops})
 
+	// the callback gets the stored value itself, even if T has a Clone method
+	tbl.ModifyPersist(mpp("10.0.0.0/8"), func(old routeVal, _ bool) (routeVal, Op) {
+		if old.hops != &hops {
+			t.Error("callback got a copy, want the shared value")
+		}
+		return old, OpKeep
+	})
+
+	// changing an explicit copy leaves the receiver unchanged
 	pt, v, ok := tbl.ModifyPersist(mpp("10.0.0.0/8"), func(old routeVal, found bool) (routeVal, Op) {
-		(*old.hops)[0] = "b" // change the copy
-		return old, OpStore
+		r := old.Clone()
+		(*r.hops)[0] = "b"
+		return r, OpStore
 	})
 	if hops[0] != "a" {
 		t.Fatal("callback changed the value of the receiver")

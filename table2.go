@@ -62,11 +62,16 @@ const depthMask2 = maxDepth2 - 1
 //	// readers, any number of goroutines, no locks
 //	route, ok := current.Load().Lookup(ip)
 //
-// Values are shared between versions, too. Treat stored values as
-// immutable: to change one, store a new value, or change a copy in the
-// ModifyPersist callback, which gets a clone if T has a Clone method. Don't
-// mix persistent and in place updates (Insert, Delete, Modify) on versions
-// that share nodes: an in place update would change the other versions.
+// Values are not copied: all versions share them. If T is or contains a
+// pointer, slice or map, never change a stored value in place, neither one
+// returned by Get or Lookup nor the old value in a Modify callback; store a
+// new value instead. Values without pointers, e.g. int or a plain struct,
+// are copied anyway and need no care. A Clone method on T is not required
+// for this; it is only used by [Table2.Clone].
+//
+// Don't mix persistent and in place updates (Insert, Delete, Modify) on
+// versions that share nodes: an in place update would change the other
+// versions.
 //
 // Work in progress: implemented are Insert, Delete, Get, Modify, the
 // persistent variants, Contains, Lookup, Clone, AllSorted, Size, Fprint and
@@ -353,10 +358,18 @@ func (t *Table2[T]) DeletePersist(pfx netip.Prefix) *Table2[T] {
 // is returned and no nodes are copied. The same for an invalid prefix, then
 // cb isn't called.
 //
-// If the value type T implements a method Clone() T, the callback gets a
-// clone of the current value, so it can change it without affecting t.
-// Otherwise it gets the value itself, and must not change data it points
-// to, since t still holds it.
+// The callback gets the stored value itself, not a copy: t still holds it.
+// If T is or contains a pointer, slice or map, the callback must not change
+// the data behind it; it returns a new value instead, e.g. a changed copy:
+//
+//	pt, _, _ := t.ModifyPersist(pfx, func(old *Route, found bool) (*Route, Op) {
+//		r := old.Clone() // explicit copy, only where needed
+//		r.NextHops = append(r.NextHops, hop)
+//		return r, OpStore
+//	})
+//
+// This differs from [Table.ModifyPersist], whose callback gets a clone if T
+// has a Clone method.
 //
 // See [Table2.InsertPersist] for what is copied and shared.
 //
@@ -377,12 +390,6 @@ func (t *Table2[T]) ModifyPersist(pfx netip.Prefix, cb func(old T, found bool) (
 		root.Find(pfx, &f)
 		old, found = f.Value()
 	}
-	if found {
-		if cloneFn := value.CloneFnFactory[T](); cloneFn != nil {
-			old = cloneFn(old)
-		}
-	}
-
 	newVal, op := cb(old, found)
 
 	switch op {

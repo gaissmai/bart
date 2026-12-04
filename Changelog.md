@@ -12,12 +12,19 @@
   covers "leave an existing prefix unchanged", which the delete flag
   couldn't express.
 - `Table2.InsertPersist`, `Table2.DeletePersist` and `Table2.ModifyPersist`
-  copy only the nodes on the path and share the values between versions;
-  only the `ModifyPersist` callback gets a clone of the old value, if the
-  value type has a `Clone` method. `ModifyPersist` returns
-  `(*Table2[T], value, exists)`, a breaking change compared to
-  `Table.ModifyPersist`, and returns the receiver for `OpKeep` without
-  copying anything.
+  copy only the nodes on the path and share the values between versions.
+  `ModifyPersist` returns `(*Table2[T], value, exists)`, a breaking change
+  compared to `Table.ModifyPersist`, and returns the receiver for `OpKeep`
+  without copying anything.
+- **Values are never cloned implicitly by `Table2`**, unlike `Table`, whose
+  persistent methods clone values with a `Clone` method. The callbacks of
+  `ModifyPersist` and `Txn.Modify` get the stored value itself, shared with
+  older versions. If the value type contains pointers, slices or maps,
+  don't change it in place; return a new value, e.g. `old.Clone()` with
+  the change applied. A callback migrated from `Table` that changes the old
+  value in place would now change older versions as well and race with
+  their readers. `Table2.Clone` still uses a `Clone` method for its deep
+  copy.
 - `Table2.Txn` starts a transaction (`bart.Txn`): `Insert`, `Delete` and
   `Modify` on a private copy that copies each node at most once, reads with
   `Get`, `Lookup`, `Contains` and `Size` on the current state, and `Commit`

@@ -170,9 +170,9 @@ func TestTxnBatchAllocs(t *testing.T) {
 	}
 }
 
-// TestTxnModifyClone: the Modify callback gets a clone of a value that is
-// shared with the base table.
-func TestTxnModifyClone(t *testing.T) {
+// TestTxnModifyShared: the Modify callback gets the value shared with the
+// base table; changing an explicit copy leaves the base unchanged.
+func TestTxnModifyShared(t *testing.T) {
 	t.Parallel()
 	tbl := new(Table2[routeVal])
 	hops := []string{"a"}
@@ -180,8 +180,12 @@ func TestTxnModifyClone(t *testing.T) {
 
 	tx := tbl.Txn()
 	tx.Modify(mpp("10.0.0.0/8"), func(old routeVal, _ bool) (routeVal, Op) {
-		(*old.hops)[0] = "b"
-		return old, OpStore
+		if old.hops != &hops {
+			t.Error("callback got a copy, want the shared value")
+		}
+		r := old.Clone()
+		(*r.hops)[0] = "b"
+		return r, OpStore
 	})
 	if hops[0] != "a" {
 		t.Fatal("transaction changed a value of the base table")
