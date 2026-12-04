@@ -22,7 +22,8 @@ type Node[T any] struct {
 	// prefixes ending in this node's stride, as ART complete binary tree
 	Prefixes sparse.Array256[T]
 
-	// children by octet: *Node[T] | *Skip[T] | *Leaf[T] | *Fringe[T]
+	// the 256 slots, indexed by octet; the content of an occupied slot
+	// is *Node[T] | *Skip[T] | *Leaf[T] | *Fringe[T], see Terms in doc.go
 	Children sparse.Array256[any]
 }
 

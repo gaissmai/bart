@@ -22,9 +22,19 @@
 //	          node at depth 4. Nodes don't store their base, it is implied by
 //	          the path from the root, only skip edges store one.
 //
-//	slot      One of the 256 child positions of a node, indexed by octet.
+//	children  The array of the 256 slots of a node, the field
+//	          Node.Children. Sparse: only occupied slots use memory.
 //
-//	edge      The content of a slot: a plain node pointer or a skip.
+//	slot      One of the 256 positions in the children of a node, indexed
+//	          by octet. Children.Get(octet) returns the content of a slot,
+//	          not the slot itself.
+//
+//	content   What an occupied slot holds: a node, a skip, a leaf or a
+//	          fringe, see Node types.
+//
+//	edge      A slot content that leads to a deeper node: a plain node
+//	          pointer or a skip. Leaves and fringes are no edges, they end
+//	          the path.
 //
 //	jump      An edge from depth d to a node at a depth > d+1. The octets in
 //	          between are skipped; all addresses below the jump share them.
