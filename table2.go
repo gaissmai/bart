@@ -126,6 +126,12 @@ func (t *Table2[T]) Delete(pfx netip.Prefix) {
 // The traversal is written here and not as method of the root node: that
 // would cost a second, not inlinable function call per query.
 func (t *Table2[T]) Contains(ip netip.Addr) bool {
+	// No is4 := ip.Is4() variable here, on purpose. It would be live over
+	// the whole function and occupy a register in the hot loop; the
+	// compiler then spills the current octet to the stack, measured: the
+	// IPv6 miss lookup got about 25% slower. ip.Is4() is inlined and cheap,
+	// it is evaluated where needed: here, on the first jump and on a leaf
+	// hit, the latter two are rare.
 	n := t.root6
 	if ip.Is4() {
 		n = t.root4
@@ -219,6 +225,7 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 // The traversal is written here and not as method of the root node, see
 // Contains.
 func (t *Table2[T]) Lookup(ip netip.Addr) (val T, ok bool) {
+	// No is4 variable on purpose, see Contains.
 	n := t.root6
 	if ip.Is4() {
 		n = t.root4
