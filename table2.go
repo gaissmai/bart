@@ -75,9 +75,9 @@ const depthMask2 = maxDepth2 - 1
 //
 // Work in progress: implemented are Insert, Delete, Get, Modify, the
 // persistent variants, transactions ([Table2.Txn]), Contains, Lookup,
-// LookupPrefix, LookupPrefixLPM, Clone, AllSorted, Size, Fprint and String.
-// Modify differs from [Table.Modify]: its callback returns an [Op]
-// instead of a delete flag.
+// LookupPrefix, LookupPrefixLPM, Supernets, Subnets, Clone, AllSorted, Size,
+// Fprint and String. Modify differs from [Table.Modify]: its callback
+// returns an [Op] instead of a delete flag.
 type Table2[T any] struct {
 	// used by -copylocks checker from `go vet`.
 	_ [0]sync.Mutex
@@ -818,6 +818,62 @@ LOOP:
 		return lpmPfx, val, true
 	}
 	return lpmPfx, val, false
+}
+
+// Supernets returns an iterator over all stored prefixes that cover the
+// whole query pfx: a stored prefix equal to pfx and all stored supernets of
+// pfx, the longest first. The first one yielded is the match of
+// [Table2.LookupPrefixLPM]. Stored prefixes longer than pfx are never
+// yielded.
+//
+// Example: with 0.0.0.0/0, 10.0.0.0/8, 10.1.0.0/16 and 10.1.2.0/24 stored,
+// the query 10.1.0.0/16 yields 10.1.0.0/16, 10.0.0.0/8 and 0.0.0.0/0.
+//
+//	for super, val := range tbl.Supernets(pfx) {
+//		fmt.Println(pfx, "is covered by", super, val)
+//	}
+//
+// The query pfx is canonicalized using pfx.Masked(); an invalid pfx yields
+// nothing. The table must not be modified during the iteration.
+func (t *Table2[T]) Supernets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
+	// Kept small with a single closure, so that the compiler inlines it
+	// into the range loop of the caller: then neither the closure nor the
+	// loop body escapes, the iteration doesn't allocate.
+	return func(yield func(netip.Prefix, T) bool) {
+		if !pfx.IsValid() {
+			return
+		}
+		query := pfx.Masked()
+		t.root(query.Addr().Is4()).Supernets(query, yield)
+	}
+}
+
+// Subnets returns an iterator over all stored prefixes covered by the query
+// pfx: a stored prefix equal to pfx and all stored subnets of pfx, in
+// canonical CIDR order as [Table2.AllSorted]. pfx itself need not be
+// stored. Stored prefixes shorter than pfx are never yielded, even if they
+// cover it.
+//
+// Example: with 10.0.0.0/8, 10.1.0.0/16, 10.1.2.0/24 and 10.2.0.0/16
+// stored, the query 10.1.0.0/16 yields 10.1.0.0/16 and 10.1.2.0/24.
+//
+//	for sub, val := range tbl.Subnets(pfx) {
+//		fmt.Println(sub, "is inside", pfx, val)
+//	}
+//
+// The query pfx is canonicalized using pfx.Masked(); an invalid pfx yields
+// nothing. The table must not be modified during the iteration.
+func (t *Table2[T]) Subnets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
+	// Kept small with a single closure, so that the compiler inlines it
+	// into the range loop of the caller: then neither the closure nor the
+	// loop body escapes, the iteration doesn't allocate.
+	return func(yield func(netip.Prefix, T) bool) {
+		if !pfx.IsValid() {
+			return
+		}
+		query := pfx.Masked()
+		t.root(query.Addr().Is4()).Subnets(query, yield)
+	}
 }
 
 // AllSorted returns an iterator over all prefixes and values of the table,

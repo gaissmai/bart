@@ -30,6 +30,8 @@ type table2Bench interface {
 	Fprint(io.Writer) error
 	LookupPrefix(netip.Prefix) (bool, bool)
 	LookupPrefixLPM(netip.Prefix) (netip.Prefix, bool, bool)
+	Supernets(netip.Prefix) iter.Seq2[netip.Prefix, bool]
+	Subnets(netip.Prefix) iter.Seq2[netip.Prefix, bool]
 }
 
 func table2Impls() []struct {
@@ -449,6 +451,50 @@ func BenchmarkTable2LookupPrefix(b *testing.B) {
 			b.Run(ds.name+"/op=LookupPrefixLPM/impl="+impl.name, func(b *testing.B) {
 				for i := 0; b.Loop(); i++ {
 					tbl.LookupPrefixLPM(queries[i&mask])
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkTable2SuperSub: Supernets for the routes themselves (a few
+// supernets each), Subnets for the routes shortened by up to 8 bits (a
+// few subnets each), and the worst case with IPv6 host pairs.
+func BenchmarkTable2SuperSub(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"ip=4", tier1.routes4()},
+		{"ip=6", tier1.routes6()},
+		{"ip=6worst", hostPairs6()},
+	} {
+		prng := rand.New(rand.NewPCG(10, 10))
+		supers := make([]netip.Prefix, n)
+		subs := make([]netip.Prefix, n)
+		for i := range n {
+			r := ds.routes[prng.IntN(len(ds.routes))]
+			supers[i] = r
+			subs[i], _ = r.Addr().Prefix(r.Bits() - prng.IntN(min(r.Bits(), 8)+1))
+		}
+
+		for _, impl := range table2Impls() {
+			tbl := impl.mk()
+			for _, pfx := range ds.routes {
+				tbl.Insert(pfx, true)
+			}
+			b.Run(ds.name+"/op=Supernets/impl="+impl.name, func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; b.Loop(); i++ {
+					for range tbl.Supernets(supers[i&mask]) {
+					}
+				}
+			})
+			b.Run(ds.name+"/op=Subnets/impl="+impl.name, func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; b.Loop(); i++ {
+					for range tbl.Subnets(subs[i&mask]) {
+					}
 				}
 			})
 		}
