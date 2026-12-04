@@ -669,21 +669,29 @@ LOOP:
 	return val, false
 }
 
-// LookupPrefix returns the value of the longest prefix in the table that
-// covers the whole prefix pfx, i.e. the most specific supernet of pfx or
-// pfx itself, see [Table.LookupPrefix].
+// LookupPrefix searches the table for the longest stored prefix that
+// covers the whole query pfx: a stored prefix equal to pfx or a supernet of
+// it. It returns the value of that stored prefix and ok=true, or ok=false
+// if no stored prefix covers pfx. Stored prefixes longer than pfx (its
+// subnets) never match, even if they overlap it.
 //
-// The prefix is canonicalized using pfx.Masked().
+// Example: with 10.0.0.0/8 and 10.1.0.0/16 stored, the query 10.1.2.0/24
+// returns the value of 10.1.0.0/16, the query 10.0.0.0/12 that of
+// 10.0.0.0/8, the query 10.0.0.0/7 nothing.
+//
+// The query pfx is canonicalized using pfx.Masked().
 func (t *Table2[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
 	_, val, ok = t.lookupPrefixLPM(pfx, false)
 	return val, ok
 }
 
-// LookupPrefixLPM is like LookupPrefix, but also returns the matching
-// prefix itself. Rebuilding it costs a little, use LookupPrefix if only the
-// value is needed.
+// LookupPrefixLPM is like LookupPrefix, but also returns the stored prefix
+// that matched, as lpmPfx; in the example of LookupPrefix, 10.1.0.0/16 for
+// the query 10.1.2.0/24. lpmPfx is rebuilt from the query and the position
+// of the match, which costs a little; use LookupPrefix if only the value is
+// needed.
 //
-// The prefix is canonicalized using pfx.Masked().
+// The query pfx is canonicalized using pfx.Masked().
 func (t *Table2[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val T, ok bool) {
 	return t.lookupPrefixLPM(pfx, true)
 }
