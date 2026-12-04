@@ -180,7 +180,14 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 			// The skipped octets must match, otherwise nothing below the
 			// jump covers ip, and nothing else is in this slot.
 			if !haveA {
-				a, haveA = nodes2.ToU128(ip), true
+				// the version specific conversions are inlinable,
+				// nodes2.ToU128 is not
+				if ip.Is4() {
+					a = nodes2.ToU128v4(ip)
+				} else {
+					a = nodes2.ToU128v6(ip)
+				}
+				haveA = true
 			}
 			if !kid.Covers(a) {
 				return false
@@ -262,7 +269,14 @@ LOOP:
 
 		case *nodes2.Skip[T]:
 			if !haveA {
-				a, haveA = nodes2.ToU128(ip), true
+				// the version specific conversions are inlinable,
+				// nodes2.ToU128 is not
+				if ip.Is4() {
+					a = nodes2.ToU128v4(ip)
+				} else {
+					a = nodes2.ToU128v6(ip)
+				}
+				haveA = true
 			}
 			if !kid.Covers(a) {
 				// ip is not below the jump target, nothing deeper

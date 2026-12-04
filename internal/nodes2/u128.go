@@ -13,12 +13,27 @@ import (
 // octet at depth d is at the same bit position for both IP versions.
 type U128 struct{ hi, lo uint64 }
 
-// ToU128 converts ip, an IPv6 zone is ignored.
+// ToU128 converts ip of either version, an IPv6 zone is ignored.
+//
+// It is not inlinable. On hot paths where the IP version is known, use
+// ToU128v4 or ToU128v6, both are.
 func ToU128(ip netip.Addr) U128 {
 	if ip.Is4() {
-		b := ip.As4()
-		return U128{hi: uint64(binary.BigEndian.Uint32(b[:])) << 32}
+		return ToU128v4(ip)
 	}
+	return ToU128v6(ip)
+}
+
+// ToU128v4 converts an IPv4 address, left aligned in hi.
+// ip must be IPv4.
+func ToU128v4(ip netip.Addr) U128 {
+	b := ip.As4()
+	return U128{hi: uint64(binary.BigEndian.Uint32(b[:])) << 32}
+}
+
+// ToU128v6 converts an IPv6 address, the zone is ignored.
+// ip must be IPv6.
+func ToU128v6(ip netip.Addr) U128 {
 	b := ip.As16()
 	return U128{hi: binary.BigEndian.Uint64(b[:8]), lo: binary.BigEndian.Uint64(b[8:])}
 }
