@@ -211,55 +211,74 @@ func prefixesCoverSlot[T any](n, o *Node[T]) bool {
 
 // overlapsSlot compares the contents a and b of slot octet in two nodes at
 // depth d with base base.
-func overlapsSlot[T any](a, b any, d int, base U128, octet uint8, is4 bool) bool {
-	// A fringe covers the whole slot, and the other side is not empty.
-	if _, ok := a.(*Fringe[T]); ok {
-		return true
-	}
-	if _, ok := b.(*Fringe[T]); ok {
-		return true
-	}
-
-	// a leaf against a leaf or a subtree
-	if la, ok := a.(*Leaf[T]); ok {
-		if lb, ok := b.(*Leaf[T]); ok {
-			return la.Prefix.Overlaps(lb.Prefix)
-		}
-		return leafOverlapsKid[T](la.Prefix, b, d, base, octet, is4)
-	}
-	if lb, ok := b.(*Leaf[T]); ok {
-		return leafOverlapsKid[T](lb.Prefix, a, d, base, octet, is4)
-	}
-
-	// two subtrees, nodes or jumps
-	return overlapsAligned(asSubtree[T](a, d, base, octet), asSubtree[T](b, d, base, octet), is4)
-}
-
-// leafOverlapsKid compares a leaf with the node or skip kid in the same
-// slot octet of nodes at depth d.
 //
-// A plain node is the common case and needs no checks: a leaf in this slot
-// is longer than 8(d+1) bits and starts with the base and the slot octet,
-// so it lies on the path of the node at depth d+1. A jump may go past the
-// leaf or off its path, see subtreeOverlapsPrefix.
-func leafOverlapsKid[T any](pfx netip.Prefix, kid any, d int, base U128, octet uint8, is4 bool) bool {
-	if node, ok := kid.(*Node[T]); ok {
-		return node.overlapsPrefixAt(d+1, pfx)
+// One nested type switch over all 4x4 combinations, so that the frequent
+// ones, node against node and leaf against node, go straight to their
+// check:
+//
+//   - a fringe covers the whole slot, the other side is not empty: overlap
+//   - leaf against leaf: netip.Prefix.Overlaps
+//   - leaf against a plain node: the leaf is longer than 8(d+1) bits and
+//     starts with the base and the slot octet, it lies on the path of the
+//     node at depth d+1: overlapsPrefixAt without further checks
+//   - leaf against a jump: the jump may go past the leaf or off its path,
+//     see subtreeOverlapsPrefix
+//   - node against node: the next pair at the same position, overlapsAt
+//   - a jump against a node or another jump: different depths, see
+//     overlapsAligned
+func overlapsSlot[T any](a, b any, d int, base U128, octet uint8, is4 bool) bool {
+	switch a := a.(type) {
+	case *Node[T]:
+		switch b := b.(type) {
+		case *Node[T]:
+			return overlapsAt(a, b, d+1, base.withOctet(d, octet).mask(d+1), is4)
+		case *Leaf[T]:
+			return a.overlapsPrefixAt(d+1, b.Prefix)
+		case *Fringe[T]:
+			return true
+		case *Skip[T]:
+			return overlapsAligned(nodeSubtree(a, d, base, octet), skipSubtree(b), is4)
+		}
+
+	case *Leaf[T]:
+		switch b := b.(type) {
+		case *Node[T]:
+			return b.overlapsPrefixAt(d+1, a.Prefix)
+		case *Leaf[T]:
+			return a.Prefix.Overlaps(b.Prefix)
+		case *Fringe[T]:
+			return true
+		case *Skip[T]:
+			return subtreeOverlapsPrefix(skipSubtree(b), a.Prefix, is4)
+		}
+
+	case *Fringe[T]:
+		return true
+
+	case *Skip[T]:
+		switch b := b.(type) {
+		case *Node[T]:
+			return overlapsAligned(skipSubtree(a), nodeSubtree(b, d, base, octet), is4)
+		case *Leaf[T]:
+			return subtreeOverlapsPrefix(skipSubtree(a), b.Prefix, is4)
+		case *Fringe[T]:
+			return true
+		case *Skip[T]:
+			return overlapsAligned(skipSubtree(a), skipSubtree(b), is4)
+		}
 	}
-	return subtreeOverlapsPrefix(asSubtree[T](kid, d, base, octet), pfx, is4)
+	panic("logic error, wrong node type")
 }
 
-// asSubtree returns the subtree in slot octet of a node at depth d, kid is
-// a node or a skip.
-func asSubtree[T any](kid any, d int, base U128, octet uint8) subtree[T] {
-	switch kid := kid.(type) {
-	case *Node[T]:
-		return subtree[T]{kid, d + 1, base.withOctet(d, octet).mask(d + 1)}
-	case *Skip[T]:
-		return subtree[T]{kid.node, kid.depth, kid.base}
-	default:
-		panic("logic error, wrong node type")
-	}
+// nodeSubtree returns the subtree of a plain node in slot octet of a node
+// at depth d with base base.
+func nodeSubtree[T any](n *Node[T], d int, base U128, octet uint8) subtree[T] {
+	return subtree[T]{n, d + 1, base.withOctet(d, octet).mask(d + 1)}
+}
+
+// skipSubtree returns the target of a jump as subtree.
+func skipSubtree[T any](s *Skip[T]) subtree[T] {
+	return subtree[T]{s.node, s.depth, s.base}
 }
 
 // subtreeOverlapsPrefix reports whether any prefix of the subtree s
