@@ -58,7 +58,7 @@ type Stats struct {
 	MinEntries int
 	MaxEntries int
 
-	// ---- 5. reach: edges vs. depth ----
+	// ---- 5. path to the node holding each prefix: edges vs. depth ----
 
 	// For each stored prefix: the depth of the node holding it (in its
 	// prefix table or in a slot) and the number of edges from the root to
@@ -196,7 +196,7 @@ func (s *Stats) String() string {
 	}
 
 	if size := s.Size(); size > 0 {
-		fmt.Fprintf(&sb, "reach of the holding node per prefix: avg depth %.2f  avg edges %.2f\n",
+		fmt.Fprintf(&sb, "path to the node holding each prefix: avg depth %.2f octets, avg %.2f edges\n",
 			float64(s.SumDepth)/float64(size), float64(s.SumHops)/float64(size))
 		sb.WriteString("edges prefixes\n")
 		for h := range maxTreeDepth {
