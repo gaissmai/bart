@@ -182,13 +182,13 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 			// jump covers ip, and nothing else is in this slot.
 			// Converted on each jump, not cached in a variable live over
 			// the whole loop: jumps are rare, a cache costs registers.
-			// The version specific conversions are inlinable,
-			// nodes2.ToU128 is not.
+			// Converted from the octets we already hold, this saves the
+			// copy of netip.Addr.As4/As16; len(octets) tells the version.
 			var a nodes2.U128
-			if ip.Is4() {
-				a = nodes2.ToU128v4(ip)
+			if len(octets) == 4 {
+				a = nodes2.OctetsToU128v4(octets)
 			} else {
-				a = nodes2.ToU128v6(ip)
+				a = nodes2.OctetsToU128v6(octets)
 			}
 			if !kid.Covers(a) {
 				return false
@@ -268,13 +268,13 @@ LOOP:
 		case *nodes2.Skip[T]:
 			// Converted on each jump, not cached in a variable live over
 			// the whole loop: jumps are rare, a cache costs registers.
-			// The version specific conversions are inlinable,
-			// nodes2.ToU128 is not.
+			// Converted from the octets we already hold, this saves the
+			// copy of netip.Addr.As4/As16; len(octets) tells the version.
 			var a nodes2.U128
-			if ip.Is4() {
-				a = nodes2.ToU128v4(ip)
+			if len(octets) == 4 {
+				a = nodes2.OctetsToU128v4(octets)
 			} else {
-				a = nodes2.ToU128v6(ip)
+				a = nodes2.OctetsToU128v6(octets)
 			}
 			if !kid.Covers(a) {
 				// ip is not below the jump target, nothing deeper
