@@ -11,6 +11,13 @@
   returns the value and existence after the operation. `OpKeep` also
   covers "leave an existing prefix unchanged", which the delete flag
   couldn't express.
+- `Table2.InsertPersist`, `Table2.DeletePersist` and `Table2.ModifyPersist`
+  copy only the nodes on the path and share the values between versions;
+  only the `ModifyPersist` callback gets a clone of the old value, if the
+  value type has a `Clone` method. `ModifyPersist` returns
+  `(*Table2[T], value, exists)`, a breaking change compared to
+  `Table.ModifyPersist`, and returns the receiver for `OpKeep` without
+  copying anything.
 - `Table2.Fprint` uses a new format: a header per IP version with the
   prefix count, values after an arrow. `Table2` has no `MarshalText` and
   no `MarshalJSON`.

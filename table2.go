@@ -41,9 +41,37 @@ const depthMask2 = maxDepth2 - 1
 // The Table2 is safe for concurrent reads, but concurrent reads and writes
 // must be externally synchronized.
 //
-// Work in progress: implemented are Insert, Delete, Get, Modify, Contains,
-// Lookup, Clone, AllSorted, Size, Fprint and String. Modify differs from
-// [Table.Modify]: its callback returns an [Op] instead of a delete flag.
+// # Persistent updates
+//
+// InsertPersist, DeletePersist and ModifyPersist don't change the table,
+// they return a new one. The new table copies only the nodes on the path
+// of the prefix and shares everything else with the old one, so an update
+// costs a few allocations, independent of the table size. Old versions
+// stay valid and unchanged as long as they are referenced.
+//
+// This allows lock-free readers with a single writer, e.g. in a routing
+// daemon: the writer publishes each new version atomically, readers use
+// whatever version they loaded.
+//
+//	var current atomic.Pointer[bart.Table2[Route]]
+//	current.Store(new(bart.Table2[Route]))
+//
+//	// writer, one goroutine
+//	current.Store(current.Load().InsertPersist(pfx, route))
+//
+//	// readers, any number of goroutines, no locks
+//	route, ok := current.Load().Lookup(ip)
+//
+// Values are shared between versions, too. Treat stored values as
+// immutable: to change one, store a new value, or change a copy in the
+// ModifyPersist callback, which gets a clone if T has a Clone method. Don't
+// mix persistent and in place updates (Insert, Delete, Modify) on versions
+// that share nodes: an in place update would change the other versions.
+//
+// Work in progress: implemented are Insert, Delete, Get, Modify, the
+// persistent variants, Contains, Lookup, Clone, AllSorted, Size, Fprint and
+// String. Modify differs from [Table.Modify]: its callback returns an [Op]
+// instead of a delete flag.
 type Table2[T any] struct {
 	// used by -copylocks checker from `go vet`.
 	_ [0]sync.Mutex
@@ -253,6 +281,151 @@ func (t *Table2[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op))
 		*rp = nil
 	}
 	return val, exists
+}
+
+// InsertPersist is like Insert, but t isn't changed: it returns a new table
+// with pfx inserted or updated, t stays as it was. Invalid prefixes are
+// ignored, then t itself is returned.
+//
+// Only the nodes on the path of pfx are copied, everything else is shared
+// between t and the new table, also the values. The cost is a few
+// allocations per call, independent of the table size. See [Table2] for
+// the use with concurrent readers.
+//
+// The prefix is canonicalized using pfx.Masked().
+func (t *Table2[T]) InsertPersist(pfx netip.Prefix, val T) *Table2[T] {
+	if !pfx.IsValid() {
+		return t
+	}
+	pfx = pfx.Masked()
+	is4 := pfx.Addr().Is4()
+
+	pt := t.shallowCopy()
+	newRoot, exists := t.root(is4).InsertPersist(pfx, val)
+	*pt.rootPtr(is4) = newRoot
+	if !exists {
+		pt.sizeAdd(is4, 1)
+	}
+	return pt
+}
+
+// DeletePersist is like Delete, but t isn't changed: it returns a new table
+// without pfx, t stays as it was. If pfx doesn't exist or is invalid, t
+// itself is returned, nothing is copied or allocated.
+//
+// See [Table2.InsertPersist] for what is copied and shared.
+//
+// The prefix is canonicalized using pfx.Masked().
+func (t *Table2[T]) DeletePersist(pfx netip.Prefix) *Table2[T] {
+	if !pfx.IsValid() {
+		return t
+	}
+	pfx = pfx.Masked()
+	is4 := pfx.Addr().Is4()
+
+	root := t.root(is4)
+	if root == nil {
+		return t
+	}
+
+	// read-only search first: no copies if there is nothing to delete
+	var f nodes2.Found[T]
+	root.Find(pfx, &f)
+	if !f.Exists() {
+		return t
+	}
+
+	pt := t.shallowCopy()
+	newRoot := f.DeletePersist()
+	if newRoot.IsEmpty() {
+		newRoot = nil // release an empty root, as Delete does
+	}
+	*pt.rootPtr(is4) = newRoot
+	pt.sizeAdd(is4, -1)
+	return pt
+}
+
+// ModifyPersist is like Modify, but t isn't changed: it returns a new table
+// with the operation applied, t stays as it was, plus the value of pfx
+// after the operation and whether pfx exists then.
+//
+// If the callback returns OpKeep, or OpDelete for a missing pfx, t itself
+// is returned and no nodes are copied. The same for an invalid prefix, then
+// cb isn't called.
+//
+// If the value type T implements a method Clone() T, the callback gets a
+// clone of the current value, so it can change it without affecting t.
+// Otherwise it gets the value itself, and must not change data it points
+// to, since t still holds it.
+//
+// See [Table2.InsertPersist] for what is copied and shared.
+//
+// The prefix is canonicalized using pfx.Masked().
+func (t *Table2[T]) ModifyPersist(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (pt *Table2[T], val T, exists bool) {
+	if !pfx.IsValid() {
+		return t, val, false
+	}
+	pfx = pfx.Masked()
+	is4 := pfx.Addr().Is4()
+	root := t.root(is4)
+
+	// read-only search, the old value for the callback
+	var f nodes2.Found[T]
+	var old T
+	var found bool
+	if root != nil {
+		root.Find(pfx, &f)
+		old, found = f.Value()
+	}
+	if found {
+		if cloneFn := value.CloneFnFactory[T](); cloneFn != nil {
+			old = cloneFn(old)
+		}
+	}
+
+	newVal, op := cb(old, found)
+
+	switch op {
+	case OpKeep:
+		return t, old, found
+
+	case OpStore:
+		pt = t.shallowCopy()
+		var newRoot *nodes2.Node[T]
+		var existed bool
+		if root == nil {
+			newRoot, existed = root.InsertPersist(pfx, newVal)
+		} else {
+			newRoot, existed = f.StorePersist(newVal)
+		}
+		*pt.rootPtr(is4) = newRoot
+		if !existed {
+			pt.sizeAdd(is4, 1)
+		}
+		return pt, newVal, true
+
+	case OpDelete:
+		if !found {
+			return t, val, false
+		}
+		pt = t.shallowCopy()
+		newRoot := f.DeletePersist()
+		if newRoot.IsEmpty() {
+			newRoot = nil
+		}
+		*pt.rootPtr(is4) = newRoot
+		pt.sizeAdd(is4, -1)
+		return pt, val, false
+
+	default:
+		panic(fmt.Sprintf("bart: ModifyPersist callback returned invalid %v", op))
+	}
+}
+
+// shallowCopy returns a new table that shares both roots with t. The
+// persistent methods then replace the root they changed.
+func (t *Table2[T]) shallowCopy() *Table2[T] {
+	return &Table2[T]{root4: t.root4, root6: t.root6, size4: t.size4, size6: t.size6}
 }
 
 // Clone returns a deep copy of the table: nothing is shared with t, later

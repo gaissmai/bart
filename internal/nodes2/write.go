@@ -17,17 +17,25 @@ import (
 
 // writer decides what happens before something in the trie is changed.
 //
-// For now every change is done in place. The persistent variants will clone
-// the nodes on the path instead, the transactions will clone each node only
-// once. All changes go through the methods below, so only the writer has to
-// change for that, not the algorithms.
-type writer[T any] struct{}
+// In place (the zero value) every change is done directly on the trie.
+// Persistent, the nodes on the path are copied first and changed values get
+// new leaf and fringe objects; everything else is shared with the old
+// version, see Persistence in the package documentation. Transactions will
+// copy each node only once. All changes go through the methods below, so
+// only the writer differs between these modes, not the algorithms.
+type writer[T any] struct {
+	persist bool
+}
 
-// writable returns the node to change instead of n. The caller must make n's
-// slot in the parent point to the returned node if it differs from n, see
-// Writing in the package documentation. For now it returns n itself.
+// writable returns the node to change instead of n: n itself in place, a
+// flat copy of n when persistent. The caller must make n's slot in the
+// parent point to the returned node if it differs from n, see Writing in
+// the package documentation.
 func (w *writer[T]) writable(n *Node[T]) *Node[T] {
-	return n
+	if !w.persist {
+		return n
+	}
+	return n.cloneFlat()
 }
 
 // newNode returns a new, empty node. New nodes are always writable; a
@@ -37,17 +45,34 @@ func (w *writer[T]) newNode() *Node[T] {
 }
 
 // leafWithValue returns a leaf with prefix of l and value val, to be put
-// into the slot of l. For now l itself is changed; the persistent variants
-// will return a new leaf, since l may be shared with older versions.
+// into the slot of l. In place l itself is changed; persistent it is a new
+// leaf, since l may be shared with older versions.
 func (w *writer[T]) leafWithValue(l *Leaf[T], val T) *Leaf[T] {
+	if w.persist {
+		return &Leaf[T]{Value: val, Prefix: l.Prefix}
+	}
 	l.Value = val
 	return l
 }
 
 // fringeWithValue is like leafWithValue for a fringe.
 func (w *writer[T]) fringeWithValue(f *Fringe[T], val T) *Fringe[T] {
+	if w.persist {
+		return &Fringe[T]{Value: val}
+	}
 	f.Value = val
 	return f
+}
+
+// cloneFlat returns a copy of n with its own prefix table and slot array.
+// Values are copied by assignment, slot contents are copied as pointers:
+// kids, skips, leaves and fringes are shared with n. Changes to the copy's
+// arrays, e.g. InsertAt or DeleteAt, don't affect n.
+func (n *Node[T]) cloneFlat() *Node[T] {
+	return &Node[T]{
+		Prefixes: *n.Prefixes.Clone(nil),
+		Children: *n.Children.Clone(nil),
+	}
 }
 
 // ---- simple operations ----
@@ -57,6 +82,21 @@ func (w *writer[T]) fringeWithValue(f *Fringe[T], val T) *Fringe[T] {
 func (n *Node[T]) Insert(pfx netip.Prefix, val T) (exists bool) {
 	var w writer[T]
 	return w.insertFrom(n, 0, pfx, val)
+}
+
+// InsertPersist is the persistent Insert: the trie below n stays unchanged,
+// the result is a new version that shares everything off the path of pfx
+// with it. n may be nil for an empty trie. It returns the root of the new
+// version and whether pfx existed.
+func (n *Node[T]) InsertPersist(pfx netip.Prefix, val T) (newRoot *Node[T], exists bool) {
+	w := writer[T]{persist: true}
+	if n == nil {
+		newRoot = w.newNode()
+	} else {
+		newRoot = w.writable(n)
+	}
+	exists = w.insertFrom(newRoot, 0, pfx, val)
+	return newRoot, exists
 }
 
 // Delete removes pfx below the root n. pfx must be valid and masked.
@@ -388,12 +428,42 @@ func (f *Found[T]) Value() (val T, exists bool) {
 	}
 }
 
-// Store sets the value of the prefix: an update in place if it exists,
-// otherwise an insert, which starts at the node where Find ended and not
-// at the root again. It reports whether the prefix existed.
+// Store sets the value of the prefix in place: an update if it exists,
+// otherwise an insert, which starts at the node where Find ended and not at
+// the root again. It reports whether the prefix existed.
 func (f *Found[T]) Store(val T) (existed bool) {
 	var w writer[T]
+	return f.store(&w, val)
+}
 
+// Delete removes the found prefix in place and restores invariant 1 bottom
+// up along the recorded path. The prefix must exist.
+func (f *Found[T]) Delete() {
+	f.delete()
+}
+
+// StorePersist is the persistent Store: the trie Find searched stays
+// unchanged, the result is a new version that shares everything off the
+// path with it. It returns the root of the new version and whether the
+// prefix existed.
+func (f *Found[T]) StorePersist(val T) (newRoot *Node[T], existed bool) {
+	w := writer[T]{persist: true}
+	newRoot = f.makeWritable(&w)
+	existed = f.store(&w, val)
+	return newRoot, existed
+}
+
+// DeletePersist is the persistent Delete, see StorePersist. It returns the
+// root of the new version. The prefix must exist.
+func (f *Found[T]) DeletePersist() (newRoot *Node[T]) {
+	w := writer[T]{persist: true}
+	newRoot = f.makeWritable(&w)
+	f.delete()
+	return newRoot
+}
+
+// store sets the value with writer w, see Store. f.node must be writable.
+func (f *Found[T]) store(w *writer[T], val T) (existed bool) {
 	switch f.loc {
 	case locTable:
 		f.node.Prefixes.InsertAt(f.idx, val)
@@ -413,9 +483,10 @@ func (f *Found[T]) Store(val T) (existed bool) {
 	return true
 }
 
-// Delete removes the found prefix and restores invariant 1 bottom up along
-// the recorded path. The prefix must exist.
-func (f *Found[T]) Delete() {
+// delete removes the found prefix, see Delete. f.node and the nodes on the
+// path must be writable. It needs no writer: it only changes those nodes,
+// and the merge moves shared skips and leaves or creates new objects.
+func (f *Found[T]) delete() {
 	switch f.loc {
 	case locTable:
 		f.node.Prefixes.DeleteAt(f.idx)
@@ -425,6 +496,57 @@ func (f *Found[T]) Delete() {
 		panic("logic error, Delete of a prefix that doesn't exist")
 	}
 	f.merge()
+}
+
+// makeWritable makes the recorded path writable top down, from the root to
+// f.node, and returns the writable root. The path entries and f.node are
+// replaced by their writable nodes, so store, delete and merge change only
+// those.
+//
+// Each node on the path is linked into the slot of its already writable
+// parent (rule 2 in Writing): a plain edge gets the node itself, a jump a
+// new skip with the same base and depth. In place this changes nothing,
+// writable returns the nodes themselves.
+func (f *Found[T]) makeWritable(w *writer[T]) (root *Node[T]) {
+	// the node below path[i] is path[i+1], and f.node below the last one
+	child := func(i int) (*Node[T], int) {
+		if i+1 < f.sp {
+			return f.path[i+1].node, f.path[i+1].depth
+		}
+		return f.node, f.depth
+	}
+
+	if f.sp == 0 {
+		// f.node is the root itself
+		f.node = w.writable(f.node)
+		return f.node
+	}
+
+	root = w.writable(f.path[0].node)
+	f.path[0].node = root
+
+	for i := range f.sp {
+		parent := f.path[i] // writable already
+		kid, kidDepth := child(i)
+		wkid := w.writable(kid)
+
+		if wkid != kid {
+			if kidDepth == parent.depth+1 {
+				parent.node.Children.InsertAt(parent.octet, wkid)
+			} else {
+				// the slot holds a skip, keep its base and depth
+				old := parent.node.Children.MustGet(parent.octet).(*Skip[T])
+				parent.node.Children.InsertAt(parent.octet, &Skip[T]{base: old.base, depth: old.depth, node: wkid})
+			}
+		}
+
+		if i+1 < f.sp {
+			f.path[i+1].node = wkid
+		} else {
+			f.node = wkid
+		}
+	}
+	return root
 }
 
 // merge restores invariant 1 after f.node lost an entry, see Merge in the

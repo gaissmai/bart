@@ -289,3 +289,52 @@ func BenchmarkTable2Fprint(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkTable2Persist updates and deletes random existing prefixes of
+// the full tier1 tables persistently. The receiver stays the same, so each
+// operation copies a fresh path.
+func BenchmarkTable2Persist(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"ip=4", tier1.routes4()},
+		{"ip=6", tier1.routes6()},
+	} {
+		t1, t2 := new(Table[bool]), new(Table2[bool])
+		for _, pfx := range ds.routes {
+			t1.Insert(pfx, true)
+			t2.Insert(pfx, true)
+		}
+		prng := rand.New(rand.NewPCG(4, 4))
+		pfxs := make([]netip.Prefix, 1<<10)
+		for i := range pfxs {
+			pfxs[i] = ds.routes[prng.IntN(len(ds.routes))]
+		}
+
+		b.Run(ds.name+"/op=InsertPersist/impl=Table", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				_ = t1.InsertPersist(pfxs[i&(1<<10-1)], false)
+			}
+		})
+		b.Run(ds.name+"/op=InsertPersist/impl=Table2", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				_ = t2.InsertPersist(pfxs[i&(1<<10-1)], false)
+			}
+		})
+		b.Run(ds.name+"/op=DeletePersist/impl=Table", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				_ = t1.DeletePersist(pfxs[i&(1<<10-1)])
+			}
+		})
+		b.Run(ds.name+"/op=DeletePersist/impl=Table2", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				_ = t2.DeletePersist(pfxs[i&(1<<10-1)])
+			}
+		})
+	}
+}

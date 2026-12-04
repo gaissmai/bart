@@ -237,13 +237,35 @@
 //     writer (leafWithValue, fringeWithValue). New nodes come from
 //     w.newNode().
 //
-// Today writable returns the node itself and values are changed in place,
-// so the code of rule 2 doesn't run yet, but it is in place.
+// In place (the zero writer) writable returns the node itself and values
+// are changed directly.
 //
-// Planned: the persistent variants will return clones from writable and
-// new leaf and fringe objects for changed values, so unchanged parts are
-// shared with older versions. Transactions will clone each node only once
-// and remember the nodes they created. For Store and Delete after Find, the
-// recorded path will be made writable top down first. Only the writer
-// changes for that, not the algorithms.
+// # Persistence
+//
+// The persistent writer copies instead of changing, so the old trie stays
+// valid and unchanged and the new one shares everything off the path:
+//
+//	writable(n)          a flat copy of n (cloneFlat): own prefix table and
+//	                     slot array, the slot contents are shared pointers
+//	leafWithValue,       a new leaf or fringe with the new value, the old
+//	fringeWithValue      one may belong to an older version
+//	newNode              a new node, as in place
+//
+// Skips, leaves and fringes are never changed, only replaced, so copied
+// nodes may share them with the old version. Values are shared as well.
+//
+// Insert copies the root and then every node it descends into (insertFrom
+// applies rule 2). Store and Delete after Find first copy the recorded path
+// top down (Found.makeWritable): each copy is linked into the copy of its
+// parent, a jump through a new skip with the same base and depth. Then they
+// run unchanged on the copies, the merge included.
+//
+// Example, update of 10.1.2.0/24 below the root, a node 10/8 and a node
+// 10.1/16: three nodes are copied, the new root shares all other slots with
+// the old root, the new 10/8 all slots but 1, the new 10.1/16 all slots but
+// the fringe 2, which is a new fringe. The old version still has the old
+// fringe with the old value.
+//
+// Planned: transactions will copy each node only once and change the nodes
+// they created or copied in place. Only the writer changes for that.
 package nodes2
