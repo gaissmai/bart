@@ -209,10 +209,41 @@
 //	│  └─[0x01] fringe  2001:db8:1::/48
 //	└─[0xfe] leaf  fe80::/10
 //
-// # Copy-on-write (planned)
+// # Writing
 //
-// Skip, leaf and fringe objects are designed to be treated as immutable by
-// the persistent and transactional variants: they are replaced, never
-// changed, so cloned nodes may share them. Insert and Delete mutate only the
-// nodes on the path of the prefix, which is where cloning will hook in.
+// All write operations are made of a few building blocks (write.go):
+//
+//	Find        descend read-only to the exact prefix and record the path:
+//	            where the prefix is (prefix table, leaf, fringe) or where
+//	            the search ended, and the ancestors from the root
+//	insertFrom  the insert loop, starting at any node on the path
+//	Store       update in place, or insertFrom where Find ended
+//	Delete      remove at the found place, then merge bottom up along the
+//	            recorded path
+//
+// Insert is insertFrom at the root, Delete is Find plus Delete, Get is
+// Find plus Value. Modify in bart.Table2 combines them in one descent: Find,
+// call the callback once, then Store or Delete from the found place.
+//
+// Every change goes through a writer, which decides what happens before
+// something is changed. The rules:
+//
+//  1. Before a node is changed it is made writable, w.writable(n); only the
+//     returned node may be changed.
+//  2. If that gave a different node, the slot in the parent must point to
+//     it. Changes happen top down, so the parent is writable already. For a
+//     jump this means a new skip with the same base and depth.
+//  3. Skips are never changed; leaf and fringe values only through the
+//     writer (leafWithValue, fringeWithValue). New nodes come from
+//     w.newNode().
+//
+// Today writable returns the node itself and values are changed in place,
+// so the code of rule 2 doesn't run yet, but it is in place.
+//
+// Planned: the persistent variants will return clones from writable and
+// new leaf and fringe objects for changed values, so unchanged parts are
+// shared with older versions. Transactions will clone each node only once
+// and remember the nodes they created. For Store and Delete after Find, the
+// recorded path will be made writable top down first. Only the writer
+// changes for that, not the algorithms.
 package nodes2

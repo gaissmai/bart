@@ -1,0 +1,451 @@
+// Copyright (c) 2026 Karl Gaissmaier
+// SPDX-License-Identifier: MIT
+
+package nodes2
+
+import (
+	"net/netip"
+
+	"github.com/gaissmai/bart/internal/art"
+)
+
+// This file holds the write path: the writer, the search Find with its
+// result Found, and the steps every write operation is made of. See Writing
+// in the package documentation for the rules.
+
+// ---- writer ----
+
+// writer decides what happens before something in the trie is changed.
+//
+// For now every change is done in place. The persistent variants will clone
+// the nodes on the path instead, the transactions will clone each node only
+// once. All changes go through the methods below, so only the writer has to
+// change for that, not the algorithms.
+type writer[T any] struct{}
+
+// writable returns the node to change instead of n. The caller must make n's
+// slot in the parent point to the returned node if it differs from n, see
+// Writing in the package documentation. For now it returns n itself.
+func (w *writer[T]) writable(n *Node[T]) *Node[T] {
+	return n
+}
+
+// newNode returns a new, empty node. New nodes are always writable; a
+// transaction will remember them as its own.
+func (w *writer[T]) newNode() *Node[T] {
+	return new(Node[T])
+}
+
+// leafWithValue returns a leaf with prefix of l and value val, to be put
+// into the slot of l. For now l itself is changed; the persistent variants
+// will return a new leaf, since l may be shared with older versions.
+func (w *writer[T]) leafWithValue(l *Leaf[T], val T) *Leaf[T] {
+	l.Value = val
+	return l
+}
+
+// fringeWithValue is like leafWithValue for a fringe.
+func (w *writer[T]) fringeWithValue(f *Fringe[T], val T) *Fringe[T] {
+	f.Value = val
+	return f
+}
+
+// ---- simple operations ----
+
+// Insert adds or updates pfx below the root n. pfx must be valid and masked.
+// It reports whether pfx already existed.
+func (n *Node[T]) Insert(pfx netip.Prefix, val T) (exists bool) {
+	var w writer[T]
+	return w.insertFrom(n, 0, pfx, val)
+}
+
+// Delete removes pfx below the root n. pfx must be valid and masked.
+// It reports whether pfx existed.
+func (n *Node[T]) Delete(pfx netip.Prefix) (exists bool) {
+	f := n.Find(pfx)
+	if !f.Exists() {
+		return false
+	}
+	f.Delete()
+	return true
+}
+
+// Get returns the value of the exact prefix pfx below the root n and
+// whether it exists. pfx must be valid and masked. A nil root has no
+// prefixes.
+func (n *Node[T]) Get(pfx netip.Prefix) (val T, exists bool) {
+	if n == nil {
+		return val, false
+	}
+	f := n.Find(pfx)
+	return f.Value()
+}
+
+// insertFrom adds or updates pfx, starting at the node n at depth d. It
+// reports whether pfx already existed. n must be on the path of pfx, with
+// d <= strideCount of pfx, and writable. Insert starts at the root,
+// Found.Store at the node where the search ended.
+//
+// insertFrom descends along the octets of pfx until it reaches the place
+// given by the placement rules. On the way it may meet a slot that is
+// occupied by something not on the path of pfx; that collision is resolved
+// by a split, which creates exactly one new node. See Placement and Split
+// in the package documentation.
+//
+// Every node that is changed is made writable first, top down: before the
+// loop descends into a kid, the kid is made writable and, if that gave a
+// different node, linked into the slot of the already writable parent.
+func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exists bool) {
+	pfxLen := pfx.Bits()
+	strideCount, modBits := divMod8(pfxLen)
+	a := ToU128(pfx.Addr())
+
+	// The deepest possible node: depth 3 for IPv4, 15 for IPv6. A /32 or
+	// /128 is never stored in a prefix table, it is a fringe at this depth
+	// or a leaf above.
+	maxDepth := pfx.Addr().BitLen()/8 - 1
+
+	// Loop invariant: n is a writable node at depth d on the path of pfx,
+	// d <= strideCount.
+	for {
+		// pfx ends in the stride of this node: it belongs into the prefix
+		// table. InsertAt reports whether the index was already set.
+		if d == strideCount {
+			return n.Prefixes.InsertAt(art.PfxToIdx(a.octet(d), modBits), val)
+		}
+
+		// pfx ends deeper. Look at the slot of the next octet on its path.
+		octet := a.octet(d)
+		anyKid, ok := n.Children.Get(octet)
+
+		// Free slot: store pfx right here, as fringe or leaf. This is the
+		// leaf compression of BART, no nodes are created for the rest of
+		// the path.
+		if !ok {
+			n.Children.InsertAt(octet, newLeafOrFringe(d, pfx, val))
+			return false
+		}
+
+		// Occupied slot: descend or resolve the collision.
+		switch kid := anyKid.(type) {
+		case *Node[T]:
+			// Plain edge, the kid is at depth d+1 and on the path of pfx
+			// (same octet). strideCount > d, so we can't overshoot.
+			// Make it writable, relink it if that gave another node.
+			wkid := w.writable(kid)
+			if wkid != kid {
+				n.Children.InsertAt(octet, wkid)
+			}
+			n, d = wkid, d+1
+
+		case *Skip[T]:
+			// Jump edge. We may descend only if the skipped octets match
+			// pfx (covers) and pfx does not end above the jump target
+			// (kid.depth <= strideCount).
+			if kid.depth <= strideCount && kid.Covers(a) {
+				// Make the target writable. A skip is never changed: if
+				// that gave another node, a new skip with the same base
+				// and depth points to it.
+				target := w.writable(kid.node)
+				if target != kid.node {
+					n.Children.InsertAt(octet, &Skip[T]{base: kid.base, depth: kid.depth, node: target})
+				}
+				n, d = target, kid.depth
+				continue
+			}
+
+			// Split the jump, see Split in the package documentation.
+			//
+			// k is the depth of the new node mid:
+			//  - commonOctets: the paths of pfx and the jump diverge at
+			//    octet k, so mid must decide on that octet,
+			//  - strideCount: or pfx ends earlier, then it goes into the
+			//    prefix table of mid,
+			//  - kid.depth: k can't reach the jump target, otherwise the
+			//    jump would have covered pfx above.
+			// Also k > d: pfx and the jump share the slot octet d.
+			k := min(commonOctets(a, kid.base), kid.depth, strideCount) // d < k < kid.depth
+			mid := w.newNode()
+
+			// The old jump continues below mid, at its own octet k.
+			// Base and depth of a skip are absolute, so the same object
+			// stays valid, the jump just got shorter. Neither the skip nor
+			// its target is changed, so neither needs to be writable. If mid is directly
+			// above the target, the jump vanishes and a plain edge is used
+			// (invariant 2).
+			if kid.depth == k+1 {
+				mid.Children.InsertAt(kid.base.octet(k), kid.node) // the jump vanishes
+			} else {
+				mid.Children.InsertAt(kid.base.octet(k), kid) // same skip, shorter jump
+			}
+
+			// mid takes the old slot, as plain edge or as new jump.
+			n.Children.InsertAt(octet, newEdge(mid, d, k, a))
+
+			// Continue the loop in mid: pfx goes into its prefix table
+			// (k == strideCount) or into a slot that is free for sure,
+			// since the paths diverge at octet k.
+			n, d = mid, k
+
+		case *Leaf[T]:
+			// Same prefix: just update the value.
+			if kid.Prefix == pfx {
+				n.Children.InsertAt(octet, w.leafWithValue(kid, val))
+				return true
+			}
+
+			// Split the leaf, see Split in the package documentation.
+			//
+			// The new node mid gets both prefixes. Its depth k is the
+			// first depth where the two prefixes can be told apart:
+			//  - commonOctets: their paths diverge at octet k,
+			//  - strideCount, leaf strideCount: or one of them ends
+			//    earlier and goes into the prefix table of mid,
+			//  - maxDepth: or both are host routes differing only in the
+			//    last octet, then both become fringes at maxDepth.
+			// Also k > d: both share the slot octet d.
+			//
+			// This is the decisive difference to BART: BART pushes the leaf
+			// down one level and loops, which builds a chain of nodes for
+			// every common octet. Here the split lands directly at depth k.
+			la := ToU128(kid.Prefix.Addr())
+			k := min(commonOctets(a, la), strideCount, kid.Prefix.Bits()>>3, maxDepth) // k > d
+			mid := w.newNode()
+			mid.placeLeaf(k, kid, la)
+			n.Children.InsertAt(octet, newEdge(mid, d, k, a))
+
+			// Continue the loop in mid. pfx can't collide again: either one
+			// of the two ends in mid's stride and goes into its prefix
+			// table, or their octets differ at depth k.
+			n, d = mid, k
+
+		case *Fringe[T]:
+			// Same prefix: a fringe at depth d is the prefix of length
+			// 8(d+1) on this path. Just update the value.
+			if isFringe(d, pfxLen) {
+				n.Children.InsertAt(octet, w.fringeWithValue(kid, val))
+				return true
+			}
+
+			// pfx is more specific and lies below the fringe. A node at
+			// depth d+1 is needed now, and the fringe moves into it as its
+			// default route, index 1, see Placement. No search for a
+			// diverging depth is needed: the fringe ends exactly at d+1.
+			mid := w.newNode()
+			mid.Prefixes.InsertAt(1, kid.Value)
+			n.Children.InsertAt(octet, mid)
+			n, d = mid, d+1
+
+		default:
+			panic("logic error, wrong node type")
+		}
+	}
+}
+
+// ---- Find and Found ----
+
+// location says where Find found the prefix.
+type location uint8
+
+const (
+	locNone   location = iota // not in the trie
+	locTable                  // in the prefix table of Found.node, at Found.idx
+	locLeaf                   // as leaf in slot Found.octet of Found.node
+	locFringe                 // as fringe in slot Found.octet of Found.node
+)
+
+// frame is one ancestor on the path recorded by Find.
+type frame[T any] struct {
+	node  *Node[T]
+	depth int
+	octet uint8 // the slot in node through which the path continues
+}
+
+// Found is the result of Find: where the prefix is, or where the search for
+// it ended, and the path of ancestors from the root. It allows to read,
+// store and delete the prefix without searching again, see Modify.
+//
+// A Found is only valid as long as the trie is not changed by anything
+// else; after Store or Delete it must not be used again.
+type Found[T any] struct {
+	pfx    netip.Prefix
+	a      U128 // pfx.Addr() as U128
+	is4    bool
+	pfxLen int
+
+	// node at depth holds pfx (loc != locNone), or is the node where the
+	// search ended: the place to start an insert from.
+	node  *Node[T]
+	depth int
+	loc   location
+	octet uint8 // slot of a leaf or fringe
+	idx   uint8 // ART index of a table prefix
+
+	// path holds the ancestors of node, from the root down; sp is their
+	// number. Delete needs them to merge bottom up.
+	path [maxTreeDepth]frame[T]
+	sp   int
+}
+
+// Find searches the exact prefix pfx below the root n. pfx must be valid and
+// masked. Find only reads, it never changes the trie.
+//
+// The descent is the one of Insert: follow the octets of pfx until it ends
+// in the stride of a node (then it can only be in the prefix table), or
+// until a slot holds no edge on its path (then it can only be the leaf or
+// fringe in that slot, or it is not in the trie).
+func (n *Node[T]) Find(pfx netip.Prefix) (f Found[T]) {
+	f.pfx = pfx
+	f.a = ToU128(pfx.Addr())
+	f.is4 = pfx.Addr().Is4()
+	f.pfxLen = pfx.Bits()
+	strideCount, modBits := divMod8(f.pfxLen)
+
+	d := 0
+	for {
+		// on return, n at depth d is where pfx is or would be inserted
+		f.node, f.depth = n, d
+
+		// pfx ends in the stride of this node: only the prefix table
+		if d == strideCount {
+			f.idx = art.PfxToIdx(f.a.octet(d), modBits)
+			if n.Prefixes.Test(f.idx) {
+				f.loc = locTable
+			}
+			return f
+		}
+
+		// pfx ends deeper: follow the slot of the next octet
+		octet := f.a.octet(d)
+		anyKid, ok := n.Children.Get(octet)
+		if !ok {
+			return f // free slot, not in the trie
+		}
+
+		switch kid := anyKid.(type) {
+		case *Node[T]:
+			// plain edge: remember the way back and descend
+			f.path[f.sp&depthMask] = frame[T]{n, d, octet}
+			f.sp++
+			n, d = kid, d+1
+
+		case *Skip[T]:
+			// Jump edge: pfx can only be below the target if the skipped
+			// octets match and pfx does not end above the target. In both
+			// other cases pfx is not in the trie: the jump says that nothing
+			// else exists in this slot.
+			if kid.depth > strideCount || !kid.Covers(f.a) {
+				return f
+			}
+			f.path[f.sp&depthMask] = frame[T]{n, d, octet}
+			f.sp++
+			n, d = kid.node, kid.depth
+
+		case *Leaf[T]:
+			// a leaf holds exactly one prefix, it must be pfx
+			if kid.Prefix == pfx {
+				f.loc, f.octet = locLeaf, octet
+			}
+			return f
+
+		case *Fringe[T]:
+			// a fringe holds exactly the prefix of length 8(d+1) on this path
+			if isFringe(d, f.pfxLen) {
+				f.loc, f.octet = locFringe, octet
+			}
+			return f
+
+		default:
+			panic("logic error, wrong node type")
+		}
+	}
+}
+
+// Exists reports whether Find found the prefix.
+func (f *Found[T]) Exists() bool {
+	return f.loc != locNone
+}
+
+// Value returns the value of the found prefix and whether it exists.
+func (f *Found[T]) Value() (val T, exists bool) {
+	switch f.loc {
+	case locTable:
+		return f.node.Prefixes.MustGet(f.idx), true
+	case locLeaf:
+		return f.node.Children.MustGet(f.octet).(*Leaf[T]).Value, true
+	case locFringe:
+		return f.node.Children.MustGet(f.octet).(*Fringe[T]).Value, true
+	default:
+		return val, false
+	}
+}
+
+// Store sets the value of the prefix: an update in place if it exists,
+// otherwise an insert, which starts at the node where Find ended and not
+// at the root again. It reports whether the prefix existed.
+func (f *Found[T]) Store(val T) (existed bool) {
+	var w writer[T]
+
+	switch f.loc {
+	case locTable:
+		f.node.Prefixes.InsertAt(f.idx, val)
+	case locLeaf:
+		leaf := f.node.Children.MustGet(f.octet).(*Leaf[T])
+		f.node.Children.InsertAt(f.octet, w.leafWithValue(leaf, val))
+	case locFringe:
+		fringe := f.node.Children.MustGet(f.octet).(*Fringe[T])
+		f.node.Children.InsertAt(f.octet, w.fringeWithValue(fringe, val))
+	default:
+		// Not in the trie: the insert continues where the search ended.
+		// That node is on the path of pfx, at a depth <= its strideCount,
+		// the precondition of insertFrom.
+		w.insertFrom(f.node, f.depth, f.pfx, val)
+		return false
+	}
+	return true
+}
+
+// Delete removes the found prefix and restores invariant 1 bottom up along
+// the recorded path. The prefix must exist.
+func (f *Found[T]) Delete() {
+	switch f.loc {
+	case locTable:
+		f.node.Prefixes.DeleteAt(f.idx)
+	case locLeaf, locFringe:
+		f.node.Children.DeleteAt(f.octet)
+	default:
+		panic("logic error, Delete of a prefix that doesn't exist")
+	}
+	f.merge()
+}
+
+// merge restores invariant 1 after f.node lost an entry, see Merge in the
+// package documentation.
+//
+// Only f.node can violate the invariant now, its ancestors are unchanged.
+// The root is never merged, so the loop ends when the path is used up.
+func (f *Found[T]) merge() {
+	n, d := f.node, f.depth
+	for sp := f.sp; sp > 0; {
+		sp--
+		parent := f.path[sp&depthMask]
+
+		switch n.entries() {
+		case 0:
+			// n is empty: remove it from the parent slot. The parent lost an
+			// entry, so it may violate the invariant now: check it next.
+			parent.node.Children.DeleteAt(parent.octet)
+			n, d = parent.node, parent.depth
+			continue
+
+		case 1:
+			// n has a single entry left: replace n in the parent slot by
+			// that entry. The parent keeps its number of entries (one slot
+			// before, one slot after), so the merge ends here.
+			parent.node.Children.InsertAt(parent.octet, n.lastEntry(d, f.a, f.is4, parent.depth))
+		}
+
+		// two or more entries: n is fine, and so are all ancestors
+		return
+	}
+}

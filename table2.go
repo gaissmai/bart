@@ -14,6 +14,7 @@ import (
 	"github.com/gaissmai/bart/internal/art"
 	"github.com/gaissmai/bart/internal/lpm"
 	"github.com/gaissmai/bart/internal/nodes2"
+	"github.com/gaissmai/bart/internal/value"
 )
 
 // maxDepth2 is the maximum trie depth of Table2, 16 octets for IPv6.
@@ -40,8 +41,9 @@ const depthMask2 = maxDepth2 - 1
 // The Table2 is safe for concurrent reads, but concurrent reads and writes
 // must be externally synchronized.
 //
-// Work in progress: only Insert, Delete, Contains, Lookup and Size are
-// implemented so far.
+// Work in progress: implemented are Insert, Delete, Get, Modify, Contains,
+// Lookup, Clone, AllSorted, Size, Fprint and String. Modify differs from
+// [Table.Modify]: its callback returns an [Op] instead of a delete flag.
 type Table2[T any] struct {
 	// used by -copylocks checker from `go vet`.
 	_ [0]sync.Mutex
@@ -116,6 +118,173 @@ func (t *Table2[T]) Delete(pfx netip.Prefix) {
 	// release an empty root
 	if (*rp).IsEmpty() {
 		*rp = nil
+	}
+}
+
+// Get returns the value of the exact prefix pfx and whether it exists.
+// It returns the zero value and false for an invalid prefix.
+//
+// The prefix is canonicalized using pfx.Masked().
+func (t *Table2[T]) Get(pfx netip.Prefix) (val T, exists bool) {
+	if !pfx.IsValid() {
+		return val, false
+	}
+	pfx = pfx.Masked()
+	return t.root(pfx.Addr().Is4()).Get(pfx)
+}
+
+// Op is the decision of a Modify callback, what to do with the prefix.
+type Op int
+
+const (
+	// OpKeep leaves the table unchanged: an existing prefix keeps its
+	// value, a missing one stays missing. It is the zero value, so a
+	// callback that returns no Op changes nothing.
+	OpKeep Op = iota
+
+	// OpStore inserts the prefix with the returned value, or updates it if
+	// it exists.
+	OpStore
+
+	// OpDelete deletes the prefix if it exists; for a missing prefix it is
+	// the same as OpKeep.
+	OpDelete
+)
+
+// String returns the name of the Op.
+func (op Op) String() string {
+	switch op {
+	case OpKeep:
+		return "OpKeep"
+	case OpStore:
+		return "OpStore"
+	case OpDelete:
+		return "OpDelete"
+	default:
+		return fmt.Sprintf("Op(%d)", int(op))
+	}
+}
+
+// Modify reads, changes or deletes the value of the exact prefix pfx in a
+// single descent. The callback cb is called exactly once, with the current
+// value (the zero value if missing) and whether pfx exists. It returns the
+// new value and the operation to apply:
+//
+//	OpKeep    leave the table unchanged, the returned value is ignored
+//	OpStore   insert pfx with the returned value, or update it
+//	OpDelete  delete pfx if it exists, the returned value is ignored
+//
+// Modify returns the value of pfx after the operation and whether pfx
+// exists then. An invalid prefix is ignored, cb is not called.
+//
+// Examples:
+//
+//	// count the hits per prefix, start at 1
+//	tbl.Modify(pfx, func(n int, _ bool) (int, bart.Op) {
+//		return n + 1, bart.OpStore
+//	})
+//
+//	// insert only if missing
+//	tbl.Modify(pfx, func(old Route, found bool) (Route, bart.Op) {
+//		if found {
+//			return old, bart.OpKeep
+//		}
+//		return route, bart.OpStore
+//	})
+//
+//	// delete if expired
+//	tbl.Modify(pfx, func(r Route, found bool) (Route, bart.Op) {
+//		if found && r.Expired() {
+//			return r, bart.OpDelete
+//		}
+//		return r, bart.OpKeep
+//	})
+//
+// Compared to [Table.Modify], whose callback returns (value, del bool),
+// Op adds the outcome "keep an existing prefix unchanged", which a delete
+// flag can't express, and Modify returns the result. The persistent
+// variant will use OpKeep to return the receiver without copying anything.
+//
+// cb must not modify the table. Any other Op than the three above panics.
+//
+// The prefix is canonicalized using pfx.Masked().
+func (t *Table2[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
+	if !pfx.IsValid() {
+		return val, false
+	}
+	pfx = pfx.Masked()
+	is4 := pfx.Addr().Is4()
+
+	rp := t.rootPtr(is4)
+	if *rp == nil {
+		*rp = new(nodes2.Node[T])
+	}
+
+	// One descent: Find records where pfx is, or where the search ended,
+	// and the path; Store and Delete continue from there.
+	f := (*rp).Find(pfx)
+	old, found := f.Value()
+
+	newVal, op := cb(old, found)
+
+	switch op {
+	case OpKeep:
+		val, exists = old, found
+
+	case OpStore:
+		if !f.Store(newVal) {
+			t.sizeAdd(is4, 1)
+		}
+		val, exists = newVal, true
+
+	case OpDelete:
+		if found {
+			f.Delete()
+			t.sizeAdd(is4, -1)
+		}
+
+	default:
+		panic(fmt.Sprintf("bart: Modify callback returned invalid %v", op))
+	}
+
+	// release an empty root, as Delete does
+	if (*rp).IsEmpty() {
+		*rp = nil
+	}
+	return val, exists
+}
+
+// Clone returns a deep copy of the table: nothing is shared with t, later
+// changes to either table don't affect the other.
+//
+// If the value type T implements a method Clone() T, it is used to copy
+// the values; otherwise values are copied by assignment, which shares
+// whatever they point to. If Clone has a pointer receiver, it should handle
+// nil receivers.
+func (t *Table2[T]) Clone() *Table2[T] {
+	cloneFn := value.CloneFnFactory[T]()
+	return &Table2[T]{
+		root4: t.root4.Clone(cloneFn),
+		root6: t.root6.Clone(cloneFn),
+		size4: t.size4,
+		size6: t.size6,
+	}
+}
+
+// root returns the root node for the IP version, nil if empty.
+func (t *Table2[T]) root(is4 bool) *nodes2.Node[T] {
+	if is4 {
+		return t.root4
+	}
+	return t.root6
+}
+
+// sizeAdd adds delta to the prefix count of the IP version.
+func (t *Table2[T]) sizeAdd(is4 bool, delta int) {
+	if is4 {
+		t.size4 += delta
+	} else {
+		t.size6 += delta
 	}
 }
 

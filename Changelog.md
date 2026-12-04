@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Added
+
+- `bart.Table2` (work in progress), the successor candidate of `bart.Table`:
+  BART with internal path compression. Long common paths, e.g. IPv6 host
+  routes or IPv4-mapped IPv6 prefixes, no longer create chains of nodes.
+- `Table2.Modify` has a new callback signature, a breaking change compared
+  to `Table.Modify`: the callback returns `(value, bart.Op)` with `OpKeep`,
+  `OpStore` or `OpDelete` instead of `(value, del bool)`, and `Modify`
+  returns the value and existence after the operation. `OpKeep` also
+  covers "leave an existing prefix unchanged", which the delete flag
+  couldn't express.
+- `Table2.Fprint` uses a new format: a header per IP version with the
+  prefix count, values after an arrow. `Table2` has no `MarshalText` and
+  no `MarshalJSON`.
+
 ### Deprecated
 
 - `bart.Fast` is deprecated and now a generic type alias for `bart.Table`.
