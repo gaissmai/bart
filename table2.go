@@ -127,11 +127,11 @@ func (t *Table2[T]) Delete(pfx netip.Prefix) {
 // would cost a second, not inlinable function call per query.
 func (t *Table2[T]) Contains(ip netip.Addr) bool {
 	// No is4 := ip.Is4() variable here, on purpose. It would be live over
-	// the whole function and occupy a register in the hot loop; the
-	// compiler then spills the current octet to the stack, measured: the
-	// IPv6 miss lookup got about 25% slower. ip.Is4() is inlined and cheap,
-	// it is evaluated where needed: here, on the first jump and on a leaf
-	// hit, the latter two are rare.
+	// the whole function and occupy a register in the hot loop, and the
+	// compiler may spill the current octet to the stack; on one test
+	// machine the IPv6 miss lookup got about 25% slower. ip.Is4() is
+	// inlined and cheap, it is evaluated where needed: here, on a jump and
+	// on a leaf hit, the latter two are rare.
 	n := t.root6
 	if ip.Is4() {
 		n = t.root4
@@ -141,11 +141,6 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 	if octets == nil || n == nil {
 		return false // invalid ip or empty table
 	}
-
-	// The address as U128 is only needed to verify jumps. It is converted
-	// lazily on the first jump, dense tables rarely have any.
-	var a nodes2.U128
-	haveA := false
 
 	d := 0
 	for {
@@ -185,15 +180,15 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 		case *nodes2.Skip[T]:
 			// The skipped octets must match, otherwise nothing below the
 			// jump covers ip, and nothing else is in this slot.
-			if !haveA {
-				// the version specific conversions are inlinable,
-				// nodes2.ToU128 is not
-				if ip.Is4() {
-					a = nodes2.ToU128v4(ip)
-				} else {
-					a = nodes2.ToU128v6(ip)
-				}
-				haveA = true
+			// Converted on each jump, not cached in a variable live over
+			// the whole loop: jumps are rare, a cache costs registers.
+			// The version specific conversions are inlinable,
+			// nodes2.ToU128 is not.
+			var a nodes2.U128
+			if ip.Is4() {
+				a = nodes2.ToU128v4(ip)
+			} else {
+				a = nodes2.ToU128v6(ip)
 			}
 			if !kid.Covers(a) {
 				return false
@@ -236,10 +231,6 @@ func (t *Table2[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 		return val, false // invalid ip or empty table
 	}
 
-	// converted lazily on the first jump, see Contains
-	var a nodes2.U128
-	haveA := false
-
 	// Stack indexed by depth as in Table. Depths skipped by a jump simply
 	// stay nil and are ignored when backtracking.
 	var stack [maxDepth2]*nodes2.Node[T]
@@ -275,15 +266,15 @@ LOOP:
 			break LOOP
 
 		case *nodes2.Skip[T]:
-			if !haveA {
-				// the version specific conversions are inlinable,
-				// nodes2.ToU128 is not
-				if ip.Is4() {
-					a = nodes2.ToU128v4(ip)
-				} else {
-					a = nodes2.ToU128v6(ip)
-				}
-				haveA = true
+			// Converted on each jump, not cached in a variable live over
+			// the whole loop: jumps are rare, a cache costs registers.
+			// The version specific conversions are inlinable,
+			// nodes2.ToU128 is not.
+			var a nodes2.U128
+			if ip.Is4() {
+				a = nodes2.ToU128v4(ip)
+			} else {
+				a = nodes2.ToU128v6(ip)
 			}
 			if !kid.Covers(a) {
 				// ip is not below the jump target, nothing deeper
