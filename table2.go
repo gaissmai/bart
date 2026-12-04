@@ -4,7 +4,10 @@
 package bart
 
 import (
+	"fmt"
+	"io"
 	"net/netip"
+	"strings"
 	"sync"
 
 	"github.com/gaissmai/bart/internal/art"
@@ -313,4 +316,30 @@ func (t *Table2[T]) Size6() int {
 // development and debugging. It walks the whole table.
 func (t *Table2[T]) stats() (s4, s6 nodes2.Stats) {
 	return t.root4.Stats(), t.root6.Stats()
+}
+
+// dump writes the IPv4 and IPv6 trie as a tree, for debugging, see
+// nodes2.Node.Dump for the format. An empty trie is left out.
+func (t *Table2[T]) dump(w io.Writer, opts nodes2.DumpOptions[T]) {
+	for _, x := range []struct {
+		name string
+		root *nodes2.Node[T]
+		is4  bool
+	}{{"IPv4", t.root4, true}, {"IPv6", t.root6, false}} {
+		if x.root == nil {
+			continue
+		}
+		s := x.root.Stats()
+		fmt.Fprintf(w, "%s  size %d  nodes %d  skips %d  leaves %d  fringes %d\n",
+			x.name, s.Size(), s.Nodes, s.Skips, s.Leaves, s.Fringes)
+		x.root.Dump(w, x.is4, opts)
+		fmt.Fprintln(w)
+	}
+}
+
+// dumpString returns the dump without ART indices and values.
+func (t *Table2[T]) dumpString() string {
+	var sb strings.Builder
+	t.dump(&sb, nodes2.DumpOptions[T]{})
+	return sb.String()
 }

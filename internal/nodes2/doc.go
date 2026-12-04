@@ -185,6 +185,20 @@
 // backtracking stack is indexed by depth as in BART, depths skipped by a
 // jump simply stay nil.
 //
+// # Debugging
+//
+// Node.Stats collects structural statistics (counts, distribution by depth,
+// jumps, fill degree, path lengths), Node.Dump writes the trie as a tree
+// with one entry per line, ART indices and values optional. Example:
+//
+//	● ::/0  depth 0
+//	├─[0x20] skip 01:0d:b8:00 ⇒ node  2001:db8::/40  depth 5
+//	│  ├─[0x00] skip 00:00:00:00:00:00:00:00:00 ⇒ node  2001:db8::/120  depth 15
+//	│  │  ├─[0x01] fringe  2001:db8::1/128
+//	│  │  └─[0x02] fringe  2001:db8::2/128
+//	│  └─[0x01] fringe  2001:db8:1::/48
+//	└─[0xfe] leaf  fe80::/10
+//
 // # Copy-on-write (planned)
 //
 // Skip, leaf and fringe objects are designed to be treated as immutable by

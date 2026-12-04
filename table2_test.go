@@ -418,6 +418,35 @@ func TestTable2Stats(t *testing.T) {
 	}
 }
 
+// TestTable2Dump checks the dump with headers for both IP versions.
+func TestTable2Dump(t *testing.T) {
+	t.Parallel()
+	tbl := new(Table2[int])
+	if got := tbl.dumpString(); got != "" {
+		t.Errorf("empty table, got %q, want empty", got)
+	}
+
+	for i, s := range []string{"10.0.0.0/8", "10.1.0.0/16", "2001:db8::1/128", "2001:db8::2/128"} {
+		tbl.Insert(mpp(s), i)
+	}
+	want := `IPv4  size 2  nodes 2  skips 0  leaves 0  fringes 1
+● 0.0.0.0/0  depth 0
+└─[10] node  10.0.0.0/8  depth 1
+   │     10.0.0.0/8
+   └─[1] fringe  10.1.0.0/16
+
+IPv6  size 2  nodes 2  skips 1  leaves 0  fringes 2
+● ::/0  depth 0
+└─[0x20] skip 01:0d:b8:00:00:00:00:00:00:00:00:00:00:00 ⇒ node  2001:db8::/120  depth 15
+   ├─[0x01] fringe  2001:db8::1/128
+   └─[0x02] fringe  2001:db8::2/128
+
+`
+	if got := tbl.dumpString(); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // randomAddrIn returns a random address in pfx.
 func randomAddrIn(prng *rand.Rand, pfx netip.Prefix) netip.Addr {
 	a := pfx.Addr().As16()
