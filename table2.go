@@ -7,8 +7,16 @@ import (
 	"net/netip"
 	"sync"
 
+	"github.com/gaissmai/bart/internal/art"
+	"github.com/gaissmai/bart/internal/lpm"
 	"github.com/gaissmai/bart/internal/nodes2"
 )
+
+// maxDepth2 is the maximum trie depth of Table2, 16 octets for IPv6.
+const maxDepth2 = 16
+
+// depthMask2 is used for bounds check elimination of depth indexed arrays.
+const depthMask2 = maxDepth2 - 1
 
 // Table2 is an IPv4 and IPv6 routing table with payload T.
 //
@@ -111,15 +119,78 @@ func (t *Table2[T]) Delete(pfx netip.Prefix) {
 // It returns false for invalid IP addresses.
 //
 // Any IPv6 zone identifier is ignored.
+//
+// Like Lookup, but any match will do, so no backtracking is needed: the
+// first node with a covering prefix, or a fringe or matching leaf, decides.
+//
+// The traversal is written here and not as method of the root node: that
+// would cost a second, not inlinable function call per query.
 func (t *Table2[T]) Contains(ip netip.Addr) bool {
 	n := t.root6
 	if ip.Is4() {
 		n = t.root4
 	}
-	if n == nil {
-		return false
+
+	octets := ip.AsSlice()
+	if octets == nil || n == nil {
+		return false // invalid ip or empty table
 	}
-	return n.Contains(ip)
+
+	// The address as U128 is only needed to verify jumps. It is converted
+	// lazily on the first jump, dense tables rarely have any.
+	var a nodes2.U128
+	haveA := false
+
+	d := 0
+	for {
+		d &= depthMask2 // BCE
+		octet := octets[d]
+
+		// any prefix in this stride that covers the octet?
+		if n.Prefixes.Len() != 0 && n.Prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)]) {
+			return true
+		}
+
+		anyKid, ok := n.Children.Get(octet)
+		if !ok {
+			return false
+		}
+
+		switch kid := anyKid.(type) {
+		case *nodes2.Node[T]:
+			n, d = kid, d+1
+
+		case *nodes2.Fringe[T]:
+			// a fringe covers everything below its slot
+			return true
+
+		case *nodes2.Leaf[T]:
+			// A leaf is the only entry in its slot, nothing else below.
+			//
+			// netip.Prefix.Contains is false for an address with zone,
+			// strip it. Done here and not in a helper function: that would
+			// not be inlinable. netip.Addr.WithZone("") isn't either,
+			// PrefixFrom drops the zone and is.
+			if !ip.Is4() {
+				ip = netip.PrefixFrom(ip, 0).Addr()
+			}
+			return kid.Prefix.Contains(ip)
+
+		case *nodes2.Skip[T]:
+			// The skipped octets must match, otherwise nothing below the
+			// jump covers ip, and nothing else is in this slot.
+			if !haveA {
+				a, haveA = nodes2.ToU128(ip), true
+			}
+			if !kid.Covers(a) {
+				return false
+			}
+			n, d = kid.Target(), kid.Depth()
+
+		default:
+			panic("logic error, wrong node type")
+		}
+	}
 }
 
 // Lookup performs a longest-prefix match (LPM) lookup for the given address.
@@ -128,15 +199,96 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 // prefix contains the address.
 //
 // Any IPv6 zone identifier is ignored.
+//
+// Phase 1 descends as deep as possible along ip and pushes every node on a
+// stack. A fringe or a matching leaf ends the search at once: it is the only
+// entry in its slot and more specific than every prefix in the nodes above.
+// Phase 2 backtracks through the stack, the deepest prefix table with a
+// covering prefix holds the longest match.
+//
+// Every node on the stack is on the path of ip: jumps are verified before
+// descending. That's what makes the early returns in phase 1 correct.
+//
+// The traversal is written here and not as method of the root node, see
+// Contains.
 func (t *Table2[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	n := t.root6
 	if ip.Is4() {
 		n = t.root4
 	}
-	if n == nil {
-		return val, false
+
+	octets := ip.AsSlice()
+	if octets == nil || n == nil {
+		return val, false // invalid ip or empty table
 	}
-	return n.Lookup(ip)
+
+	// converted lazily on the first jump, see Contains
+	var a nodes2.U128
+	haveA := false
+
+	// Stack indexed by depth as in Table. Depths skipped by a jump simply
+	// stay nil and are ignored when backtracking.
+	var stack [maxDepth2]*nodes2.Node[T]
+
+	// ---- phase 1: descend ----
+	d := 0
+LOOP:
+	for {
+		d &= depthMask2 // BCE
+		stack[d] = n
+
+		anyKid, found := n.Children.Get(octets[d])
+		if !found {
+			break
+		}
+
+		switch kid := anyKid.(type) {
+		case *nodes2.Node[T]:
+			n, d = kid, d+1
+
+		case *nodes2.Fringe[T]:
+			return kid.Value, true
+
+		case *nodes2.Leaf[T]:
+			// strip the zone for netip.Prefix.Contains, see Contains
+			if !ip.Is4() {
+				ip = netip.PrefixFrom(ip, 0).Addr()
+			}
+			if kid.Prefix.Contains(ip) {
+				return kid.Value, true
+			}
+			// the leaf is the only entry in this slot, nothing deeper
+			break LOOP
+
+		case *nodes2.Skip[T]:
+			if !haveA {
+				a, haveA = nodes2.ToU128(ip), true
+			}
+			if !kid.Covers(a) {
+				// ip is not below the jump target, nothing deeper
+				break LOOP
+			}
+			n, d = kid.Target(), kid.Depth()
+
+		default:
+			panic("logic error, wrong node type")
+		}
+	}
+
+	// ---- phase 2: backtrack for the longest prefix match ----
+	for ; d >= 0; d-- {
+		d &= depthMask2 // BCE
+		n = stack[d]
+		if n == nil || n.Prefixes.Len() == 0 {
+			continue
+		}
+		// the highest set index of the intersection with the ancestors of
+		// the octet's index is the longest match in this stride
+		if top, hit := n.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
+			return n.Prefixes.MustGet(top), true
+		}
+	}
+	return val, false
 }
 
 // Size returns the prefix count.

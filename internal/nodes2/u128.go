@@ -9,22 +9,22 @@ import (
 	"net/netip"
 )
 
-// u128 is an IP address as 128 bits. IPv4 is left aligned in hi, so the
+// U128 is an IP address as 128 bits. IPv4 is left aligned in hi, so the
 // octet at depth d is at the same bit position for both IP versions.
-type u128 struct{ hi, lo uint64 }
+type U128 struct{ hi, lo uint64 }
 
-// toU128 converts ip, an IPv6 zone is ignored.
-func toU128(ip netip.Addr) u128 {
+// ToU128 converts ip, an IPv6 zone is ignored.
+func ToU128(ip netip.Addr) U128 {
 	if ip.Is4() {
 		b := ip.As4()
-		return u128{hi: uint64(binary.BigEndian.Uint32(b[:])) << 32}
+		return U128{hi: uint64(binary.BigEndian.Uint32(b[:])) << 32}
 	}
 	b := ip.As16()
-	return u128{hi: binary.BigEndian.Uint64(b[:8]), lo: binary.BigEndian.Uint64(b[8:])}
+	return U128{hi: binary.BigEndian.Uint64(b[:8]), lo: binary.BigEndian.Uint64(b[8:])}
 }
 
 // addr converts back to netip.Addr.
-func (a u128) addr(is4 bool) netip.Addr {
+func (a U128) addr(is4 bool) netip.Addr {
 	if is4 {
 		var b [4]byte
 		binary.BigEndian.PutUint32(b[:], uint32(a.hi>>32))
@@ -46,19 +46,19 @@ func masks(depth int) (hi, lo uint64) {
 }
 
 // mask keeps the leading depth*8 bits.
-func (a u128) mask(depth int) u128 {
+func (a U128) mask(depth int) U128 {
 	hi, lo := masks(depth)
-	return u128{hi: a.hi & hi, lo: a.lo & lo}
+	return U128{hi: a.hi & hi, lo: a.lo & lo}
 }
 
 // equalTo reports whether the leading depth*8 bits of a and b are equal.
-func (a u128) equalTo(b u128, depth int) bool {
+func (a U128) equalTo(b U128, depth int) bool {
 	hi, lo := masks(depth)
 	return (a.hi^b.hi)&hi|(a.lo^b.lo)&lo == 0
 }
 
 // commonOctets returns the number of equal leading octets.
-func commonOctets(a, b u128) int {
+func commonOctets(a, b U128) int {
 	if x := a.hi ^ b.hi; x != 0 {
 		return bits.LeadingZeros64(x) >> 3
 	}
@@ -68,7 +68,7 @@ func commonOctets(a, b u128) int {
 // octet returns the octet at depth i.
 //
 //nolint:gosec // G115: int -> uint, i is in range 0..15
-func (a u128) octet(i int) uint8 {
+func (a U128) octet(i int) uint8 {
 	if i < 8 {
 		return uint8(a.hi >> (56 - 8*uint(i)))
 	}
@@ -76,7 +76,7 @@ func (a u128) octet(i int) uint8 {
 }
 
 // withOctet returns a with the octet at depth i replaced by o.
-func (a u128) withOctet(i int, o uint8) u128 {
+func (a U128) withOctet(i int, o uint8) U128 {
 	if i < 8 {
 		sh := 56 - 8*uint(i)
 		a.hi = a.hi&^(0xff<<sh) | uint64(o)<<sh

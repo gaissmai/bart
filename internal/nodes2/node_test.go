@@ -16,19 +16,9 @@ var (
 	mpa = netip.MustParseAddr
 )
 
-// ---- naive reference model ----
+// ---- reference model, the set of prefixes ----
 
 type model map[netip.Prefix]int
-
-func (m model) lookup(ip netip.Addr) (val int, ok bool) {
-	best := -1
-	for p, v := range m {
-		if p.Contains(ip) && p.Bits() > best {
-			best, val, ok = p.Bits(), v, true
-		}
-	}
-	return val, ok
-}
 
 // ---- structural invariants ----
 
@@ -42,8 +32,8 @@ func checkInvariants[T any](t *testing.T, root *Node[T], is4 bool) int {
 	}
 	count := 0
 
-	var walk func(n *Node[T], d int, base u128, isRoot bool)
-	walk = func(n *Node[T], d int, base u128, isRoot bool) {
+	var walk func(n *Node[T], d int, base U128, isRoot bool)
+	walk = func(n *Node[T], d int, base U128, isRoot bool) {
 		where := netip.PrefixFrom(base.addr(is4), d*8)
 		if d > maxDepth {
 			t.Fatalf("node %v deeper than max depth %d", where, maxDepth)
@@ -51,14 +41,14 @@ func checkInvariants[T any](t *testing.T, root *Node[T], is4 bool) int {
 		if !isRoot && n.entries() < 2 {
 			t.Fatalf("node %v has %d entries, invariant needs >= 2", where, n.entries())
 		}
-		count += n.prefixes.Len()
+		count += n.Prefixes.Len()
 
-		for octet, anyKid := range n.children.All() {
+		for octet, anyKid := range n.Children.All() {
 			path := base.withOctet(d, octet)
 			switch kid := anyKid.(type) {
 			case *Node[T]:
 				walk(kid, d+1, path.mask(d+1), false)
-			case *skip[T]:
+			case *Skip[T]:
 				if kid.depth <= d+1 {
 					t.Fatalf("skip below %v at %d is no real jump, depth %d", where, octet, kid.depth)
 				}
@@ -67,44 +57,44 @@ func checkInvariants[T any](t *testing.T, root *Node[T], is4 bool) int {
 						netip.PrefixFrom(kid.base.addr(is4), kid.depth*8), where, octet)
 				}
 				walk(kid.node, kid.depth, kid.base, false)
-			case *leaf[T]:
+			case *Leaf[T]:
 				count++
-				pfxLen := kid.prefix.Bits()
-				if kid.prefix != kid.prefix.Masked() || kid.prefix.Addr().Is4() != is4 ||
-					!toU128(kid.prefix.Addr()).equalTo(path, d+1) {
-					t.Fatalf("leaf %v misplaced below %v at %d", kid.prefix, where, octet)
+				pfxLen := kid.Prefix.Bits()
+				if kid.Prefix != kid.Prefix.Masked() || kid.Prefix.Addr().Is4() != is4 ||
+					!ToU128(kid.Prefix.Addr()).equalTo(path, d+1) {
+					t.Fatalf("leaf %v misplaced below %v at %d", kid.Prefix, where, octet)
 				}
 				if isFringe(d, pfxLen) || pfxLen>>3 <= d {
-					t.Fatalf("leaf %v at depth %d must be a fringe or a table entry", kid.prefix, d)
+					t.Fatalf("leaf %v at depth %d must be a fringe or a table entry", kid.Prefix, d)
 				}
-			case *fringe[T]:
+			case *Fringe[T]:
 				count++
 			default:
 				t.Fatalf("unknown child type %T", kid)
 			}
 		}
 	}
-	walk(root, 0, u128{}, true)
+	walk(root, 0, U128{}, true)
 	return count
 }
 
 // dump renders the structure, used to compare shapes.
 func dump[T any](root *Node[T], is4 bool) string {
 	var sb strings.Builder
-	var walk func(n *Node[T], d int, base u128, indent string)
-	walk = func(n *Node[T], d int, base u128, indent string) {
-		fmt.Fprintf(&sb, "%s%v pfxs=%v", indent, netip.PrefixFrom(base.addr(is4), d*8), n.prefixes.Bits())
+	var walk func(n *Node[T], d int, base U128, indent string)
+	walk = func(n *Node[T], d int, base U128, indent string) {
+		fmt.Fprintf(&sb, "%s%v pfxs=%v", indent, netip.PrefixFrom(base.addr(is4), d*8), n.Prefixes.Bits())
 		var subs []func()
-		for octet, anyKid := range n.children.All() {
+		for octet, anyKid := range n.Children.All() {
 			path := base.withOctet(d, octet)
 			switch kid := anyKid.(type) {
 			case *Node[T]:
 				subs = append(subs, func() { walk(kid, d+1, path.mask(d+1), indent+"  ") })
-			case *skip[T]:
+			case *Skip[T]:
 				subs = append(subs, func() { walk(kid.node, kid.depth, kid.base, indent+"  ~") })
-			case *leaf[T]:
-				fmt.Fprintf(&sb, " leaf=%v", kid.prefix)
-			case *fringe[T]:
+			case *Leaf[T]:
+				fmt.Fprintf(&sb, " leaf=%v", kid.Prefix)
+			case *Fringe[T]:
 				fmt.Fprintf(&sb, " fringe=%v", netip.PrefixFrom(path.addr(is4), (d+1)*8))
 			}
 		}
@@ -113,7 +103,7 @@ func dump[T any](root *Node[T], is4 bool) string {
 			f()
 		}
 	}
-	walk(root, 0, u128{}, "")
+	walk(root, 0, U128{}, "")
 	return sb.String()
 }
 
@@ -151,7 +141,10 @@ func randPfx(r *rand.Rand, is4 bool) netip.Prefix {
 
 // ---- tests ----
 
-func TestRandomAgainstModel(t *testing.T) {
+// TestRandomInsertDelete checks Insert and Delete against a model: the
+// reported existence, the prefix count and the structural invariants.
+// Lookup and Contains are tested in the bart package, where they live.
+func TestRandomInsertDelete(t *testing.T) {
 	t.Parallel()
 	seeds, steps := uint64(40), 3000
 	if testing.Short() {
@@ -212,18 +205,6 @@ func TestRandomAgainstModel(t *testing.T) {
 			for i, is4 := range []bool{true, false} {
 				if got := checkInvariants(t, roots[i], is4); got != len(models[i]) {
 					t.Fatalf("seed %d step %d: counted %d prefixes, want %d", seed, step, got, len(models[i]))
-				}
-			}
-			for range 200 {
-				v := r.IntN(2)
-				ip := clusterAddr(r, v == 0)
-				wantV, wantOK := models[v].lookup(ip)
-				gotV, gotOK := roots[v].Lookup(ip)
-				if gotOK != wantOK || gotV != wantV {
-					t.Fatalf("seed %d step %d: Lookup(%v) = %d,%v, want %d,%v", seed, step, ip, gotV, gotOK, wantV, wantOK)
-				}
-				if got := roots[v].Contains(ip); got != wantOK {
-					t.Fatalf("seed %d step %d: Contains(%v) = %v, want %v", seed, step, ip, got, wantOK)
 				}
 			}
 		}
@@ -345,57 +326,32 @@ func TestEdgeCases(t *testing.T) {
 	t.Parallel()
 	n4, n6 := new(Node[int]), new(Node[int])
 
-	n6.Insert(mpp("2001:db8::1/128"), 1)
-	n6.Insert(mpp("2001:db8::2/128"), 2)
-	if v, _ := n6.Lookup(mpa("2001:db8::2")); v != 2 {
-		t.Error("host route")
-	}
-	if n6.Contains(mpa("2001:db8::3")) {
-		t.Error("false positive")
+	// default routes go into the root prefix table
+	n4.Insert(mpp("0.0.0.0/0"), 1)
+	n6.Insert(mpp("::/0"), 2)
+	if n4.Prefixes.Len() != 1 || n6.Prefixes.Len() != 1 {
+		t.Error("default routes not in the root prefix tables")
 	}
 
-	n4.Insert(mpp("0.0.0.0/0"), 9)
-	n6.Insert(mpp("::/0"), 10)
-	if v, _ := n6.Lookup(mpa("2001:db8::3")); v != 10 {
-		t.Error("default route v6")
-	}
-	if v, _ := n4.Lookup(mpa("1.2.3.4")); v != 9 {
-		t.Error("default route v4")
-	}
-
-	// zones are ignored, also on leaf and skip paths
-	n6.Insert(mpp("fe80::/10"), 11)
-	if v, _ := n6.Lookup(mpa("fe80::1%eth0")); v != 11 {
-		t.Error("zone with leaf")
-	}
-	if !n6.Contains(mpa("2001:db8::2%eth0")) {
-		t.Error("zone with skip")
+	// /32 and /31 on the same path: the /32 ends as fringe at depth 3
+	n4.Insert(mpp("10.0.0.0/32"), 3)
+	n4.Insert(mpp("10.0.0.0/31"), 4)
+	want := "0.0.0.0/0 pfxs=[1]\n  ~10.0.0.0/24 pfxs=[128] fringe=10.0.0.0/32\n"
+	if got := dump(n4, true); got != want {
+		t.Errorf("/31 and /32, got:\n%s\nwant:\n%s", got, want)
 	}
 
-	// invalid ip
-	if _, ok := n4.Lookup(netip.Addr{}); ok {
-		t.Error("invalid ip lookup")
-	}
-	if n4.Contains(netip.Addr{}) {
-		t.Error("invalid ip contains")
-	}
-
-	// /31 and /32
-	n4.Insert(mpp("10.0.0.0/32"), 12)
-	n4.Insert(mpp("10.0.0.0/31"), 13)
-	if v, _ := n4.Lookup(mpa("10.0.0.1")); v != 13 {
-		t.Error("/31")
-	}
-	if v, _ := n4.Lookup(mpa("10.0.0.0")); v != 12 {
-		t.Error("/32")
-	}
-
-	// update keeps the size
-	if !n4.Insert(mpp("10.0.0.0/31"), 14) {
+	// update reports existence and keeps the structure
+	if !n4.Insert(mpp("10.0.0.0/31"), 5) || !n4.Insert(mpp("10.0.0.0/32"), 6) {
 		t.Error("update reported as new")
 	}
-	if v, _ := n4.Lookup(mpa("10.0.0.1")); v != 14 {
-		t.Error("update value")
+	if got := dump(n4, true); got != want {
+		t.Errorf("after update, got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// deleting a missing prefix below an existing jump or leaf
+	if n4.Delete(mpp("10.0.1.0/32")) || n4.Delete(mpp("10.0.0.0/30")) {
+		t.Error("missing prefix reported as deleted")
 	}
 
 	checkInvariants(t, n4, true)
@@ -404,7 +360,7 @@ func TestEdgeCases(t *testing.T) {
 
 func TestU128(t *testing.T) {
 	t.Parallel()
-	a := toU128(mpa("2001:db8:1:2:3:4:5:6"))
+	a := ToU128(mpa("2001:db8:1:2:3:4:5:6"))
 	for d := range 17 {
 		hi, lo := masks(d)
 		ones := 0
@@ -422,7 +378,7 @@ func TestU128(t *testing.T) {
 	if got := a.addr(false); got != mpa("2001:db8:1:2:3:4:5:6") {
 		t.Fatalf("roundtrip v6: %v", got)
 	}
-	if got := toU128(mpa("192.0.2.1")).addr(true); got != mpa("192.0.2.1") {
+	if got := ToU128(mpa("192.0.2.1")).addr(true); got != mpa("192.0.2.1") {
 		t.Fatalf("roundtrip v4: %v", got)
 	}
 	if got := a.octet(1); got != 0x01 {

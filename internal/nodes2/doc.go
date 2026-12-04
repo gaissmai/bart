@@ -40,10 +40,10 @@
 // node at depth d holds one of:
 //
 //	*Node[T]    plain edge, the kid is at depth d+1
-//	*skip[T]    jump edge, the kid is at depth skip.depth > d+1,
+//	*Skip[T]    jump edge, the kid is at depth skip.depth > d+1,
 //	            skip.base holds the skipped octets
-//	*leaf[T]    a single prefix with its value, stored as far up as possible
-//	*fringe[T]  a single prefix of length 8(d+1): base + slot octet;
+//	*Leaf[T]    a single prefix with its value, stored as far up as possible
+//	*Fringe[T]  a single prefix of length 8(d+1): base + slot octet;
 //	            the prefix is implied by the position, only the value is stored
 //
 // Example, a node at depth 1 with base 10.0.0.0/8:
@@ -173,9 +173,15 @@
 //
 // # Lookup
 //
-// Lookup and Contains descend like BART. At a jump they verify the skip base
-// against the address before descending, so every node on the stack is on
-// the path of the address, and fringe and leaf hits may return at once. The
+// Lookup and Contains are methods of [bart.Table2], not of the node: the
+// traversal is written directly in the table method, as in [bart.Table].
+// A node method would cost a second function call per query, which is not
+// inlinable for generic code and measurably slows down the short queries.
+// That's why this package exports the node fields and the skip accessors.
+//
+// They descend like BART. At a jump they verify the skip base against the
+// address before descending, so every node on the stack is on the path of
+// the address, and fringe and leaf hits may return at once. The
 // backtracking stack is indexed by depth as in BART, depths skipped by a
 // jump simply stay nil.
 //

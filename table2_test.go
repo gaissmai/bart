@@ -161,6 +161,166 @@ func TestTable2WorstCase(t *testing.T) {
 	}
 }
 
+// TestTable2EdgeCases checks Lookup and Contains on the special paths:
+// fringes, leaves and jumps, zones, invalid addresses, /31 and /32.
+func TestTable2EdgeCases(t *testing.T) {
+	t.Parallel()
+	tbl := new(Table2[int])
+
+	tbl.Insert(mpp("2001:db8::1/128"), 1)
+	tbl.Insert(mpp("2001:db8::2/128"), 2) // two fringes behind a jump
+	if v, ok := tbl.Lookup(mpa("2001:db8::2")); !ok || v != 2 {
+		t.Errorf("host route behind jump = %d,%v, want 2,true", v, ok)
+	}
+	if tbl.Contains(mpa("2001:db8::3")) {
+		t.Error("Contains(2001:db8::3) = true, want false")
+	}
+	if tbl.Contains(mpa("2001:db9::1")) {
+		t.Error("Contains(2001:db9::1) = true, jump base not verified")
+	}
+
+	tbl.Insert(mpp("0.0.0.0/0"), 9)
+	tbl.Insert(mpp("::/0"), 10)
+	if v, _ := tbl.Lookup(mpa("2001:db8::3")); v != 10 {
+		t.Error("backtracking to the IPv6 default route")
+	}
+	if v, _ := tbl.Lookup(mpa("2001:db9::1")); v != 10 {
+		t.Error("failed jump, backtracking to the IPv6 default route")
+	}
+	if v, _ := tbl.Lookup(mpa("1.2.3.4")); v != 9 {
+		t.Error("IPv4 default route")
+	}
+
+	// zones are ignored, on leaf, fringe and jump paths
+	tbl.Insert(mpp("fe80::/10"), 11)
+	if v, _ := tbl.Lookup(mpa("fe80::1%eth0")); v != 11 {
+		t.Error("zone on leaf path, Lookup")
+	}
+	if !tbl.Contains(mpa("fe80::1%eth0")) {
+		t.Error("zone on leaf path, Contains")
+	}
+	if v, _ := tbl.Lookup(mpa("2001:db8::2%eth0")); v != 2 {
+		t.Error("zone on jump path, Lookup")
+	}
+
+	// invalid ip
+	if _, ok := tbl.Lookup(netip.Addr{}); ok {
+		t.Error("invalid ip, Lookup")
+	}
+	if tbl.Contains(netip.Addr{}) {
+		t.Error("invalid ip, Contains")
+	}
+
+	// /31 and /32 on the same path
+	tbl.Insert(mpp("10.0.0.0/32"), 12)
+	tbl.Insert(mpp("10.0.0.0/31"), 13)
+	if v, _ := tbl.Lookup(mpa("10.0.0.1")); v != 13 {
+		t.Error("/31")
+	}
+	if v, _ := tbl.Lookup(mpa("10.0.0.0")); v != 12 {
+		t.Error("/32")
+	}
+	if v, _ := tbl.Lookup(mpa("10.0.0.2")); v != 9 {
+		t.Error("backtracking from /31 to the IPv4 default route")
+	}
+}
+
+// TestTable2RandomAgainstModel checks Lookup and Contains against a naive
+// model, with clustered prefixes that provoke many splits, jumps and merges.
+func TestTable2RandomAgainstModel(t *testing.T) {
+	t.Parallel()
+	seeds, steps := uint64(40), 3000
+	if testing.Short() {
+		seeds = 5
+	}
+
+	for seed := range seeds {
+		prng := rand.New(rand.NewPCG(seed, 42))
+		tbl := new(Table2[int])
+		model := map[netip.Prefix]int{}
+		var inserted []netip.Prefix
+
+		for step := range steps {
+			if len(inserted) > 0 && prng.IntN(3) == 0 {
+				i := prng.IntN(len(inserted))
+				p := inserted[i]
+				inserted[i] = inserted[len(inserted)-1]
+				inserted = inserted[:len(inserted)-1]
+				tbl.Delete(p)
+				delete(model, p)
+			} else {
+				p := clusterPfx(prng)
+				if _, ok := model[p]; !ok {
+					inserted = append(inserted, p)
+				}
+				tbl.Insert(p, step)
+				model[p] = step
+			}
+
+			if step%50 != 0 {
+				continue
+			}
+			if tbl.Size() != len(model) {
+				t.Fatalf("seed %d step %d: Size() = %d, want %d", seed, step, tbl.Size(), len(model))
+			}
+			for range 200 {
+				ip := clusterAddr(prng, prng.IntN(2) == 0)
+				wantV, wantOK := modelLookup(model, ip)
+				gotV, gotOK := tbl.Lookup(ip)
+				if gotOK != wantOK || gotV != wantV {
+					t.Fatalf("seed %d step %d: Lookup(%v) = %d,%v, want %d,%v", seed, step, ip, gotV, gotOK, wantV, wantOK)
+				}
+				if got := tbl.Contains(ip); got != wantOK {
+					t.Fatalf("seed %d step %d: Contains(%v) = %v, want %v", seed, step, ip, got, wantOK)
+				}
+			}
+		}
+	}
+}
+
+// modelLookup is the naive longest prefix match.
+func modelLookup(model map[netip.Prefix]int, ip netip.Addr) (val int, ok bool) {
+	best := -1
+	for p, v := range model {
+		if p.Contains(ip) && p.Bits() > best {
+			best, val, ok = p.Bits(), v, true
+		}
+	}
+	return val, ok
+}
+
+// clusterAddr draws octets from a tiny alphabet, so that paths share long
+// runs and collide often. IPv6 addresses are mostly zero after 2001:.
+func clusterAddr(prng *rand.Rand, is4 bool) netip.Addr {
+	alpha := []byte{0, 1, 2, 0x80, 0xff}
+	if is4 {
+		var a [4]byte
+		for i := range a {
+			a[i] = alpha[prng.IntN(len(alpha))]
+		}
+		return netip.AddrFrom4(a)
+	}
+	var a [16]byte
+	a[0], a[1] = 0x20, 0x01
+	for i := 2; i < 16; i++ {
+		if prng.IntN(4) == 0 {
+			a[i] = alpha[prng.IntN(len(alpha))]
+		}
+	}
+	return netip.AddrFrom16(a)
+}
+
+// clusterPfx returns a random masked prefix on a clustered address,
+// favoring stride aligned lengths and host routes.
+func clusterPfx(prng *rand.Rand) netip.Prefix {
+	a := clusterAddr(prng, prng.IntN(2) == 0)
+	bits := prng.IntN(a.BitLen() + 1)
+	if prng.IntN(3) == 0 {
+		bits = min([]int{0, 8, 16, 24, 32, 64, 120, 127, 128}[prng.IntN(9)], a.BitLen())
+	}
+	return netip.PrefixFrom(a, bits).Masked()
+}
+
 // randomAddrIn returns a random address in pfx.
 func randomAddrIn(prng *rand.Rand, pfx netip.Prefix) netip.Addr {
 	a := pfx.Addr().As16()
