@@ -46,10 +46,10 @@ func ToU128v6(ip netip.Addr) U128 {
 // versions, unlike ToU128.
 func OctetsToU128(octets []byte) U128 {
 	if len(octets) == 4 {
-		_ = octets[3] // BCE
+		// no BCE hint needed, the length is known here
 		return U128{hi: uint64(binary.BigEndian.Uint32(octets[:4])) << 32}
 	}
-	_ = octets[15] // BCE
+	_ = octets[15] // BCE: one check instead of two for both slices below
 	return U128{hi: binary.BigEndian.Uint64(octets[:8]), lo: binary.BigEndian.Uint64(octets[8:16])}
 }
 
