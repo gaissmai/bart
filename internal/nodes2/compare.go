@@ -8,7 +8,6 @@ import (
 
 	"github.com/gaissmai/bart/internal/allot"
 	"github.com/gaissmai/bart/internal/art"
-	"github.com/gaissmai/bart/internal/bitset"
 	"github.com/gaissmai/bart/internal/lpm"
 	"github.com/gaissmai/bart/internal/value"
 )
@@ -111,6 +110,10 @@ type subtree[T any] struct {
 }
 
 // overlapsAt compares two nodes at the same position: depth d, base base.
+//
+// The order follows Table: the cheap checks within the two nodes first,
+// each iterating over the smaller side and stopping at the first hit, then
+// the recursion into the slots both nodes share.
 func overlapsAt[T any](n, o *Node[T], d int, base U128, is4 bool) bool {
 	if n == o {
 		// A shared node overlaps itself: it is not empty. A non-root node
@@ -118,44 +121,92 @@ func overlapsAt[T any](n, o *Node[T], d int, base U128, is4 bool) bool {
 		return true
 	}
 
-	// 1. and 2.: the table prefixes of one node against the prefixes and
-	// the slots of the other, in both directions
-	if prefixesOverlap(n, o) || prefixesOverlap(o, n) {
+	nPfx, oPfx := n.Prefixes.Len(), o.Prefixes.Len()
+	nKids, oKids := n.Children.Len(), o.Children.Len()
+
+	// 1. table prefixes against table prefixes
+	if nPfx > 0 && oPfx > 0 && prefixesOverlap(n, o) {
+		return true
+	}
+
+	// 2. table prefixes against slots, in both directions
+	if nPfx > 0 && oKids > 0 && prefixesCoverSlot(n, o) {
+		return true
+	}
+	if oPfx > 0 && nKids > 0 && prefixesCoverSlot(o, n) {
 		return true
 	}
 
 	// 3. the slots with the same octet in both nodes
 	common := n.Children.And(&o.Children.BitSet256)
-	var buf [256]uint8
-	for _, octet := range common.AppendBits(buf[:0]) {
+	for octet, ok := common.FirstSet(); ok; octet, ok = common.NextSet(octet + 1) {
 		if overlapsSlot[T](n.Children.MustGet(octet), o.Children.MustGet(octet), d, base, octet, is4) {
 			return true
+		}
+		if octet == 255 {
+			break // octet+1 would wrap around
 		}
 	}
 	return false
 }
 
 // prefixesOverlap reports whether a table prefix of n overlaps a table
-// prefix or a slot of o, both nodes at the same position.
+// prefix of o, both nodes at the same position.
 //
-// For every table prefix of n the allot and lookup tables give the indices
-// it overlaps, its ancestors (lpm.LookupTbl) and its ART subtree
-// (allot.PfxRoutesLookupTbl), and the slots it covers
-// (allot.FringeRoutesLookupTbl). Their union is intersected with the
-// entries of o. A covered slot is a hit whatever it holds: nothing below a
-// slot is empty.
+// Equal indices are a hit. Otherwise, for each prefix of the smaller set,
+// its ancestors (lpm.LookupTbl) and its ART subtree
+// (allot.PfxRoutesLookupTbl) are the indices it overlaps; intersected with
+// the other set.
 func prefixesOverlap[T any](n, o *Node[T]) bool {
-	if n.Prefixes.Len() == 0 {
+	if n.Prefixes.Overlaps(&o.Prefixes.BitSet256) {
+		return true
+	}
+	if o.Prefixes.Len() < n.Prefixes.Len() {
+		n, o = o, n
+	}
+	set := &n.Prefixes.BitSet256
+	for idx, ok := set.FirstSet(); ok; idx, ok = set.NextSet(idx + 1) {
+		if o.Prefixes.Overlaps(&lpm.LookupTbl[idx]) || o.Prefixes.Overlaps(&allot.PfxRoutesLookupTbl[idx]) {
+			return true
+		}
+		if idx == 255 {
+			break
+		}
+	}
+	return false
+}
+
+// prefixesCoverSlot reports whether a table prefix of n covers a slot of
+// o, both nodes at the same position. A covered slot is a hit whatever it
+// holds: nothing below a slot is empty.
+//
+// It iterates over the smaller side: the slots of o, each checked for a
+// covering prefix in n like in Lookup, or the prefixes of n, each with its
+// slot range from allot.FringeRoutesLookupTbl.
+func prefixesCoverSlot[T any](n, o *Node[T]) bool {
+	if o.Children.Len() < n.Prefixes.Len() {
+		set := &o.Children.BitSet256
+		for octet, ok := set.FirstSet(); ok; octet, ok = set.NextSet(octet + 1) {
+			if n.Prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)]) {
+				return true
+			}
+			if octet == 255 {
+				break
+			}
+		}
 		return false
 	}
-	var pfxCover, slotCover bitset.BitSet256
-	var buf [256]uint8
-	for _, idx := range n.Prefixes.AppendBits(buf[:0]) {
-		pfxCover = pfxCover.Or(&lpm.LookupTbl[idx])
-		pfxCover = pfxCover.Or(&allot.PfxRoutesLookupTbl[idx])
-		slotCover = slotCover.Or(&allot.FringeRoutesLookupTbl[idx])
+
+	set := &n.Prefixes.BitSet256
+	for idx, ok := set.FirstSet(); ok; idx, ok = set.NextSet(idx + 1) {
+		if o.Children.Overlaps(&allot.FringeRoutesLookupTbl[idx]) {
+			return true
+		}
+		if idx == 255 {
+			break
+		}
 	}
-	return o.Prefixes.Overlaps(&pfxCover) || o.Children.Overlaps(&slotCover)
+	return false
 }
 
 // overlapsSlot compares the contents a and b of slot octet in two nodes at
@@ -174,14 +225,28 @@ func overlapsSlot[T any](a, b any, d int, base U128, octet uint8, is4 bool) bool
 		if lb, ok := b.(*Leaf[T]); ok {
 			return la.Prefix.Overlaps(lb.Prefix)
 		}
-		return subtreeOverlapsPrefix(asSubtree[T](b, d, base, octet), la.Prefix, is4)
+		return leafOverlapsKid[T](la.Prefix, b, d, base, octet, is4)
 	}
 	if lb, ok := b.(*Leaf[T]); ok {
-		return subtreeOverlapsPrefix(asSubtree[T](a, d, base, octet), lb.Prefix, is4)
+		return leafOverlapsKid[T](lb.Prefix, a, d, base, octet, is4)
 	}
 
 	// two subtrees, nodes or jumps
 	return overlapsAligned(asSubtree[T](a, d, base, octet), asSubtree[T](b, d, base, octet), is4)
+}
+
+// leafOverlapsKid compares a leaf with the node or skip kid in the same
+// slot octet of nodes at depth d.
+//
+// A plain node is the common case and needs no checks: a leaf in this slot
+// is longer than 8(d+1) bits and starts with the base and the slot octet,
+// so it lies on the path of the node at depth d+1. A jump may go past the
+// leaf or off its path, see subtreeOverlapsPrefix.
+func leafOverlapsKid[T any](pfx netip.Prefix, kid any, d int, base U128, octet uint8, is4 bool) bool {
+	if node, ok := kid.(*Node[T]); ok {
+		return node.overlapsPrefixAt(d+1, pfx)
+	}
+	return subtreeOverlapsPrefix(asSubtree[T](kid, d, base, octet), pfx, is4)
 }
 
 // asSubtree returns the subtree in slot octet of a node at depth d, kid is
