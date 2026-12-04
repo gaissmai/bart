@@ -62,7 +62,8 @@ func (n *Node[T]) Insert(pfx netip.Prefix, val T) (exists bool) {
 // Delete removes pfx below the root n. pfx must be valid and masked.
 // It reports whether pfx existed.
 func (n *Node[T]) Delete(pfx netip.Prefix) (exists bool) {
-	f := n.Find(pfx)
+	var f Found[T]
+	n.Find(pfx, &f)
 	if !f.Exists() {
 		return false
 	}
@@ -77,7 +78,8 @@ func (n *Node[T]) Get(pfx netip.Prefix) (val T, exists bool) {
 	if n == nil {
 		return val, false
 	}
-	f := n.Find(pfx)
+	var f Found[T]
+	n.Find(pfx, &f)
 	return f.Value()
 }
 
@@ -287,18 +289,24 @@ type Found[T any] struct {
 	sp   int
 }
 
-// Find searches the exact prefix pfx below the root n. pfx must be valid and
-// masked. Find only reads, it never changes the trie.
+// Find searches the exact prefix pfx below the root n and writes the result
+// to f, overwriting all of it. pfx must be valid and masked. Find only
+// reads, it never changes the trie.
+//
+// f is passed in and not returned: a Found holds the whole path and is a
+// few hundred bytes large, returning it costs a copy on every call.
 //
 // The descent is the one of Insert: follow the octets of pfx until it ends
 // in the stride of a node (then it can only be in the prefix table), or
 // until a slot holds no edge on its path (then it can only be the leaf or
 // fringe in that slot, or it is not in the trie).
-func (n *Node[T]) Find(pfx netip.Prefix) (f Found[T]) {
+func (n *Node[T]) Find(pfx netip.Prefix, f *Found[T]) {
 	f.pfx = pfx
 	f.a = ToU128(pfx.Addr())
 	f.is4 = pfx.Addr().Is4()
 	f.pfxLen = pfx.Bits()
+	f.loc = locNone
+	f.sp = 0
 	strideCount, modBits := divMod8(f.pfxLen)
 
 	d := 0
@@ -312,14 +320,14 @@ func (n *Node[T]) Find(pfx netip.Prefix) (f Found[T]) {
 			if n.Prefixes.Test(f.idx) {
 				f.loc = locTable
 			}
-			return f
+			return
 		}
 
 		// pfx ends deeper: follow the slot of the next octet
 		octet := f.a.octet(d)
 		anyKid, ok := n.Children.Get(octet)
 		if !ok {
-			return f // free slot, not in the trie
+			return // free slot, not in the trie
 		}
 
 		switch kid := anyKid.(type) {
@@ -335,7 +343,7 @@ func (n *Node[T]) Find(pfx netip.Prefix) (f Found[T]) {
 			// other cases pfx is not in the trie: the jump says that nothing
 			// else exists in this slot.
 			if kid.depth > strideCount || !kid.Covers(f.a) {
-				return f
+				return
 			}
 			f.path[f.sp&depthMask] = frame[T]{n, d, octet}
 			f.sp++
@@ -346,14 +354,14 @@ func (n *Node[T]) Find(pfx netip.Prefix) (f Found[T]) {
 			if kid.Prefix == pfx {
 				f.loc, f.octet = locLeaf, octet
 			}
-			return f
+			return
 
 		case *Fringe[T]:
 			// a fringe holds exactly the prefix of length 8(d+1) on this path
 			if isFringe(d, f.pfxLen) {
 				f.loc, f.octet = locFringe, octet
 			}
-			return f
+			return
 
 		default:
 			panic("logic error, wrong node type")

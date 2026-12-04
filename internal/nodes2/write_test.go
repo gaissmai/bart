@@ -27,7 +27,8 @@ func TestFindStoreDelete(t *testing.T) {
 
 		for step := range steps {
 			pfx := randPfx(r, is4)
-			f := root.Find(pfx)
+			var f Found[int]
+			root.Find(pfx, &f)
 
 			// Find must agree with the model
 			wantVal, wantOK := m[pfx]
@@ -95,7 +96,8 @@ func TestFindNotFound(t *testing.T) {
 		pfx := mpp(tc.pfx)
 		is4 := pfx.Addr().Is4()
 
-		f := root.Find(pfx)
+		var f Found[int]
+		root.Find(pfx, &f)
 		if f.Exists() {
 			t.Fatalf("%s: Find(%v) exists", tc.name, pfx)
 		}

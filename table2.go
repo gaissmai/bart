@@ -222,7 +222,8 @@ func (t *Table2[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op))
 
 	// One descent: Find records where pfx is, or where the search ended,
 	// and the path; Store and Delete continue from there.
-	f := (*rp).Find(pfx)
+	var f nodes2.Found[T]
+	(*rp).Find(pfx, &f)
 	old, found := f.Value()
 
 	newVal, op := cb(old, found)
