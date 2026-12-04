@@ -138,6 +138,37 @@ func BenchmarkTable2WorstCase(b *testing.B) {
 	}
 }
 
+// BenchmarkTable2Mapped compares lookups on the tier1 IPv4 routes, all
+// mapped into IPv6. Every query passes the common path ::ffff: of 12
+// octets: in Table a chain of nodes, in Table2 a single jump.
+func BenchmarkTable2Mapped(b *testing.B) {
+	routes := mapRoutes4in6(tier1.routes4())
+	for _, ds := range []struct {
+		name string
+		ips  []netip.Addr
+	}{
+		{"probe=match", mapAddrs4in6(tier1.matchIP4())},
+		{"probe=miss", mapAddrs4in6(tier1.missIP4())},
+	} {
+		for _, impl := range table2Impls() {
+			tbl := impl.mk()
+			for _, pfx := range routes {
+				tbl.Insert(pfx, true)
+			}
+			b.Run(ds.name+"/op=Contains/impl="+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.Contains(ds.ips[i&mask])
+				}
+			})
+			b.Run(ds.name+"/op=Lookup/impl="+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.Lookup(ds.ips[i&mask])
+				}
+			})
+		}
+	}
+}
+
 func BenchmarkTable2Insert(b *testing.B) {
 	for _, ds := range []struct {
 		name   string
@@ -146,6 +177,7 @@ func BenchmarkTable2Insert(b *testing.B) {
 		{"data=tier1-4", tier1.routes4()},
 		{"data=tier1-6", tier1.routes6()},
 		{"data=hostpairs-6", hostPairs6(100_000)},
+		{"data=tier1-4in6", mapRoutes4in6(tier1.routes4())},
 	} {
 		for _, impl := range table2Impls() {
 			b.Run(ds.name+"/impl="+impl.name, func(b *testing.B) {
@@ -190,6 +222,7 @@ func BenchmarkTable2Mem(b *testing.B) {
 		{"data=tier1-4", tier1.routes4()},
 		{"data=tier1-6", tier1.routes6()},
 		{"data=hostpairs-6", hostPairs6(100_000)},
+		{"data=tier1-4in6", mapRoutes4in6(tier1.routes4())},
 	} {
 		for _, impl := range table2Impls() {
 			b.Run(ds.name+"/impl="+impl.name, func(b *testing.B) {

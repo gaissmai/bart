@@ -126,6 +126,64 @@ func TestTable2AgainstTable(t *testing.T) {
 	compare("half deleted")
 }
 
+// TestTable2Mapped cross-checks Table2 with Table on the tier1 IPv4 routes,
+// all mapped into IPv6 (::ffff:a.b.c.d/96+len). netip treats IPv4-mapped
+// addresses as IPv6, so both tables store them in the IPv6 trie, below
+// the common path of 12 octets ::ffff:.
+func TestTable2Mapped(t *testing.T) {
+	t.Parallel()
+	routes := mapRoutes4in6(tier1.routes4())
+	if testing.Short() {
+		routes = routes[:len(routes)/20]
+	}
+
+	want, got := new(Table[int]), new(Table2[int])
+	for i, pfx := range routes {
+		want.Insert(pfx, i)
+		got.Insert(pfx, i)
+	}
+	if got.Size6() != want.Size6() || got.Size4() != 0 {
+		t.Fatalf("size %d/%d, want 0/%d", got.Size4(), got.Size6(), want.Size6())
+	}
+
+	prng := rand.New(rand.NewPCG(3, 3))
+	probes := append(mapAddrs4in6(tier1.matchIP4()), mapAddrs4in6(tier1.missIP4())...)
+	for range 50_000 {
+		probes = append(probes, randomAddrIn(prng, routes[prng.IntN(len(routes))]))
+	}
+	// unmapped IPv4 addresses must not match the mapped prefixes
+	probes = append(probes, tier1.matchIP4()[:100]...)
+
+	for _, ip := range probes {
+		gv, gok := got.Lookup(ip)
+		wv, wok := want.Lookup(ip)
+		if gv != wv || gok != wok {
+			t.Fatalf("Lookup(%v) = %d,%v, want %d,%v", ip, gv, gok, wv, wok)
+		}
+		if g, w := got.Contains(ip), want.Contains(ip); g != w {
+			t.Fatalf("Contains(%v) = %v, want %v", ip, g, w)
+		}
+	}
+}
+
+// mapRoutes4in6 maps IPv4 prefixes into IPv6: a.b.c.d/n -> ::ffff:a.b.c.d/96+n.
+func mapRoutes4in6(routes []netip.Prefix) []netip.Prefix {
+	out := make([]netip.Prefix, len(routes))
+	for i, pfx := range routes {
+		out[i] = netip.PrefixFrom(netip.AddrFrom16(pfx.Addr().As16()), pfx.Bits()+96)
+	}
+	return out
+}
+
+// mapAddrs4in6 maps IPv4 addresses into IPv6: a.b.c.d -> ::ffff:a.b.c.d.
+func mapAddrs4in6(ips []netip.Addr) []netip.Addr {
+	out := make([]netip.Addr, len(ips))
+	for i, ip := range ips {
+		out[i] = netip.AddrFrom16(ip.As16())
+	}
+	return out
+}
+
 // TestTable2WorstCase cross-checks Table2 with Table on the motivating
 // case: IPv6 host routes in pairs, differing only in the last bit.
 func TestTable2WorstCase(t *testing.T) {
