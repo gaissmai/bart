@@ -49,8 +49,9 @@ func OctetsToU128(octets []byte) U128 {
 		// no BCE hint needed, the length is known here
 		return U128{hi: uint64(binary.BigEndian.Uint32(octets[:4])) << 32}
 	}
-	_ = octets[15] // BCE: one check instead of two for both slices below
-	return U128{hi: binary.BigEndian.Uint64(octets[:8]), lo: binary.BigEndian.Uint64(octets[8:16])}
+	// lo first, on purpose: the bounds check of octets[8:16] also covers
+	// octets[:8], so one check remains instead of two
+	return U128{lo: binary.BigEndian.Uint64(octets[8:16]), hi: binary.BigEndian.Uint64(octets[:8])}
 }
 
 // addr converts back to netip.Addr.
