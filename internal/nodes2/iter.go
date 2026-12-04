@@ -33,6 +33,54 @@ func (n *Node[T]) AllSorted(is4 bool) iter.Seq2[netip.Prefix, T] {
 	}
 }
 
+// All yields all prefixes below the root n, in no particular order. It is
+// faster than AllSorted: no sorting within the nodes. A nil root yields
+// nothing.
+func (n *Node[T]) All(is4 bool) iter.Seq2[netip.Prefix, T] {
+	return func(yield func(netip.Prefix, T) bool) {
+		if n == nil {
+			return
+		}
+		n.allRec(0, U128{}, is4, yield)
+	}
+}
+
+// allRec yields the prefixes of n at depth d with the given base and below:
+// first the table prefixes by index, then the slots by octet. It returns
+// false if yield asked to stop.
+func (n *Node[T]) allRec(d int, base U128, is4 bool, yield func(netip.Prefix, T) bool) bool {
+	// Index loops over buffers on the stack instead of the range iterators
+	// of the sparse arrays: those allocate if the compiler doesn't inline
+	// them, e.g. with -race, and this function is recursive.
+	var buf [256]uint8
+
+	for _, idx := range n.Prefixes.AppendBits(buf[:0]) {
+		if !yield(tablePrefix(base, d, idx, is4), n.Prefixes.MustGet(idx)) {
+			return false
+		}
+	}
+
+	for _, octet := range n.Children.AppendBits(buf[:0]) {
+		var ok bool
+		switch kid := n.Children.MustGet(octet).(type) {
+		case *Node[T]:
+			ok = kid.allRec(d+1, base.withOctet(d, octet).mask(d+1), is4, yield)
+		case *Skip[T]:
+			ok = kid.node.allRec(kid.depth, kid.base, is4, yield)
+		case *Leaf[T]:
+			ok = yield(kid.Prefix, kid.Value)
+		case *Fringe[T]:
+			ok = yield(fringePrefix(base, d, octet, is4), kid.Value)
+		default:
+			panic("logic error, wrong node type")
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // allSortedRec yields the prefixes of n at depth d with the given base and
 // below, in canonical order. It returns false if yield asked to stop, the
 // callers pass that up and end the whole walk.

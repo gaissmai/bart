@@ -75,8 +75,8 @@ const depthMask2 = maxDepth2 - 1
 //
 // Work in progress: implemented are Insert, Delete, Get, Modify, the
 // persistent variants, transactions ([Table2.Txn]), Contains, Lookup,
-// LookupPrefix, LookupPrefixLPM, Supernets, Subnets, Clone, AllSorted, Size,
-// Fprint and String. Modify differs from [Table.Modify]: its callback
+// LookupPrefix, LookupPrefixLPM, Supernets, Subnets, OverlapsPrefix, Clone,
+// All, AllSorted, Size, Fprint and String. Modify differs from [Table.Modify]: its callback
 // returns an [Op] instead of a delete flag.
 type Table2[T any] struct {
 	// used by -copylocks checker from `go vet`.
@@ -874,6 +874,54 @@ func (t *Table2[T]) Subnets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
 		query := pfx.Masked()
 		t.root(query.Addr().Is4()).Subnets(query, yield)
 	}
+}
+
+// OverlapsPrefix reports whether any stored prefix overlaps the query pfx,
+// i.e. shares at least one address with it: a stored prefix equal to pfx,
+// a stored supernet or a stored subnet of pfx. It is true exactly if
+// [Table2.LookupPrefix] finds something or [Table2.Subnets] yields
+// something, but needs only one descent.
+//
+// Example: with 10.1.0.0/16 stored, the queries 10.0.0.0/8 (a supernet),
+// 10.1.0.0/16 and 10.1.2.0/24 (a subnet) overlap, 10.2.0.0/16 doesn't.
+//
+// The query pfx is canonicalized using pfx.Masked(); an invalid pfx
+// overlaps nothing.
+func (t *Table2[T]) OverlapsPrefix(pfx netip.Prefix) bool {
+	if !pfx.IsValid() {
+		return false
+	}
+	pfx = pfx.Masked()
+	return t.root(pfx.Addr().Is4()).OverlapsPrefix(pfx)
+}
+
+// All returns an iterator over all prefixes and values of the table, IPv4
+// first, in no particular order; it is faster than [Table2.AllSorted].
+//
+// The table must not be modified during the iteration.
+func (t *Table2[T]) All() iter.Seq2[netip.Prefix, T] {
+	return func(yield func(netip.Prefix, T) bool) {
+		for pfx, val := range t.root4.All(true) {
+			if !yield(pfx, val) {
+				return
+			}
+		}
+		for pfx, val := range t.root6.All(false) {
+			if !yield(pfx, val) {
+				return
+			}
+		}
+	}
+}
+
+// All4 is like [Table2.All] but only for the IPv4 prefixes.
+func (t *Table2[T]) All4() iter.Seq2[netip.Prefix, T] {
+	return t.root4.All(true)
+}
+
+// All6 is like [Table2.All] but only for the IPv6 prefixes.
+func (t *Table2[T]) All6() iter.Seq2[netip.Prefix, T] {
+	return t.root6.All(false)
 }
 
 // AllSorted returns an iterator over all prefixes and values of the table,

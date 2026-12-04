@@ -32,6 +32,8 @@ type table2Bench interface {
 	LookupPrefixLPM(netip.Prefix) (netip.Prefix, bool, bool)
 	Supernets(netip.Prefix) iter.Seq2[netip.Prefix, bool]
 	Subnets(netip.Prefix) iter.Seq2[netip.Prefix, bool]
+	OverlapsPrefix(netip.Prefix) bool
+	All() iter.Seq2[netip.Prefix, bool]
 }
 
 func table2Impls() []struct {
@@ -498,5 +500,62 @@ func BenchmarkTable2SuperSub(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+// BenchmarkTable2OverlapsPrefix: queries are addresses inside the routes
+// with a random length, so mostly hits, found at different depths.
+func BenchmarkTable2OverlapsPrefix(b *testing.B) {
+	for _, ds := range []struct {
+		name   string
+		routes []netip.Prefix
+	}{
+		{"ip=4", tier1.routes4()},
+		{"ip=6", tier1.routes6()},
+		{"ip=6worst", hostPairs6()},
+	} {
+		prng := rand.New(rand.NewPCG(12, 12))
+		queries := make([]netip.Prefix, n)
+		for i := range queries {
+			r := ds.routes[prng.IntN(len(ds.routes))]
+			queries[i], _ = randomAddrIn(prng, r).Prefix(prng.IntN(r.Addr().BitLen() + 1))
+		}
+		for _, impl := range table2Impls() {
+			tbl := impl.mk()
+			for _, pfx := range ds.routes {
+				tbl.Insert(pfx, true)
+			}
+			b.Run(ds.name+"/op=OverlapsPrefix/impl="+impl.name, func(b *testing.B) {
+				for i := 0; b.Loop(); i++ {
+					tbl.OverlapsPrefix(queries[i&mask])
+				}
+			})
+		}
+	}
+}
+
+func BenchmarkTable2All(b *testing.B) {
+	for _, impl := range table2Impls() {
+		tbl := impl.mk()
+		for _, pfx := range tier1.routes4() {
+			tbl.Insert(pfx, true)
+		}
+		for _, pfx := range tier1.routes6() {
+			tbl.Insert(pfx, true)
+		}
+		b.Run("op=All/impl="+impl.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				for range tbl.All() {
+				}
+			}
+		})
+		b.Run("op=AllSorted/impl="+impl.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				for range tbl.AllSorted() {
+				}
+			}
+		})
 	}
 }
