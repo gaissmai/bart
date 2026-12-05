@@ -6,7 +6,6 @@ package bart_test
 import (
 	"context"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -41,9 +40,6 @@ func TestInlinedHotPath(t *testing.T) {
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		t.Skipf("the inlining is only verified on amd64 and arm64, not on %s", runtime.GOARCH)
 	}
-	if testing.Short() {
-		t.Skip("rebuilds the package, skipped with -short")
-	}
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("go tool not found in PATH")
@@ -52,10 +48,9 @@ func TestInlinedHotPath(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	// -a: the compiler prints the assembly only when it compiles, a build
-	// from the cache prints nothing
-	out := filepath.Join(t.TempDir(), "bart.a")
-	cmd := exec.CommandContext(ctx, goTool, "build", "-a", "-gcflags=-S", "-o", out, ".")
+	// Without -o go build replays the compiler output from the build cache,
+	// with -o a cached build prints nothing.
+	cmd := exec.CommandContext(ctx, goTool, "build", "-gcflags=-S", ".")
 	asm, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s failed: %v\n%s", cmd, err, asm)
