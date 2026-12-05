@@ -14,15 +14,17 @@
 //
 // # Value Equality
 //
-// The [Equal] function enables custom equality logic for payload values.
-// When T implements an `Equal(T) bool` method, [Equal] uses that implementation.
+// The [Equal] function enables custom equality logic for payload values,
+// used by Table.Equal. When T implements an `Equal(T) bool` method, [Equal]
+// uses that implementation.
 //
 // # Value Cloning
 //
-// The [CloneFnFactory] supports copying of payload values for persistent
-// operations. When T implements a `Clone() T` method,
-// bart methods like InsertPersist, DeletePersist, and UnionPersist use the
-// generated clone function to create independent copies.
+// The [CloneFnFactory] supports deep copies of payload values. When T
+// implements a `Clone() T` method, Table.Clone uses the generated clone
+// function to copy the values. Only Table.Clone does: persistent updates,
+// transactions and Union never clone, the versions of a table share their
+// values.
 //
 // This is an internal package used by the bart data structure implementation.
 package value
@@ -53,7 +55,7 @@ func Equal[T any](v1, v2 T) bool {
 }
 
 // CloneFnFactory returns a function that takes a value of type T and returns
-// a copy by calling its `Clone` method.
+// a copy by calling its `Clone` method. It is used by Table.Clone.
 //
 // If T does not implement a `Clone() T` method, it returns nil.
 //

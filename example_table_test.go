@@ -5,6 +5,7 @@ package bart_test
 
 import (
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"sync"
@@ -142,20 +143,58 @@ func ExampleTable_Supernets_rangeoverfunc() {
 	// 2000::/3
 }
 
+// route is a custom value type that holds a map. A map is not comparable
+// and is shared when the value is copied by assignment, so route brings
+// its own Equal and Clone.
 type route struct {
 	ASN   int
 	Attrs map[string]string
 }
 
-// Example of a custom value type with both equality and cloning
+// Equal is used by Table.Equal; without it the comparison of two routes
+// with == would panic on the map.
+func (r route) Equal(other route) bool {
+	return r.ASN == other.ASN && maps.Equal(r.Attrs, other.Attrs)
+}
+
+// Clone is used by Table.Clone, and only there; without it the clone
+// would share the maps with the original.
+func (r route) Clone() route {
+	return route{
+		ASN:   r.ASN,
+		Attrs: maps.Clone(r.Attrs),
+	}
+}
+
+// ExampleTable_customValue shows what the Equal and Clone methods of a
+// value type are for: a snapshot of a table that is updated in place,
+// also with values changed in place.
+//
+// Persistent updates and transactions don't need Clone: their versions
+// share the values, and a stored value is never changed in place.
 func ExampleTable_customValue() {
-	table := new(bart.Table[route])
-	table = table.InsertPersist(mpp("10.0.0.0/8"), route{ASN: 64512, Attrs: map[string]string{"foo": "bar"}})
-	clone := table.Clone()
-	fmt.Printf("Cloned tables are equal: %v\n", table.Equal(clone))
+	pfx := mpp("10.0.0.0/8")
+
+	tbl := new(bart.Table[route])
+	tbl.Insert(pfx, route{ASN: 64512, Attrs: map[string]string{"community": "64512:100"}})
+
+	// the snapshot gets its own maps, copied by route.Clone
+	snap := tbl.Clone()
+	fmt.Println("equal after Clone:", tbl.Equal(snap))
+
+	// tbl is only updated in place and shares nothing with other
+	// versions, so its values may be changed in place
+	r, _ := tbl.Get(pfx)
+	r.Attrs["community"] = "64512:200"
+
+	s, _ := snap.Get(pfx)
+	fmt.Println("community in the snapshot:", s.Attrs["community"])
+	fmt.Println("equal after the change:", tbl.Equal(snap))
 
 	// Output:
-	// Cloned tables are equal: true
+	// equal after Clone: true
+	// community in the snapshot: 64512:100
+	// equal after the change: false
 }
 
 // #######################################

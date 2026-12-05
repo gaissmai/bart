@@ -3,24 +3,15 @@
 
 package bart_test
 
-import (
-	"maps"
-	"net/netip"
-)
+import "net/netip"
 
-// We use *testVal as the generic payload type V (a pointer type).
+// testVal is the payload of the examples, a pointer type: *testVal.
+//
+// It needs no Clone method for persistent updates, transactions or
+// concurrent readers. The versions of a table share their values, the
+// only rule is: never change a stored value in place, store a new one.
 type testVal struct {
 	data int
-}
-
-// Clone is used by Table.Clone for a deep copy, detected via structural
-// typing. Persistent updates and transactions don't clone, they share the
-// values between versions.
-func (v *testVal) Clone() *testVal {
-	if v == nil {
-		return nil
-	}
-	return &testVal{data: v.data}
 }
 
 var (
@@ -46,15 +37,4 @@ var exampleIPs = []netip.Addr{
 	//
 	mpa("172.16.0.1"),        // must NOT match
 	mpa("2003:dead:beef::1"), // must NOT match
-}
-
-func (r route) Equal(other route) bool {
-	return r.ASN == other.ASN && maps.Equal(r.Attrs, other.Attrs)
-}
-
-func (r route) Clone() route {
-	return route{
-		ASN:   r.ASN,
-		Attrs: maps.Clone(r.Attrs),
-	}
 }
