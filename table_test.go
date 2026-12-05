@@ -10,6 +10,8 @@ import (
 
 	"github.com/gaissmai/bart/internal/nodes"
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/oracle"
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 func TestTableZeroValue(t *testing.T) {
@@ -88,9 +90,9 @@ func TestTableTier1(t *testing.T) {
 		routes = routes[:len(routes)/20]
 	}
 
-	want, got := newOracle(nil), new(Table[int])
+	want, got := oracle.New(nil), new(Table[int])
 	for i, pfx := range routes {
-		want.insert(pfx, i)
+		want.Insert(pfx, i)
 		got.Insert(pfx, i)
 	}
 
@@ -103,12 +105,12 @@ func TestTableTier1(t *testing.T) {
 
 	compare := func(phase string) {
 		t.Helper()
-		if n4, n6 := want.size(); got.Size4() != n4 || got.Size6() != n6 {
+		if n4, n6 := want.Size(); got.Size4() != n4 || got.Size6() != n6 {
 			t.Fatalf("%s: size %d/%d, want %d/%d", phase, got.Size4(), got.Size6(), n4, n6)
 		}
 		for _, ip := range probes {
 			gv, gok := got.Lookup(ip)
-			_, wv, wok := want.lookup(ip)
+			_, wv, wok := want.Lookup(ip)
 			if gv != wv || gok != wok {
 				t.Fatalf("%s: Lookup(%v) = %d,%v, want %d,%v", phase, ip, gv, gok, wv, wok)
 			}
@@ -122,7 +124,7 @@ func TestTableTier1(t *testing.T) {
 
 	for i, pfx := range routes {
 		if i%2 == 0 {
-			want.delete(pfx)
+			want.Delete(pfx)
 			got.Delete(pfx)
 		}
 	}
@@ -140,12 +142,12 @@ func TestTableMapped(t *testing.T) {
 		routes = routes[:len(routes)/20]
 	}
 
-	want, got := newOracle(nil), new(Table[int])
+	want, got := oracle.New(nil), new(Table[int])
 	for i, pfx := range routes {
-		want.insert(pfx, i)
+		want.Insert(pfx, i)
 		got.Insert(pfx, i)
 	}
-	if _, n6 := want.size(); got.Size6() != n6 || got.Size4() != 0 {
+	if _, n6 := want.Size(); got.Size6() != n6 || got.Size4() != 0 {
 		t.Fatalf("size %d/%d, want 0/%d", got.Size4(), got.Size6(), n6)
 	}
 
@@ -159,7 +161,7 @@ func TestTableMapped(t *testing.T) {
 
 	for _, ip := range probes {
 		gv, gok := got.Lookup(ip)
-		_, wv, wok := want.lookup(ip)
+		_, wv, wok := want.Lookup(ip)
 		if gv != wv || gok != wok {
 			t.Fatalf("Lookup(%v) = %d,%v, want %d,%v", ip, gv, gok, wv, wok)
 		}
@@ -175,7 +177,7 @@ func TestTableMapped(t *testing.T) {
 func TestTableWorstCase(t *testing.T) {
 	t.Parallel()
 	prng := rand.New(rand.NewPCG(2, 2))
-	want, got := newOracle(nil), new(Table[int])
+	want, got := oracle.New(nil), new(Table[int])
 
 	var routes []netip.Prefix
 	for i := range 10_000 {
@@ -188,8 +190,8 @@ func TestTableWorstCase(t *testing.T) {
 		p2 := netip.PrefixFrom(netip.AddrFrom16(a), 128)
 		routes = append(routes, p1, p2)
 
-		want.insert(p1, i)
-		want.insert(p2, -i)
+		want.Insert(p1, i)
+		want.Insert(p2, -i)
 		got.Insert(p1, i)
 		got.Insert(p2, -i)
 	}
@@ -197,7 +199,7 @@ func TestTableWorstCase(t *testing.T) {
 	for _, pfx := range routes {
 		for _, ip := range []netip.Addr{pfx.Addr(), randomAddrIn(prng, netip.PrefixFrom(pfx.Addr(), 120))} {
 			gv, gok := got.Lookup(ip)
-			_, wv, wok := want.lookup(ip)
+			_, wv, wok := want.Lookup(ip)
 			if gv != wv || gok != wok || got.Contains(ip) != wok {
 				t.Fatalf("mismatch at %v: got %d,%v want %d,%v", ip, gv, gok, wv, wok)
 			}
@@ -308,7 +310,7 @@ func TestTableRandomAgainstModel(t *testing.T) {
 				t.Fatalf("seed %d step %d: Size() = %d, want %d", seed, step, tbl.Size(), len(model))
 			}
 			for range 200 {
-				ip := clusterAddr(prng, prng.IntN(2) == 0)
+				ip := random.ClusterAddr(prng, prng.IntN(2) == 0)
 				wantV, wantOK := model.Lookup(ip)
 				gotV, gotOK := tbl.Lookup(ip)
 				if gotOK != wantOK || gotV != wantV {

@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 // TestFindStoreDelete drives the building blocks of Modify with random
@@ -26,7 +28,7 @@ func TestFindStoreDelete(t *testing.T) {
 		m := model{}
 
 		for step := range steps {
-			pfx := randPfx(r, is4)
+			pfx := random.ClusterPrefix(r, is4)
 			var f Found[int]
 			root.Find(pfx, &f)
 
@@ -144,7 +146,7 @@ func TestNodeClone(t *testing.T) {
 		root := new(Node[int])
 		var pfxs []netip.Prefix
 		for i := range 2000 {
-			p := randPfx(r, is4)
+			p := random.ClusterPrefix(r, is4)
 			root.Insert(p, i)
 			pfxs = append(pfxs, p)
 		}

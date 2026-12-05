@@ -313,9 +313,9 @@ func TestTable_AllKeys(t *testing.T) {
 			}
 
 			// Sort both slices since map iteration order is non-deterministic
-			slices.SortFunc(got, cmpPrefix)
+			slices.SortFunc(got, CmpPrefix)
 			wantSorted := slices.Clone(tt.wantKeys)
-			slices.SortFunc(wantSorted, cmpPrefix)
+			slices.SortFunc(wantSorted, CmpPrefix)
 
 			if !slices.Equal(got, wantSorted) {
 				t.Errorf("AllKeys() produced %v, want %v", got, wantSorted)
@@ -862,7 +862,7 @@ func Test_CmpPrefix(t *testing.T) {
 	for _, tt := range tests {
 		a := mpp(tt.a)
 		b := mpp(tt.b)
-		got := cmpPrefix(a, b)
+		got := CmpPrefix(a, b)
 
 		// Normalize to -1, 0, 1
 		if got < 0 {
@@ -872,7 +872,7 @@ func Test_CmpPrefix(t *testing.T) {
 		}
 
 		if got != tt.want {
-			t.Errorf("cmpPrefix(%s, %s) = %d, want %d", tt.a, tt.b, got, tt.want)
+			t.Errorf("CmpPrefix(%s, %s) = %d, want %d", tt.a, tt.b, got, tt.want)
 		}
 	}
 }

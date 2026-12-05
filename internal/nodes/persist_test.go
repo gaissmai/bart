@@ -6,6 +6,8 @@ package nodes
 import (
 	"math/rand/v2"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 // TestPersist builds a chain of versions with the persistent operations.
@@ -50,7 +52,7 @@ func TestPersist(t *testing.T) {
 		}
 
 		for step := range steps {
-			pfx := randPfx(r, is4)
+			pfx := random.ClusterPrefix(r, is4)
 			old := root
 			if old != nil && step%25 == 0 {
 				history = append(history, snapshot{step, old, dump(old, is4), contents(old, is4)})
@@ -124,7 +126,7 @@ func TestTxnWriter(t *testing.T) {
 		inPlace := new(Node[int])
 		m := model{}
 		for i := range 1000 {
-			p := randPfx(r, is4)
+			p := random.ClusterPrefix(r, is4)
 			base.Insert(p, i)
 			inPlace.Insert(p, i)
 			m[p] = i
@@ -134,7 +136,7 @@ func TestTxnWriter(t *testing.T) {
 		tw := NewTxnWriter[int]()
 		root := base
 		for step := range 2000 {
-			p := randPfx(r, is4)
+			p := random.ClusterPrefix(r, is4)
 			var f Found[int]
 			root.Find(p, &f)
 			switch {
@@ -170,7 +172,7 @@ func TestTxnWriter(t *testing.T) {
 					t.Errorf("seed %d: use after Close did not panic", seed)
 				}
 			}()
-			tw.Insert(root, randPfx(r, is4), 0)
+			tw.Insert(root, random.ClusterPrefix(r, is4), 0)
 		}()
 	}
 }

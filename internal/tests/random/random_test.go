@@ -366,3 +366,26 @@ func TestDeterministicWithSameSeed(t *testing.T) {
 		}
 	}
 }
+
+// TestClusterPrefix: masked, of the requested IP version, deterministic
+// for a seed, and clustered: far fewer distinct addresses than prefixes.
+func TestClusterPrefix(t *testing.T) {
+	t.Parallel()
+	for _, is4 := range []bool{true, false} {
+		a, b := rand.New(rand.NewPCG(1, 2)), rand.New(rand.NewPCG(1, 2))
+		addrs := map[netip.Addr]bool{}
+		for range 1000 {
+			p := ClusterPrefix(a, is4)
+			if p != p.Masked() || p.Addr().Is4() != is4 {
+				t.Fatalf("ClusterPrefix(is4=%v) = %s, not masked or wrong version", is4, p)
+			}
+			if q := ClusterPrefix(b, is4); q != p {
+				t.Fatalf("same seed, different prefixes: %s, %s", p, q)
+			}
+			addrs[p.Addr()] = true
+		}
+		if len(addrs) > 500 {
+			t.Errorf("is4=%v: %d distinct addresses in 1000 prefixes, not clustered", is4, len(addrs))
+		}
+	}
+}

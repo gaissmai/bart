@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 // TestTxnRandom runs random transactions against a model: the base table
@@ -64,7 +65,7 @@ func TestTxnRandom(t *testing.T) {
 						t.Fatalf("seed %d round %d step %d: Size %d, want %d", seed, round, step, tx.Size(), len(model))
 					}
 					for range 50 {
-						ip := clusterAddr(prng, prng.IntN(2) == 0)
+						ip := random.ClusterAddr(prng, prng.IntN(2) == 0)
 						wv, wok := model.Lookup(ip)
 						if gv, gok := tx.Lookup(ip); gv != wv || gok != wok {
 							t.Fatalf("seed %d round %d: tx.Lookup(%v) = %d,%v, want %d,%v", seed, round, ip, gv, gok, wv, wok)

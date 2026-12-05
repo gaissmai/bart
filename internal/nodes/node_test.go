@@ -9,6 +9,8 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 var (
@@ -120,36 +122,6 @@ func contents[T any](root *Node[T], is4 bool) string {
 
 // ---- random generators, clustered to provoke splits and merges ----
 
-func clusterAddr(r *rand.Rand, is4 bool) netip.Addr {
-	alpha := []byte{0, 1, 2, 0x80, 0xff}
-	if is4 {
-		var a [4]byte
-		for i := range a {
-			a[i] = alpha[r.IntN(len(alpha))]
-		}
-		return netip.AddrFrom4(a)
-	}
-	var a [16]byte
-	a[0], a[1] = 0x20, 0x01
-	for i := 2; i < 16; i++ {
-		if r.IntN(4) != 0 {
-			a[i] = 0 // mostly zeros: long common paths
-		} else {
-			a[i] = alpha[r.IntN(len(alpha))]
-		}
-	}
-	return netip.AddrFrom16(a)
-}
-
-func randPfx(r *rand.Rand, is4 bool) netip.Prefix {
-	a := clusterAddr(r, is4)
-	bits := r.IntN(a.BitLen() + 1)
-	if r.IntN(3) == 0 { // favor stride aligned and host routes
-		bits = min([]int{0, 8, 16, 24, 32, 64, 120, 127, 128}[r.IntN(9)], a.BitLen())
-	}
-	return netip.PrefixFrom(a, bits).Masked()
-}
-
 // ---- tests ----
 
 // TestRandomInsertDelete checks Insert and Delete against a model: the
@@ -184,7 +156,7 @@ func TestRandomInsertDelete(t *testing.T) {
 				}
 				delete(m, p)
 			case r.IntN(10) == 0: // delete, probably missing
-				p := randPfx(r, is4)
+				p := random.ClusterPrefix(r, is4)
 				_, want := m[p]
 				if got := root.Delete(p); got != want {
 					t.Fatalf("seed %d step %d: Delete(%v) = %v, want %v", seed, step, p, got, want)
@@ -199,7 +171,7 @@ func TestRandomInsertDelete(t *testing.T) {
 					}
 				}
 			default:
-				p := randPfx(r, is4)
+				p := random.ClusterPrefix(r, is4)
 				_, want := m[p]
 				if !want {
 					inserted[v] = append(inserted[v], p)
@@ -242,7 +214,7 @@ func TestCanonical(t *testing.T) {
 		var set []netip.Prefix
 		seen := map[netip.Prefix]bool{}
 		for len(set) < 300 {
-			if p := randPfx(r, is4); !seen[p] {
+			if p := random.ClusterPrefix(r, is4); !seen[p] {
 				seen[p] = true
 				set = append(set, p)
 			}
@@ -261,7 +233,7 @@ func TestCanonical(t *testing.T) {
 			for i, j := range r.Perm(len(set)) {
 				n.Insert(set[j], 1)
 				if i%3 == 0 {
-					if p := randPfx(r, is4); !seen[p] {
+					if p := random.ClusterPrefix(r, is4); !seen[p] {
 						n.Insert(p, 1)
 						noise = append(noise, p)
 					}

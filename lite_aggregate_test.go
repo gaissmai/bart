@@ -373,7 +373,7 @@ func TestLiteAggregateRandom(t *testing.T) {
 			prng := rand.New(rand.NewPCG(uint64(seed), 141))
 			lite := new(Lite)
 			for range 1 + prng.IntN(60) {
-				a := clusterAddr(prng, prng.IntN(2) == 0)
+				a := random.ClusterAddr(prng, prng.IntN(2) == 0)
 				bits := a.BitLen() - prng.IntN(a.BitLen()/4+1)
 				if prng.IntN(10) == 0 {
 					bits = prng.IntN(a.BitLen() + 1)

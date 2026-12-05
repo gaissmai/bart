@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/netip"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/oracle"
 )
 
 // TestTableAllSorted checks the sorted iteration against the oracle, which
@@ -22,13 +24,13 @@ func TestTableAllSorted(t *testing.T) {
 		{"tier1-4in6", mapRoutes4in6(tier1.routes4())},
 		{"hostpairs-6", hostPairs6()},
 	} {
-		want, got := newOracle(nil), new(Table[int])
+		want, got := oracle.New(nil), new(Table[int])
 		for i, pfx := range ds.routes {
-			want.insert(pfx, i)
+			want.Insert(pfx, i)
 			got.Insert(pfx, i)
 		}
 
-		wantItems, gotItems := want.all(), collect(got.AllSorted())
+		wantItems, gotItems := want.All(), collect(got.AllSorted())
 		if len(gotItems) != len(wantItems) {
 			t.Fatalf("%s: %d items, want %d", ds.name, len(gotItems), len(wantItems))
 		}
@@ -132,13 +134,13 @@ var _ io.Writer = failWriter{}
 // prefix in CIDR order has the same parent.
 func TestTableTreeLines(t *testing.T) {
 	t.Parallel()
-	ref, tbl := newOracle(nil), new(Table[int])
+	ref, tbl := oracle.New(nil), new(Table[int])
 	for i, pfx := range tier1.routes4() {
-		ref.insert(pfx, i)
+		ref.Insert(pfx, i)
 		tbl.Insert(pfx, i)
 	}
 	for i, pfx := range tier1.routes6() {
-		ref.insert(pfx, i)
+		ref.Insert(pfx, i)
 		tbl.Insert(pfx, i)
 	}
 
@@ -151,13 +153,14 @@ func TestTableTreeLines(t *testing.T) {
 	expect := func(is4 bool) map[netip.Prefix]pos {
 		m := map[netip.Prefix]pos{}
 		lastChild := map[netip.Prefix]netip.Prefix{} // parent -> its last child so far
-		for _, pfx := range ref.sortedPrefixes() {
+		for _, e := range ref.All() {
+			pfx := e.Pfx
 			if pfx.Addr().Is4() != is4 {
 				continue
 			}
-			parent, _ := ref.parent(pfx)                     // the invalid prefix for the top level
+			parent, _ := ref.Parent(pfx)                     // the invalid prefix for the top level
 			lastChild[parent] = pfx                          // CIDR order: a later child overwrites
-			m[pfx] = pos{depth: len(ref.supernets(pfx)) - 1} // without pfx itself
+			m[pfx] = pos{depth: len(ref.Supernets(pfx)) - 1} // without pfx itself
 		}
 		for _, child := range lastChild {
 			p := m[child]

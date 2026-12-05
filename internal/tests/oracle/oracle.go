@@ -1,27 +1,12 @@
 // Copyright (c) 2026 Karl Gaissmaier
 // SPDX-License-Identifier: MIT
 
-package bart
-
-import (
-	"maps"
-	"math/rand/v2"
-	"net/netip"
-	"slices"
-	"sort"
-	"testing"
-
-	"github.com/gaissmai/bart/internal/tests/golden"
-)
-
-// #####################################################
-//  oracle: a fast reference for the tests with real routes
-// #####################################################
+// Package oracle is a fast reference for the tests with real routes.
 //
 // The tests with real routing tables (a million tier1 prefixes, 100.000
 // queries) need a reference that is obviously correct and fast. The golden
 // model in internal/tests/golden is obviously correct, but it scans all
-// prefixes for every query: far too slow for these sizes. The oracle below
+// prefixes for every query: far too slow for these sizes. The oracle
 // answers the same questions with a few map lookups per query, using two
 // simple facts about prefixes.
 //
@@ -65,38 +50,54 @@ import (
 // Two prefixes overlap if and only if one covers the other: q overlaps the
 // table if a stored prefix covers q (fact 1) or q covers a stored prefix
 // (fact 2).
+package oracle
 
-// oracle holds the prefixes in a map for fact 1 and, built on demand, in a
-// sorted slice for fact 2. The zero value is not usable, see newOracle.
-type oracle struct {
+import (
+	"maps"
+	"net/netip"
+	"slices"
+	"sort"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
+)
+
+// PV is a prefix with its value.
+type PV struct {
+	Pfx netip.Prefix
+	Val int
+}
+
+// Table holds the prefixes in a map for fact 1 and, built on demand, in a
+// sorted slice for fact 2. The zero value is not usable, see New.
+type Table struct {
 	m      map[netip.Prefix]int
 	sorted []netip.Prefix // nil until needed, reset on every change
 }
 
-// newOracle returns an oracle with the given prefixes and their values,
+// New returns an oracle with the given prefixes and their values,
 // routes may be nil.
-func newOracle(routes map[netip.Prefix]int) *oracle {
+func New(routes map[netip.Prefix]int) *Table {
 	m := maps.Clone(routes)
 	if m == nil {
 		m = map[netip.Prefix]int{}
 	}
-	return &oracle{m: m}
+	return &Table{m: m}
 }
 
-// insert adds or updates pfx, it must be masked.
-func (o *oracle) insert(pfx netip.Prefix, val int) {
+// Insert adds or updates pfx, it must be masked.
+func (o *Table) Insert(pfx netip.Prefix, val int) {
 	o.m[pfx] = val
 	o.sorted = nil
 }
 
-// delete removes pfx, it must be masked.
-func (o *oracle) delete(pfx netip.Prefix) {
+// Delete removes pfx, it must be masked.
+func (o *Table) Delete(pfx netip.Prefix) {
 	delete(o.m, pfx)
 	o.sorted = nil
 }
 
-// size returns the number of IPv4 and of IPv6 prefixes.
-func (o *oracle) size() (n4, n6 int) {
+// Size returns the number of IPv4 and of IPv6 prefixes.
+func (o *Table) Size() (n4, n6 int) {
 	for pfx := range o.m {
 		if pfx.Addr().Is4() {
 			n4++
@@ -107,22 +108,22 @@ func (o *oracle) size() (n4, n6 int) {
 	return n4, n6
 }
 
-// lookup is the longest prefix match for ip, by fact 1: the candidates
+// Lookup is the longest prefix match for ip, by fact 1: the candidates
 // ip/32, ip/31, ..., ip/0 (or /128 down to /0), the first stored one wins.
-func (o *oracle) lookup(ip netip.Addr) (lpm netip.Prefix, val int, ok bool) {
+func (o *Table) Lookup(ip netip.Addr) (lpm netip.Prefix, val int, ok bool) {
 	return o.longestFrom(ip, ip.BitLen())
 }
 
-// lookupPrefix is the longest stored prefix covering all of q, by fact 1:
+// LookupPrefix is the longest stored prefix covering all of q, by fact 1:
 // the candidates start at the length of q, longer ones can't cover q.
-func (o *oracle) lookupPrefix(q netip.Prefix) (lpm netip.Prefix, val int, ok bool) {
+func (o *Table) LookupPrefix(q netip.Prefix) (lpm netip.Prefix, val int, ok bool) {
 	q = q.Masked()
 	return o.longestFrom(q.Addr(), q.Bits())
 }
 
 // longestFrom tries the candidates ip masked to bits, bits-1, ..., 0 and
 // returns the first stored one.
-func (o *oracle) longestFrom(ip netip.Addr, bits int) (lpm netip.Prefix, val int, ok bool) {
+func (o *Table) longestFrom(ip netip.Addr, bits int) (lpm netip.Prefix, val int, ok bool) {
 	for ; bits >= 0; bits-- {
 		cand, _ := ip.Prefix(bits) // ip masked to bits
 		if v, found := o.m[cand]; found {
@@ -132,23 +133,23 @@ func (o *oracle) longestFrom(ip netip.Addr, bits int) (lpm netip.Prefix, val int
 	return lpm, val, false
 }
 
-// supernets returns all stored prefixes covering all of q, the longest
-// first: all hits of the candidates of lookupPrefix.
-func (o *oracle) supernets(q netip.Prefix) (out []pv) {
+// Supernets returns all stored prefixes covering all of q, the longest
+// first: all hits of the candidates of LookupPrefix.
+func (o *Table) Supernets(q netip.Prefix) (out []PV) {
 	q = q.Masked()
 	for bits := q.Bits(); bits >= 0; bits-- {
 		cand, _ := q.Addr().Prefix(bits)
 		if v, found := o.m[cand]; found {
-			out = append(out, pv{cand, v})
+			out = append(out, PV{cand, v})
 		}
 	}
 	return out
 }
 
-// parent returns the longest stored strict supernet of pfx, the prefix
+// Parent returns the longest stored strict supernet of pfx, the prefix
 // under which pfx is shown in a tree diagram: the candidates of
-// lookupPrefix without pfx itself.
-func (o *oracle) parent(pfx netip.Prefix) (netip.Prefix, bool) {
+// LookupPrefix without pfx itself.
+func (o *Table) Parent(pfx netip.Prefix) (netip.Prefix, bool) {
 	if pfx.Bits() == 0 {
 		return netip.Prefix{}, false // the default route has no supernet
 	}
@@ -158,9 +159,9 @@ func (o *oracle) parent(pfx netip.Prefix) (netip.Prefix, bool) {
 
 // sortedPrefixes returns the prefixes in canonical CIDR order, IPv4 before
 // IPv6, built once after a change.
-func (o *oracle) sortedPrefixes() []netip.Prefix {
+func (o *Table) sortedPrefixes() []netip.Prefix {
 	if o.sorted == nil {
-		o.sorted = slices.SortedFunc(maps.Keys(o.m), cmpCIDR)
+		o.sorted = slices.SortedFunc(maps.Keys(o.m), golden.CmpPrefix)
 	}
 	return o.sorted
 }
@@ -169,7 +170,7 @@ func (o *oracle) sortedPrefixes() []netip.Prefix {
 // whose address is >= the address of q, fact 2: from there on the prefixes
 // inside q form one contiguous block. IPv4 and IPv6 don't mix, Addr.Compare
 // sorts all IPv4 addresses before all IPv6 ones.
-func (o *oracle) subnetStart(q netip.Prefix) (sorted []netip.Prefix, i int) {
+func (o *Table) subnetStart(q netip.Prefix) (sorted []netip.Prefix, i int) {
 	sorted = o.sortedPrefixes()
 	i = sort.Search(len(sorted), func(i int) bool {
 		return sorted[i].Addr().Compare(q.Addr()) >= 0
@@ -177,24 +178,24 @@ func (o *oracle) subnetStart(q netip.Prefix) (sorted []netip.Prefix, i int) {
 	return sorted, i
 }
 
-// subnets returns all stored prefixes inside q, in CIDR order, by fact 2:
+// Subnets returns all stored prefixes inside q, in CIDR order, by fact 2:
 // a binary search to the address of q, then the block of prefixes whose
 // address lies in q, without the shorter ones with the same address.
-func (o *oracle) subnets(q netip.Prefix) (out []pv) {
+func (o *Table) Subnets(q netip.Prefix) (out []PV) {
 	q = q.Masked()
 	sorted, i := o.subnetStart(q)
 	for ; i < len(sorted) && q.Contains(sorted[i].Addr()); i++ {
 		if p := sorted[i]; p.Bits() >= q.Bits() {
-			out = append(out, pv{p, o.m[p]})
+			out = append(out, PV{p, o.m[p]})
 		}
 	}
 	return out
 }
 
 // hasSubnet reports whether q covers a stored prefix, like
-// len(subnets(q)) > 0 but it stops at the first one. That matters: for
+// len(Subnets(q)) > 0 but it stops at the first one. That matters: for
 // short queries such as 0.0.0.0/1 the block holds half of the table.
-func (o *oracle) hasSubnet(q netip.Prefix) bool {
+func (o *Table) hasSubnet(q netip.Prefix) bool {
 	q = q.Masked()
 	sorted, i := o.subnetStart(q)
 	for ; i < len(sorted) && q.Contains(sorted[i].Addr()); i++ {
@@ -205,98 +206,21 @@ func (o *oracle) hasSubnet(q netip.Prefix) bool {
 	return false
 }
 
-// overlapsPrefix reports whether a stored prefix overlaps q: one covers
+// OverlapsPrefix reports whether a stored prefix overlaps q: one covers
 // the other, so a stored prefix covers q (fact 1) or q covers a stored
 // prefix (fact 2).
-func (o *oracle) overlapsPrefix(q netip.Prefix) bool {
-	if _, _, ok := o.lookupPrefix(q); ok {
+func (o *Table) OverlapsPrefix(q netip.Prefix) bool {
+	if _, _, ok := o.LookupPrefix(q); ok {
 		return true
 	}
 	return o.hasSubnet(q)
 }
 
-// all returns all prefixes with their values in canonical CIDR order.
-func (o *oracle) all() []pv {
-	out := make([]pv, 0, len(o.m))
+// All returns all prefixes with their values in canonical CIDR order.
+func (o *Table) All() []PV {
+	out := make([]PV, 0, len(o.m))
 	for _, p := range o.sortedPrefixes() {
-		out = append(out, pv{p, o.m[p]})
+		out = append(out, PV{p, o.m[p]})
 	}
 	return out
-}
-
-// TestOracleAgainstGolden checks the oracle against the golden model, which
-// answers by scanning all prefixes: random clustered prefixes, random
-// queries and every length of the stored prefixes.
-func TestOracleAgainstGolden(t *testing.T) {
-	t.Parallel()
-	for seed := range uint64(10) {
-		prng := rand.New(rand.NewPCG(seed, 151))
-		gold := new(golden.Table[int])
-		model := map[netip.Prefix]int{}
-		for i := range 200 {
-			pfx := clusterPfx(prng)
-			gold.Insert(pfx, i)
-			model[pfx] = i
-		}
-		o := newOracle(model)
-
-		check := func(q netip.Prefix) {
-			t.Helper()
-			wp, wv, wok := gold.LookupPrefixLPM(q)
-			if gp, gv, gok := o.lookupPrefix(q); gp != wp || gv != wv || gok != wok {
-				t.Fatalf("seed %d: lookupPrefix(%v) = %v,%d,%v, golden %v,%d,%v", seed, q, gp, gv, gok, wp, wv, wok)
-			}
-
-			var gotSuper, gotSub []netip.Prefix
-			for _, e := range o.supernets(q) {
-				gotSuper = append(gotSuper, e.pfx)
-			}
-			for _, e := range o.subnets(q) {
-				gotSub = append(gotSub, e.pfx)
-			}
-			// golden returns them unordered
-			wantSuper := gold.Supernets(q)
-			slices.SortFunc(wantSuper, func(a, b netip.Prefix) int { return b.Bits() - a.Bits() })
-			wantSub := gold.Subnets(q)
-			slices.SortFunc(wantSub, cmpCIDR)
-			if !slices.Equal(gotSuper, wantSuper) {
-				t.Fatalf("seed %d: supernets(%v) = %v, golden %v", seed, q, gotSuper, wantSuper)
-			}
-			if !slices.Equal(gotSub, wantSub) {
-				t.Fatalf("seed %d: subnets(%v) = %v, golden %v", seed, q, gotSub, wantSub)
-			}
-			if got, want := o.overlapsPrefix(q), gold.OverlapsPrefix(q); got != want {
-				t.Fatalf("seed %d: overlapsPrefix(%v) = %v, golden %v", seed, q, got, want)
-			}
-
-			ip := q.Addr()
-			wv2, wok2 := gold.Lookup(ip)
-			if _, gv, gok := o.lookup(ip); gv != wv2 || gok != wok2 {
-				t.Fatalf("seed %d: lookup(%v) = %d,%v, golden %d,%v", seed, ip, gv, gok, wv2, wok2)
-			}
-		}
-
-		for range 500 {
-			check(clusterPfx(prng))
-		}
-		for pfx := range model {
-			for bits := range pfx.Addr().BitLen() + 1 {
-				q, _ := pfx.Addr().Prefix(bits)
-				check(q)
-			}
-		}
-
-		// parent: the longest strict supernet
-		for pfx := range model {
-			var want netip.Prefix // invalid, Bits() is -1
-			for _, s := range gold.Supernets(pfx) {
-				if s != pfx && s.Bits() > want.Bits() {
-					want = s
-				}
-			}
-			if got, ok := o.parent(pfx); got != want || ok != want.IsValid() {
-				t.Fatalf("seed %d: parent(%v) = %v,%v, want %v", seed, pfx, got, ok, want)
-			}
-		}
-	}
 }

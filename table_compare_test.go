@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 // tableFromModel builds a table from the model, the prefixes inserted in
@@ -136,7 +137,7 @@ func TestTableEqualMethod(t *testing.T) {
 func longClusterModel(prng *rand.Rand, n int) map[netip.Prefix]int {
 	model := golden.Table[int]{}
 	for i := range n {
-		a := clusterAddr(prng, prng.IntN(2) == 0)
+		a := random.ClusterAddr(prng, prng.IntN(2) == 0)
 		bits := a.BitLen()/2 + prng.IntN(a.BitLen()/2+1)
 		pfx, _ := a.Prefix(bits)
 		model[pfx] = i

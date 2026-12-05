@@ -127,3 +127,37 @@ func RealWorldPrefixes(prng *rand.Rand, n int) []netip.Prefix {
 
 	return pfxs
 }
+
+// ClusterAddr returns an address made of octets from a tiny alphabet, so
+// that the paths of many addresses share long runs and collide often. IPv6
+// addresses start with 2001: and are mostly zero after it.
+func ClusterAddr(prng *rand.Rand, is4 bool) netip.Addr {
+	alpha := []byte{0, 1, 2, 0x80, 0xff}
+	if is4 {
+		var a [4]byte
+		for i := range a {
+			a[i] = alpha[prng.IntN(len(alpha))]
+		}
+		return netip.AddrFrom4(a)
+	}
+	var a [16]byte
+	a[0], a[1] = 0x20, 0x01
+	for i := 2; i < 16; i++ {
+		if prng.IntN(4) == 0 {
+			a[i] = alpha[prng.IntN(len(alpha))]
+		}
+	}
+	return netip.AddrFrom16(a)
+}
+
+// ClusterPrefix returns a masked prefix on a ClusterAddr. It favors stride
+// aligned lengths and host routes, a third of the prefixes have one of the
+// lengths 0, 8, 16, 24, 32, 64, 120, 127, 128.
+func ClusterPrefix(prng *rand.Rand, is4 bool) netip.Prefix {
+	a := ClusterAddr(prng, is4)
+	bits := prng.IntN(a.BitLen() + 1)
+	if prng.IntN(3) == 0 {
+		bits = min([]int{0, 8, 16, 24, 32, 64, 120, 127, 128}[prng.IntN(9)], a.BitLen())
+	}
+	return netip.PrefixFrom(a, bits).Masked()
+}

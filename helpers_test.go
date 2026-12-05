@@ -4,7 +4,6 @@
 package bart
 
 import (
-	"cmp"
 	"fmt"
 	"iter"
 	"math/rand/v2"
@@ -12,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/oracle"
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 // Helpers shared by the tests and benchmarks of the package: short forms,
@@ -86,25 +87,14 @@ func mustPanicRangeOverFunc[T any](t *testing.T, name string, fn any) {
 	}
 }
 
-// cmpCIDR is the canonical CIDR order of AllSorted and Subnets: IPv4
-// before IPv6, then by address, for equal addresses the shorter first.
-func cmpCIDR(a, b netip.Prefix) int {
-	if c := a.Addr().Compare(b.Addr()); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.Bits(), b.Bits())
-}
-
-// pv is a prefix with its value, for comparing iterator results.
-type pv struct {
-	pfx netip.Prefix
-	val int
-}
+// pv is a prefix with its value, for comparing iterator results with the
+// results of the oracle.
+type pv = oracle.PV
 
 func collect(seq func(func(netip.Prefix, int) bool)) []pv {
 	var out []pv
 	for p, v := range seq {
-		out = append(out, pv{p, v})
+		out = append(out, pv{Pfx: p, Val: v})
 	}
 	return out
 }
@@ -125,38 +115,6 @@ func mapAddrs4in6(ips []netip.Addr) []netip.Addr {
 		out[i] = netip.AddrFrom16(ip.As16())
 	}
 	return out
-}
-
-// clusterAddr draws octets from a tiny alphabet, so that paths share long
-// runs and collide often. IPv6 addresses are mostly zero after 2001:.
-func clusterAddr(prng *rand.Rand, is4 bool) netip.Addr {
-	alpha := []byte{0, 1, 2, 0x80, 0xff}
-	if is4 {
-		var a [4]byte
-		for i := range a {
-			a[i] = alpha[prng.IntN(len(alpha))]
-		}
-		return netip.AddrFrom4(a)
-	}
-	var a [16]byte
-	a[0], a[1] = 0x20, 0x01
-	for i := 2; i < 16; i++ {
-		if prng.IntN(4) == 0 {
-			a[i] = alpha[prng.IntN(len(alpha))]
-		}
-	}
-	return netip.AddrFrom16(a)
-}
-
-// clusterPfx returns a random masked prefix on a clustered address,
-// favoring stride aligned lengths and host routes.
-func clusterPfx(prng *rand.Rand) netip.Prefix {
-	a := clusterAddr(prng, prng.IntN(2) == 0)
-	bits := prng.IntN(a.BitLen() + 1)
-	if prng.IntN(3) == 0 {
-		bits = min([]int{0, 8, 16, 24, 32, 64, 120, 127, 128}[prng.IntN(9)], a.BitLen())
-	}
-	return netip.PrefixFrom(a, bits).Masked()
 }
 
 // randomAddrIn returns a random address in pfx.
@@ -183,7 +141,12 @@ func randomAddrIn(prng *rand.Rand, pfx netip.Prefix) netip.Addr {
 func withValues(model golden.Table[int], pfxs []netip.Prefix) []pv {
 	out := make([]pv, 0, len(pfxs))
 	for _, p := range pfxs {
-		out = append(out, pv{p, model[p]})
+		out = append(out, pv{Pfx: p, Val: model[p]})
 	}
 	return out
+}
+
+// clusterPfx returns a random.ClusterPrefix of a random IP version.
+func clusterPfx(prng *rand.Rand) netip.Prefix {
+	return random.ClusterPrefix(prng, prng.IntN(2) == 0)
 }

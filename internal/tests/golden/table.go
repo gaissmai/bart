@@ -11,11 +11,14 @@ import (
 	"slices"
 )
 
-// cmpPrefix, helper function, compare func for prefix sort,
-// all cidrs are already normalized
-func cmpPrefix(a, b netip.Prefix) int {
-	if cmpAddr := a.Addr().Compare(b.Addr()); cmpAddr != 0 {
-		return cmpAddr
+// CmpPrefix compares two masked prefixes in canonical CIDR order: by
+// address, IPv4 before IPv6, for equal addresses the shorter prefix
+// first. So every supernet comes before its subnets, and the subnets of
+// a prefix follow it as one contiguous block. It is the order of
+// Table.AllSorted, use it with slices.SortFunc.
+func CmpPrefix(a, b netip.Prefix) int {
+	if c := a.Addr().Compare(b.Addr()); c != 0 {
+		return c
 	}
 	return cmp.Compare(a.Bits(), b.Bits())
 }
@@ -47,7 +50,7 @@ func (t Table[T]) FlatSorted() TableSlice[T] {
 	}
 
 	slices.SortFunc(items, func(a, b Item[T]) int {
-		return cmpPrefix(a.Pfx, b.Pfx)
+		return CmpPrefix(a.Pfx, b.Pfx)
 	})
 
 	return TableSlice[T](items)
@@ -65,7 +68,7 @@ func (t TableSlice[T]) SortKeys() []netip.Prefix {
 		result = append(result, item.Pfx)
 	}
 
-	slices.SortFunc(result, cmpPrefix)
+	slices.SortFunc(result, CmpPrefix)
 	return result
 }
 
@@ -240,7 +243,7 @@ func (t Table[T]) Subnets(searchPfx netip.Prefix) []netip.Prefix {
 			result = append(result, pfx)
 		}
 	}
-	slices.SortFunc(result, cmpPrefix)
+	slices.SortFunc(result, CmpPrefix)
 	return result
 }
 
@@ -255,7 +258,7 @@ func (t Table[T]) Supernets(searchPfx netip.Prefix) []netip.Prefix {
 			result = append(result, pfx)
 		}
 	}
-	slices.SortFunc(result, cmpPrefix)
+	slices.SortFunc(result, CmpPrefix)
 	slices.Reverse(result)
 	return result
 }
@@ -299,7 +302,7 @@ func (t Table[T]) Aggregate() {
 	for pfx := range t {
 		currentPfxs = append(currentPfxs, pfx)
 	}
-	slices.SortFunc(currentPfxs, cmpPrefix)
+	slices.SortFunc(currentPfxs, CmpPrefix)
 
 	// Pre-allocate output buffer for iterative ping-pong aggregation passes.
 	aggregatedPfxs := make([]netip.Prefix, 0, len(t))

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 func TestTableGet(t *testing.T) {
@@ -157,7 +158,7 @@ func TestTableModifyRandom(t *testing.T) {
 				t.Fatalf("seed %d step %d: Size() = %d, want %d", seed, step, tbl.Size(), len(model))
 			}
 			for range 100 {
-				ip := clusterAddr(prng, prng.IntN(2) == 0)
+				ip := random.ClusterAddr(prng, prng.IntN(2) == 0)
 				wv, wok := model.Lookup(ip)
 				if gv, gok := tbl.Lookup(ip); gv != wv || gok != wok {
 					t.Fatalf("seed %d step %d: Lookup(%v) = %d,%v, want %d,%v", seed, step, ip, gv, gok, wv, wok)

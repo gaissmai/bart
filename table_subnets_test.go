@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/oracle"
 )
 
 func checkSuperSub(t *testing.T, tbl *Table[int], model golden.Table[int], pfx netip.Prefix) {
@@ -70,9 +71,9 @@ func TestTableSuperSubTier1(t *testing.T) {
 		routes = routes[:20_000]
 	}
 
-	want, tbl := newOracle(nil), new(Table[int])
+	want, tbl := oracle.New(nil), new(Table[int])
 	for i, pfx := range routes {
-		want.insert(pfx, i)
+		want.Insert(pfx, i)
 		tbl.Insert(pfx, i)
 	}
 
@@ -86,10 +87,10 @@ func TestTableSuperSubTier1(t *testing.T) {
 		}
 		q, _ := randomAddrIn(prng, r).Prefix(bits)
 
-		if got, w := collect(tbl.Supernets(q)), want.supernets(q); !slices.Equal(got, w) {
+		if got, w := collect(tbl.Supernets(q)), want.Supernets(q); !slices.Equal(got, w) {
 			t.Fatalf("Supernets(%v):\n got %v\nwant %v", q, got, w)
 		}
-		if got, w := collect(tbl.Subnets(q)), want.subnets(q); !slices.Equal(got, w) {
+		if got, w := collect(tbl.Subnets(q)), want.Subnets(q); !slices.Equal(got, w) {
 			t.Fatalf("Subnets(%v): %d results, want %d", q, len(got), len(w))
 		}
 	}
@@ -229,9 +230,9 @@ func TestTableOverlapsPrefixTier1(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:100_000]...), tier1.routes6()[:50_000]...)
 	routes = append(routes, mapRoutes4in6(tier1.routes4()[:10_000])...)
-	want, tbl := newOracle(nil), new(Table[int])
+	want, tbl := oracle.New(nil), new(Table[int])
 	for i, pfx := range routes {
-		want.insert(pfx, i)
+		want.Insert(pfx, i)
 		tbl.Insert(pfx, i)
 	}
 	prng := rand.New(rand.NewPCG(11, 11))
@@ -245,7 +246,7 @@ func TestTableOverlapsPrefixTier1(t *testing.T) {
 			r := routes[prng.IntN(len(routes))]
 			q, _ = randomAddrIn(prng, r).Prefix(prng.IntN(129))
 		}
-		if got, w := tbl.OverlapsPrefix(q), want.overlapsPrefix(q); got != w {
+		if got, w := tbl.OverlapsPrefix(q), want.OverlapsPrefix(q); got != w {
 			t.Fatalf("OverlapsPrefix(%v) = %v, want %v", q, got, w)
 		}
 	}

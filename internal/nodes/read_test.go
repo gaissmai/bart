@@ -10,6 +10,9 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 // The read operations of the node, tested here against a brute force model
@@ -22,20 +25,12 @@ type pv struct {
 	val int
 }
 
-// cmpCIDR is the canonical CIDR order: by address, then shorter first.
-func cmpCIDR(a, b netip.Prefix) int {
-	if c := a.Addr().Compare(b.Addr()); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.Bits(), b.Bits())
-}
-
 // randTrie returns a trie of n random clustered prefixes and its model.
 func randTrie(r *rand.Rand, is4 bool, n int) (*Node[int], model) {
 	root := new(Node[int])
 	m := model{}
 	for i := range n {
-		p := randPfx(r, is4)
+		p := random.ClusterPrefix(r, is4)
 		root.Insert(p, i)
 		m[p] = i
 	}
@@ -48,7 +43,7 @@ func modelSorted(m model) []pv {
 	for p, v := range m {
 		out = append(out, pv{p, v})
 	}
-	slices.SortFunc(out, func(a, b pv) int { return cmpCIDR(a.pfx, b.pfx) })
+	slices.SortFunc(out, func(a, b pv) int { return golden.CmpPrefix(a.pfx, b.pfx) })
 	return out
 }
 
@@ -76,7 +71,7 @@ func TestReadAll(t *testing.T) {
 		if !root.Walk(is4, func(p netip.Prefix, v int) bool { got = append(got, pv{p, v}); return true }) {
 			t.Fatalf("seed %d: Walk returned false, yield never stopped it", seed)
 		}
-		slices.SortFunc(got, func(a, b pv) int { return cmpCIDR(a.pfx, b.pfx) })
+		slices.SortFunc(got, func(a, b pv) int { return golden.CmpPrefix(a.pfx, b.pfx) })
 		if !slices.Equal(got, want) {
 			t.Fatalf("seed %d: Walk differs from the model", seed)
 		}
@@ -137,7 +132,7 @@ func TestReadSupernetsSubnetsOverlapsPrefix(t *testing.T) {
 		}
 
 		for range 300 {
-			check(randPfx(r, is4))
+			check(random.ClusterPrefix(r, is4))
 		}
 		// every length of a few stored prefixes, the first in CIDR order
 		sorted := modelSorted(m)
@@ -150,8 +145,8 @@ func TestReadSupernetsSubnetsOverlapsPrefix(t *testing.T) {
 
 		// early break of the iterators
 		n := 0
-		root.Supernets(netip.PrefixFrom(clusterAddr(r, is4), clusterAddr(r, is4).BitLen()), func(netip.Prefix, int) bool { n++; return false })
-		root.Subnets(netip.PrefixFrom(clusterAddr(r, is4), 0).Masked(), func(netip.Prefix, int) bool { n++; return false })
+		root.Supernets(netip.PrefixFrom(random.ClusterAddr(r, is4), random.ClusterAddr(r, is4).BitLen()), func(netip.Prefix, int) bool { n++; return false })
+		root.Subnets(netip.PrefixFrom(random.ClusterAddr(r, is4), 0).Masked(), func(netip.Prefix, int) bool { n++; return false })
 		if n > 2 {
 			t.Fatalf("seed %d: the iterators did not stop", seed)
 		}
@@ -312,7 +307,7 @@ func TestReadAggregatePersist(t *testing.T) {
 		root := new(Node[int])
 		m := model{}
 		for i := range 1 + r.IntN(40) {
-			p := randPfx(r, is4)
+			p := random.ClusterPrefix(r, is4)
 			root.Insert(p, i)
 			m[p] = i
 			if p.Bits() > 0 && r.IntN(2) == 0 {
@@ -333,7 +328,7 @@ func TestReadAggregatePersist(t *testing.T) {
 		for p := range agg.AllSorted(is4) {
 			got = append(got, p)
 		}
-		wantSorted := slices.SortedFunc(maps.Keys(want), cmpCIDR)
+		wantSorted := slices.SortedFunc(maps.Keys(want), golden.CmpPrefix)
 		if !slices.Equal(got, wantSorted) {
 			t.Fatalf("seed %d: AggregatePersist:\n got %v\nwant %v", seed, got, wantSorted)
 		}

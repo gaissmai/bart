@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/random"
 )
 
 // TestLiteRandom runs random operations on Lite against a set model,
@@ -37,7 +38,7 @@ func TestLiteRandom(t *testing.T) {
 				t.Fatalf("seed %d %s: Size4/Size6 wrong", seed, where)
 			}
 			for range 100 {
-				ip := clusterAddr(prng, prng.IntN(2) == 0)
+				ip := random.ClusterAddr(prng, prng.IntN(2) == 0)
 				_, want := model.Lookup(ip)
 				if lite.Contains(ip) != want || lite.Lookup(ip) != want {
 					t.Fatalf("seed %d %s: Contains(%v) wrong", seed, where, ip)
@@ -61,11 +62,11 @@ func TestLiteRandom(t *testing.T) {
 					t.Fatalf("seed %d %s: Subnets(%v) wrong", seed, where, q)
 				}
 			}
-			want := slices.SortedFunc(maps.Keys(model), cmpCIDR)
+			want := slices.SortedFunc(maps.Keys(model), golden.CmpPrefix)
 			if got := slices.Collect(lite.AllSorted()); !slices.Equal(got, want) {
 				t.Fatalf("seed %d %s: AllSorted wrong", seed, where)
 			}
-			if got := slices.SortedFunc(lite.All(), cmpCIDR); !slices.Equal(got, want) {
+			if got := slices.SortedFunc(lite.All(), golden.CmpPrefix); !slices.Equal(got, want) {
 				t.Fatalf("seed %d %s: All wrong", seed, where)
 			}
 		}
@@ -136,7 +137,7 @@ func TestLiteRandom(t *testing.T) {
 			if _, in := txModel[p]; tx.Get(p) != in {
 				t.Fatalf("seed %d: tx.Get(%v) wrong", seed, p)
 			}
-			ip := clusterAddr(prng, prng.IntN(2) == 0)
+			ip := random.ClusterAddr(prng, prng.IntN(2) == 0)
 			if _, want := txModel.Lookup(ip); tx.Contains(ip) != want {
 				t.Fatalf("seed %d: tx.Contains(%v) wrong", seed, ip)
 			}

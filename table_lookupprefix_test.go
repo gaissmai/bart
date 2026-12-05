@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/oracle"
 )
 
 // checkLookupPrefix compares LookupPrefix and LookupPrefixLPM with the
@@ -74,9 +75,9 @@ func TestTableLookupPrefixTier1(t *testing.T) {
 		routes = append(append([]netip.Prefix{}, tier1.routes4()[:50_000]...), tier1.routes6()[:20_000]...)
 	}
 
-	want, tbl := newOracle(nil), new(Table[int])
+	want, tbl := oracle.New(nil), new(Table[int])
 	for i, pfx := range routes {
-		want.insert(pfx, i)
+		want.Insert(pfx, i)
 		tbl.Insert(pfx, i)
 	}
 
@@ -87,7 +88,7 @@ func TestTableLookupPrefixTier1(t *testing.T) {
 		r := routes[prng.IntN(len(routes))]
 		q, _ := randomAddrIn(prng, r).Prefix(prng.IntN(r.Addr().BitLen() + 1))
 
-		wp, wv, wok := want.lookupPrefix(q)
+		wp, wv, wok := want.LookupPrefix(q)
 		if gp, gv, gok := tbl.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
 			t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", q, gp, gv, gok, wp, wv, wok)
 		}
@@ -108,13 +109,13 @@ func TestTableLookupPrefixMapped(t *testing.T) {
 		tbl.Insert(pfx, i)
 		model[pfx] = i
 	}
-	want := newOracle(model)
+	want := oracle.New(model)
 
 	prng := rand.New(rand.NewPCG(7, 7))
 	for range 20_000 {
 		r := routes[prng.IntN(len(routes))]
 		q, _ := randomAddrIn(prng, r).Prefix(prng.IntN(129))
-		wp, wv, wok := want.lookupPrefix(q)
+		wp, wv, wok := want.LookupPrefix(q)
 		if gp, gv, gok := tbl.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
 			t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", q, gp, gv, gok, wp, wv, wok)
 		}
