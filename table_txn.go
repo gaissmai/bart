@@ -10,7 +10,7 @@ import (
 	"github.com/gaissmai/bart/internal/nodes2"
 )
 
-// Txn is a transaction on a [Table2]: it batches many updates into one new
+// Txn is a transaction on a [Table]: it batches many updates into one new
 // table, much cheaper than one persistent update per change.
 //
 // A persistent update copies the whole path of the prefix, also the root
@@ -42,7 +42,7 @@ import (
 // the transaction started from. If T is or contains a pointer, slice or
 // map, never change a value from either table in place, also not the old
 // value in a Modify callback; store a new value instead. See Persistent
-// updates in [Table2].
+// updates in [Table].
 type Txn[T any] struct {
 	root4 *nodes2.Node[T]
 	root6 *nodes2.Node[T]
@@ -53,7 +53,7 @@ type Txn[T any] struct {
 }
 
 // Txn starts a transaction on t, see [Txn].
-func (t *Table2[T]) Txn() *Txn[T] {
+func (t *Table[T]) Txn() *Txn[T] {
 	return &Txn[T]{
 		root4: t.root4,
 		root6: t.root6,
@@ -65,14 +65,14 @@ func (t *Table2[T]) Txn() *Txn[T] {
 
 // Commit ends the transaction and returns the new table. Any further use of
 // the transaction panics: its nodes now belong to the returned table.
-func (tx *Txn[T]) Commit() *Table2[T] {
+func (tx *Txn[T]) Commit() *Table[T] {
 	tx.mustBeOpen()
 	tx.w.Close()
 	tx.w = nil
-	return &Table2[T]{root4: tx.root4, root6: tx.root6, size4: tx.size4, size6: tx.size6}
+	return &Table[T]{root4: tx.root4, root6: tx.root6, size4: tx.size4, size6: tx.size6}
 }
 
-// Insert adds or updates pfx with value val, see [Table2.Insert].
+// Insert adds or updates pfx with value val, see [Table.Insert].
 func (tx *Txn[T]) Insert(pfx netip.Prefix, val T) {
 	tx.mustBeOpen()
 	if !pfx.IsValid() {
@@ -89,7 +89,7 @@ func (tx *Txn[T]) Insert(pfx netip.Prefix, val T) {
 	}
 }
 
-// Delete removes the exact prefix pfx, see [Table2.Delete].
+// Delete removes the exact prefix pfx, see [Table.Delete].
 func (tx *Txn[T]) Delete(pfx netip.Prefix) {
 	tx.mustBeOpen()
 	if !pfx.IsValid() {
@@ -115,9 +115,9 @@ func (tx *Txn[T]) Delete(pfx netip.Prefix) {
 }
 
 // Modify reads, changes or deletes the value of pfx in one descent, see
-// [Table2.Modify] for the callback.
+// [Table.Modify] for the callback.
 //
-// As with [Table2.ModifyPersist], the callback gets the stored value
+// As with [Table.ModifyPersist], the callback gets the stored value
 // itself, which may still be shared with the table the transaction started
 // from: don't change data it points to, return a new value instead.
 func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
@@ -170,9 +170,9 @@ func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (
 }
 
 // Union inserts all prefixes of o into the transaction, see
-// [Table2.Union]. o may be the table the transaction started from or any
+// [Table.Union]. o may be the table the transaction started from or any
 // other table; it isn't changed.
-func (tx *Txn[T]) Union(o *Table2[T]) {
+func (tx *Txn[T]) Union(o *Table[T]) {
 	tx.mustBeOpen()
 	for pfx, val := range o.All() {
 		tx.Insert(pfx, val)
@@ -180,7 +180,7 @@ func (tx *Txn[T]) Union(o *Table2[T]) {
 }
 
 // Get returns the value of the exact prefix pfx in the current state of the
-// transaction, see [Table2.Get].
+// transaction, see [Table.Get].
 func (tx *Txn[T]) Get(pfx netip.Prefix) (val T, exists bool) {
 	tx.mustBeOpen()
 	view := tx.view()
@@ -188,14 +188,14 @@ func (tx *Txn[T]) Get(pfx netip.Prefix) (val T, exists bool) {
 }
 
 // Lookup performs a longest-prefix match in the current state of the
-// transaction, see [Table2.Lookup].
+// transaction, see [Table.Lookup].
 func (tx *Txn[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	tx.mustBeOpen()
 	view := tx.view()
 	return view.Lookup(ip)
 }
 
-// LookupPrefix is [Table2.LookupPrefix] on the current state of the
+// LookupPrefix is [Table.LookupPrefix] on the current state of the
 // transaction.
 func (tx *Txn[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
 	tx.mustBeOpen()
@@ -203,7 +203,7 @@ func (tx *Txn[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
 	return view.LookupPrefix(pfx)
 }
 
-// LookupPrefixLPM is [Table2.LookupPrefixLPM] on the current state of the
+// LookupPrefixLPM is [Table.LookupPrefixLPM] on the current state of the
 // transaction.
 func (tx *Txn[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val T, ok bool) {
 	tx.mustBeOpen()
@@ -212,7 +212,7 @@ func (tx *Txn[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val T,
 }
 
 // Contains reports whether any prefix covers ip in the current state of the
-// transaction, see [Table2.Contains].
+// transaction, see [Table.Contains].
 func (tx *Txn[T]) Contains(ip netip.Addr) bool {
 	tx.mustBeOpen()
 	view := tx.view()
@@ -227,8 +227,8 @@ func (tx *Txn[T]) Size() int {
 
 // view returns a table value on the current roots, for the read methods.
 // It lives on the stack of the caller, the read methods don't keep it.
-func (tx *Txn[T]) view() Table2[T] {
-	return Table2[T]{root4: tx.root4, root6: tx.root6, size4: tx.size4, size6: tx.size6}
+func (tx *Txn[T]) view() Table[T] {
+	return Table[T]{root4: tx.root4, root6: tx.root6, size4: tx.size4, size6: tx.size6}
 }
 
 func (tx *Txn[T]) rootPtr(is4 bool) **nodes2.Node[T] {

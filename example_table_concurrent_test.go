@@ -23,8 +23,8 @@ import (
 // or take a long time in comparison to reads,
 // providing high performance for concurrent workloads.
 //
-// If the payload V either contains pointers or is a pointer,
-// implement a Clone method (structural typing is used).
+// The versions share their values. If the payload V is or contains a
+// pointer, never change a stored value in place, store a new one instead.
 func ExampleTable_concurrent() {
 	var tblAtomicPtr atomic.Pointer[bart.Table[*testVal]]
 	var tblMutex sync.Mutex

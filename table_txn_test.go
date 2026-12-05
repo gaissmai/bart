@@ -25,7 +25,7 @@ func TestTxnRandom(t *testing.T) {
 
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 55))
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		model := map[netip.Prefix]int{}
 
 		for round := range 5 {
@@ -94,7 +94,7 @@ func TestTxnRandom(t *testing.T) {
 			next := tx.Commit()
 			checkVersion(t, fmt.Sprintf("seed %d round %d commit", seed, round), next, model)
 
-			fresh := new(Table2[int])
+			fresh := new(Table[int])
 			for p, v := range model {
 				fresh.Insert(p, v)
 			}
@@ -111,7 +111,7 @@ func TestTxnRandom(t *testing.T) {
 
 func TestTxnUseAfterCommit(t *testing.T) {
 	t.Parallel()
-	tx := new(Table2[int]).Txn()
+	tx := new(Table[int]).Txn()
 	tx.Insert(mpp("10.0.0.0/8"), 1)
 	tbl := tx.Commit()
 	if tbl.Size() != 1 {
@@ -147,7 +147,7 @@ func TestTxnUseAfterCommit(t *testing.T) {
 // TestTxnBatchAllocs: a batch of updates in one transaction allocates far
 // less than the same updates as single persistent operations.
 func TestTxnBatchAllocs(t *testing.T) {
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	routes := tier1.routes4()
 	for i, pfx := range routes {
 		tbl.Insert(pfx, i)
@@ -184,7 +184,7 @@ func TestTxnBatchAllocs(t *testing.T) {
 // base table; changing an explicit copy leaves the base unchanged.
 func TestTxnModifyShared(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[routeVal])
+	tbl := new(Table[routeVal])
 	hops := []string{"a"}
 	tbl.Insert(mpp("10.0.0.0/8"), routeVal{&hops})
 
@@ -213,8 +213,8 @@ func TestTxnConcurrentReaders(t *testing.T) {
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:5_000]...), tier1.routes6()[:2_000]...)
 	probes := append(append([]netip.Addr{}, tier1.matchIP4()...), tier1.matchIP6()...)
 
-	var current atomic.Pointer[Table2[int]]
-	current.Store(new(Table2[int]))
+	var current atomic.Pointer[Table[int]]
+	current.Store(new(Table[int]))
 
 	var wg sync.WaitGroup
 	done := make(chan struct{})

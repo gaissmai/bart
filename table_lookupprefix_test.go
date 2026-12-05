@@ -24,7 +24,7 @@ func modelLookupPrefix(model map[netip.Prefix]int, pfx netip.Prefix) (lpm netip.
 
 // checkLookupPrefix compares LookupPrefix and LookupPrefixLPM with the
 // model for pfx.
-func checkLookupPrefix(t *testing.T, tbl *Table2[int], model map[netip.Prefix]int, pfx netip.Prefix) {
+func checkLookupPrefix(t *testing.T, tbl *Table[int], model map[netip.Prefix]int, pfx netip.Prefix) {
 	t.Helper()
 	wp, wv, wok := modelLookupPrefix(model, pfx)
 	if gp, gv, gok := tbl.LookupPrefixLPM(pfx); gp != wp || gv != wv || gok != wok {
@@ -35,10 +35,10 @@ func checkLookupPrefix(t *testing.T, tbl *Table2[int], model map[netip.Prefix]in
 	}
 }
 
-// TestTable2LookupPrefixRandom: clustered prefixes create many jumps, the
+// TestTableLookupPrefixRandom: clustered prefixes create many jumps, the
 // queries are random prefixes, the stored ones, and sub- and supernets of
 // stored ones, all against the model.
-func TestTable2LookupPrefixRandom(t *testing.T) {
+func TestTableLookupPrefixRandom(t *testing.T) {
 	t.Parallel()
 	seeds := uint64(20)
 	if testing.Short() {
@@ -46,7 +46,7 @@ func TestTable2LookupPrefixRandom(t *testing.T) {
 	}
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 66))
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		model := map[netip.Prefix]int{}
 		var stored []netip.Prefix
 
@@ -77,16 +77,16 @@ func TestTable2LookupPrefixRandom(t *testing.T) {
 	}
 }
 
-// TestTable2LookupPrefixAgainstTable: real routes, Table2 must give the same
-// answers as Table.
-func TestTable2LookupPrefixAgainstTable(t *testing.T) {
+// TestTableLookupPrefixAgainstLegacy: real routes, Table must give the same
+// answers as legacyTable.
+func TestTableLookupPrefixAgainstLegacy(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
 	if testing.Short() {
 		routes = append(append([]netip.Prefix{}, tier1.routes4()[:50_000]...), tier1.routes6()[:20_000]...)
 	}
 
-	t1, t2 := new(Table[int]), new(Table2[int])
+	t1, t2 := new(legacyTable[int]), new(Table[int])
 	for i, pfx := range routes {
 		t1.Insert(pfx, i)
 		t2.Insert(pfx, i)
@@ -101,26 +101,26 @@ func TestTable2LookupPrefixAgainstTable(t *testing.T) {
 
 		wp, wv, wok := t1.LookupPrefixLPM(q)
 		if gp, gv, gok := t2.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
-			t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, Table: %v,%d,%v", q, gp, gv, gok, wp, wv, wok)
+			t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, legacy: %v,%d,%v", q, gp, gv, gok, wp, wv, wok)
 		}
 		if gv, gok := t2.LookupPrefix(q); gv != wv || gok != wok {
-			t.Fatalf("LookupPrefix(%v) = %d,%v, Table: %d,%v", q, gv, gok, wv, wok)
+			t.Fatalf("LookupPrefix(%v) = %d,%v, legacy: %d,%v", q, gv, gok, wv, wok)
 		}
 	}
 }
 
-// TestTable2LookupPrefixMapped: IPv4-mapped IPv6 routes, with long common
+// TestTableLookupPrefixMapped: IPv4-mapped IPv6 routes, with long common
 // paths below ::ffff:0:0/96.
-func TestTable2LookupPrefixMapped(t *testing.T) {
+func TestTableLookupPrefixMapped(t *testing.T) {
 	t.Parallel()
 	routes := mapRoutes4in6(tier1.routes4()[:20_000])
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	model := map[netip.Prefix]int{}
 	for i, pfx := range routes {
 		tbl.Insert(pfx, i)
 		model[pfx] = i
 	}
-	t1 := new(Table[int])
+	t1 := new(legacyTable[int])
 	for p, v := range model {
 		t1.Insert(p, v)
 	}
@@ -136,11 +136,11 @@ func TestTable2LookupPrefixMapped(t *testing.T) {
 	}
 }
 
-func TestTable2LookupPrefixEdgeCases(t *testing.T) {
+func TestTableLookupPrefixEdgeCases(t *testing.T) {
 	t.Parallel()
 
 	// empty and zero value
-	var empty Table2[int]
+	var empty Table[int]
 	if _, _, ok := empty.LookupPrefixLPM(mpp("10.0.0.0/8")); ok {
 		t.Fatal("empty table: found something")
 	}
@@ -148,7 +148,7 @@ func TestTable2LookupPrefixEdgeCases(t *testing.T) {
 		t.Fatal("empty table: found something")
 	}
 
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	model := map[netip.Prefix]int{}
 	for i, s := range []string{
 		"0.0.0.0/0",
@@ -207,8 +207,8 @@ func TestTable2LookupPrefixEdgeCases(t *testing.T) {
 	}
 }
 
-func TestTable2LookupPrefixAllocs(t *testing.T) {
-	tbl := new(Table2[int])
+func TestTableLookupPrefixAllocs(t *testing.T) {
+	tbl := new(Table[int])
 	for i, pfx := range tier1.routes4()[:10_000] {
 		tbl.Insert(pfx, i)
 	}

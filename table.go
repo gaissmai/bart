@@ -17,29 +17,47 @@ import (
 	"github.com/gaissmai/bart/internal/value"
 )
 
-// maxDepth2 is the maximum trie depth of Table2, 16 octets for IPv6.
+// maxDepth2 is the maximum trie depth of Table, 16 octets for IPv6.
 const maxDepth2 = 16
 
 // depthMask2 is used for bounds check elimination of depth indexed arrays.
 const depthMask2 = maxDepth2 - 1
 
-// Table2 is an IPv4 and IPv6 routing table with payload T.
+// Table is an IPv4 and IPv6 routing table with payload T.
 //
-// Table2 is the successor candidate of [Table]. It keeps the BART multibit
-// trie with leaf and fringe compression and adds internal path compression:
-// a node may hang directly below an ancestor several levels up, the skipped
-// octets are stored on the edge. Long common paths, e.g. IPv6 host routes
-// that differ only in the last octets, no longer create chains of nodes.
-// The number of nodes is bounded by about 2N for N prefixes, independent of
-// the prefix distribution.
+// It is a BART multibit trie with 8-bit strides, leaf and fringe
+// compression, and internal path compression: a node may hang directly
+// below an ancestor several levels up, the skipped octets are stored on
+// the edge. Long common paths, e.g. IPv6 host routes that differ only in
+// the last octets, don't create chains of nodes. The number of nodes is
+// bounded by about 2N for N prefixes, independent of the prefix
+// distribution. The structure is canonical: it depends only on the stored
+// prefixes, not on the order of inserts and deletes.
+//
+// The methods by purpose:
+//
+//	changes in place     Insert, Delete, Modify, Union
+//	persistent changes   InsertPersist, DeletePersist, ModifyPersist,
+//	                     UnionPersist, see Persistent updates
+//	batches              Txn, see [Txn]
+//	exact match          Get
+//	longest prefix match Contains, Lookup, LookupPrefix, LookupPrefixLPM
+//	related prefixes     Supernets, Subnets, OverlapsPrefix
+//	two tables           Overlaps, Equal, Union
+//	all prefixes         All, AllSorted, Size, Fprint, String
+//	copy                 Clone
 //
 // The zero value is ready to use.
 //
-// A Table2 must not be copied by value; always pass by pointer.
+// A Table must not be copied by value; always pass by pointer.
 // Nil pointers as receivers are forbidden and will panic.
 //
-// The Table2 is safe for concurrent reads, but concurrent reads and writes
-// must be externally synchronized.
+// The Table is safe for concurrent reads, but concurrent reads and writes
+// must be externally synchronized, or use persistent updates.
+//
+// IPv4-mapped IPv6 addresses and prefixes, e.g. ::ffff:192.0.2.0/120, are
+// IPv6 for the table, they are not unmapped. Unmap them before use if they
+// should match IPv4 prefixes.
 //
 // # Persistent updates
 //
@@ -53,8 +71,8 @@ const depthMask2 = maxDepth2 - 1
 // daemon: the writer publishes each new version atomically, readers use
 // whatever version they loaded.
 //
-//	var current atomic.Pointer[bart.Table2[Route]]
-//	current.Store(new(bart.Table2[Route]))
+//	var current atomic.Pointer[bart.Table[Route]]
+//	current.Store(new(bart.Table[Route]))
 //
 //	// writer, one goroutine
 //	current.Store(current.Load().InsertPersist(pfx, route))
@@ -67,19 +85,12 @@ const depthMask2 = maxDepth2 - 1
 // returned by Get or Lookup nor the old value in a Modify callback; store a
 // new value instead. Values without pointers, e.g. int or a plain struct,
 // are copied anyway and need no care. A Clone method on T is not required
-// for this; it is only used by [Table2.Clone].
+// for this; it is only used by [Table.Clone].
 //
 // Don't mix persistent and in place updates (Insert, Delete, Modify) on
 // versions that share nodes: an in place update would change the other
 // versions.
-//
-// Work in progress: implemented are Insert, Delete, Get, Modify, the
-// persistent variants, transactions ([Table2.Txn]), Contains, Lookup,
-// LookupPrefix, LookupPrefixLPM, Supernets, Subnets, OverlapsPrefix,
-// Overlaps, Equal, Union, UnionPersist, Clone, All, AllSorted, Size, Fprint
-// and String. Modify differs from [Table.Modify]: its callback
-// returns an [Op] instead of a delete flag.
-type Table2[T any] struct {
+type Table[T any] struct {
 	// used by -copylocks checker from `go vet`.
 	_ [0]sync.Mutex
 
@@ -93,7 +104,7 @@ type Table2[T any] struct {
 }
 
 // rootPtr returns a pointer to the root field for the IP version.
-func (t *Table2[T]) rootPtr(is4 bool) **nodes2.Node[T] {
+func (t *Table[T]) rootPtr(is4 bool) **nodes2.Node[T] {
 	if is4 {
 		return &t.root4
 	}
@@ -105,7 +116,7 @@ func (t *Table2[T]) rootPtr(is4 bool) **nodes2.Node[T] {
 // Invalid prefixes are silently ignored.
 //
 // The prefix is canonicalized using pfx.Masked().
-func (t *Table2[T]) Insert(pfx netip.Prefix, val T) {
+func (t *Table[T]) Insert(pfx netip.Prefix, val T) {
 	if !pfx.IsValid() {
 		return
 	}
@@ -132,7 +143,7 @@ func (t *Table2[T]) Insert(pfx netip.Prefix, val T) {
 // If pfx does not exist or is invalid, the table is left unchanged.
 //
 // The prefix is canonicalized using pfx.Masked().
-func (t *Table2[T]) Delete(pfx netip.Prefix) {
+func (t *Table[T]) Delete(pfx netip.Prefix) {
 	if !pfx.IsValid() {
 		return
 	}
@@ -160,7 +171,7 @@ func (t *Table2[T]) Delete(pfx netip.Prefix) {
 // It returns the zero value and false for an invalid prefix.
 //
 // The prefix is canonicalized using pfx.Masked().
-func (t *Table2[T]) Get(pfx netip.Prefix) (val T, exists bool) {
+func (t *Table[T]) Get(pfx netip.Prefix) (val T, exists bool) {
 	if !pfx.IsValid() {
 		return val, false
 	}
@@ -235,15 +246,16 @@ func (op Op) String() string {
 //		return r, bart.OpKeep
 //	})
 //
-// Compared to [Table.Modify], whose callback returns (value, del bool),
-// Op adds the outcome "keep an existing prefix unchanged", which a delete
-// flag can't express, and Modify returns the result. The persistent
-// variant will use OpKeep to return the receiver without copying anything.
+// Compared to the delete flag of earlier versions of bart, whose callback
+// returned (value, del bool), Op adds the outcome "keep an existing prefix
+// unchanged", which a delete flag can't express, and Modify returns the
+// result. ModifyPersist uses OpKeep to return the receiver without copying
+// anything.
 //
 // cb must not modify the table. Any other Op than the three above panics.
 //
 // The prefix is canonicalized using pfx.Masked().
-func (t *Table2[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
+func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
 	if !pfx.IsValid() {
 		return val, false
 	}
@@ -296,11 +308,11 @@ func (t *Table2[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op))
 //
 // Only the nodes on the path of pfx are copied, everything else is shared
 // between t and the new table, also the values. The cost is a few
-// allocations per call, independent of the table size. See [Table2] for
+// allocations per call, independent of the table size. See [Table] for
 // the use with concurrent readers.
 //
 // The prefix is canonicalized using pfx.Masked().
-func (t *Table2[T]) InsertPersist(pfx netip.Prefix, val T) *Table2[T] {
+func (t *Table[T]) InsertPersist(pfx netip.Prefix, val T) *Table[T] {
 	if !pfx.IsValid() {
 		return t
 	}
@@ -320,10 +332,10 @@ func (t *Table2[T]) InsertPersist(pfx netip.Prefix, val T) *Table2[T] {
 // without pfx, t stays as it was. If pfx doesn't exist or is invalid, t
 // itself is returned, nothing is copied or allocated.
 //
-// See [Table2.InsertPersist] for what is copied and shared.
+// See [Table.InsertPersist] for what is copied and shared.
 //
 // The prefix is canonicalized using pfx.Masked().
-func (t *Table2[T]) DeletePersist(pfx netip.Prefix) *Table2[T] {
+func (t *Table[T]) DeletePersist(pfx netip.Prefix) *Table[T] {
 	if !pfx.IsValid() {
 		return t
 	}
@@ -370,13 +382,13 @@ func (t *Table2[T]) DeletePersist(pfx netip.Prefix) *Table2[T] {
 //		return r, OpStore
 //	})
 //
-// This differs from [Table.ModifyPersist], whose callback gets a clone if T
-// has a Clone method.
+// This differs from earlier versions of bart, where the callback got a
+// clone if T had a Clone method.
 //
-// See [Table2.InsertPersist] for what is copied and shared.
+// See [Table.InsertPersist] for what is copied and shared.
 //
 // The prefix is canonicalized using pfx.Masked().
-func (t *Table2[T]) ModifyPersist(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (pt *Table2[T], val T, exists bool) {
+func (t *Table[T]) ModifyPersist(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (pt *Table[T], val T, exists bool) {
 	if !pfx.IsValid() {
 		return t, val, false
 	}
@@ -433,8 +445,8 @@ func (t *Table2[T]) ModifyPersist(pfx netip.Prefix, cb func(old T, found bool) (
 
 // shallowCopy returns a new table that shares both roots with t. The
 // persistent methods then replace the root they changed.
-func (t *Table2[T]) shallowCopy() *Table2[T] {
-	return &Table2[T]{root4: t.root4, root6: t.root6, size4: t.size4, size6: t.size6}
+func (t *Table[T]) shallowCopy() *Table[T] {
+	return &Table[T]{root4: t.root4, root6: t.root6, size4: t.size4, size6: t.size6}
 }
 
 // Clone returns a deep copy of the table: it shares no nodes with t or with
@@ -451,16 +463,16 @@ func (t *Table2[T]) shallowCopy() *Table2[T] {
 //     values are changed in place, e.g. counters: the clone keeps the state
 //     of the moment, if T has a Clone method, see below.
 //
-// To get a next version with some changes, use [Table2.Txn] instead: a
+// To get a next version with some changes, use [Table.Txn] instead: a
 // transaction copies only the nodes it changes, not the whole table.
 //
 // If the value type T implements a method Clone() T, it is used to copy
 // the values; otherwise values are copied by assignment, which shares
 // whatever they point to. If Clone has a pointer receiver, it should handle
 // nil receivers.
-func (t *Table2[T]) Clone() *Table2[T] {
+func (t *Table[T]) Clone() *Table[T] {
 	cloneFn := value.CloneFnFactory[T]()
-	return &Table2[T]{
+	return &Table[T]{
 		root4: t.root4.Clone(cloneFn),
 		root6: t.root6.Clone(cloneFn),
 		size4: t.size4,
@@ -469,7 +481,7 @@ func (t *Table2[T]) Clone() *Table2[T] {
 }
 
 // root returns the root node for the IP version, nil if empty.
-func (t *Table2[T]) root(is4 bool) *nodes2.Node[T] {
+func (t *Table[T]) root(is4 bool) *nodes2.Node[T] {
 	if is4 {
 		return t.root4
 	}
@@ -477,7 +489,7 @@ func (t *Table2[T]) root(is4 bool) *nodes2.Node[T] {
 }
 
 // sizeAdd adds delta to the prefix count of the IP version.
-func (t *Table2[T]) sizeAdd(is4 bool, delta int) {
+func (t *Table[T]) sizeAdd(is4 bool, delta int) {
 	if is4 {
 		t.size4 += delta
 	} else {
@@ -495,7 +507,7 @@ func (t *Table2[T]) sizeAdd(is4 bool, delta int) {
 //
 // The traversal is written here and not as method of the root node: that
 // would cost a second, not inlinable function call per query.
-func (t *Table2[T]) Contains(ip netip.Addr) bool {
+func (t *Table[T]) Contains(ip netip.Addr) bool {
 	// AsSlice already tells the IP version: 4 octets for IPv4, 16 for
 	// IPv6, also for IPv4-mapped IPv6, nil for an invalid ip. So the
 	// length is used wherever the version matters, no ip.Is4() calls.
@@ -590,7 +602,7 @@ func (t *Table2[T]) Contains(ip netip.Addr) bool {
 //
 // The traversal is written here and not as method of the root node, see
 // Contains.
-func (t *Table2[T]) Lookup(ip netip.Addr) (val T, ok bool) {
+func (t *Table[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	// the IP version from the octets, no is4 variable, see Contains
 	octets := ip.AsSlice()
 
@@ -602,8 +614,9 @@ func (t *Table2[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 		return val, false // invalid ip or empty table
 	}
 
-	// Stack indexed by depth as in Table. Depths skipped by a jump simply
-	// stay nil and are ignored when backtracking.
+	// Stack indexed by depth as in the former table without path
+	// compression. Depths skipped by a jump simply stay nil and are
+	// ignored when backtracking.
 	var stack [maxDepth2]*nodes2.Node[T]
 
 	// ---- phase 1: descend ----
@@ -681,7 +694,7 @@ LOOP:
 // 10.0.0.0/8, the query 10.0.0.0/7 nothing.
 //
 // The query pfx is canonicalized using pfx.Masked().
-func (t *Table2[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
+func (t *Table[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
 	_, val, ok = t.lookupPrefixLPM(pfx, false)
 	return val, ok
 }
@@ -693,7 +706,7 @@ func (t *Table2[T]) LookupPrefix(pfx netip.Prefix) (val T, ok bool) {
 // needed.
 //
 // The query pfx is canonicalized using pfx.Masked().
-func (t *Table2[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val T, ok bool) {
+func (t *Table[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val T, ok bool) {
 	return t.lookupPrefixLPM(pfx, true)
 }
 
@@ -714,7 +727,7 @@ func (t *Table2[T]) LookupPrefixLPM(pfx netip.Prefix) (lpmPfx netip.Prefix, val 
 //   - When backtracking, the node at lastDepth is searched with the ART
 //     index of the last bits of pfx, all nodes above with the index of the
 //     whole octet, as in Lookup.
-func (t *Table2[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx netip.Prefix, val T, ok bool) {
+func (t *Table[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx netip.Prefix, val T, ok bool) {
 	if !pfx.IsValid() {
 		return lpmPfx, val, false
 	}
@@ -824,7 +837,7 @@ LOOP:
 // Supernets returns an iterator over all stored prefixes that cover the
 // whole query pfx: a stored prefix equal to pfx and all stored supernets of
 // pfx, the longest first. The first one yielded is the match of
-// [Table2.LookupPrefixLPM]. Stored prefixes longer than pfx are never
+// [Table.LookupPrefixLPM]. Stored prefixes longer than pfx are never
 // yielded.
 //
 // Example: with 0.0.0.0/0, 10.0.0.0/8, 10.1.0.0/16 and 10.1.2.0/24 stored,
@@ -836,7 +849,7 @@ LOOP:
 //
 // The query pfx is canonicalized using pfx.Masked(); an invalid pfx yields
 // nothing. The table must not be modified during the iteration.
-func (t *Table2[T]) Supernets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
+func (t *Table[T]) Supernets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
 	// Kept small with a single closure, so that the compiler inlines it
 	// into the range loop of the caller: then neither the closure nor the
 	// loop body escapes, the iteration doesn't allocate.
@@ -851,7 +864,7 @@ func (t *Table2[T]) Supernets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
 
 // Subnets returns an iterator over all stored prefixes covered by the query
 // pfx: a stored prefix equal to pfx and all stored subnets of pfx, in
-// canonical CIDR order as [Table2.AllSorted]. pfx itself need not be
+// canonical CIDR order as [Table.AllSorted]. pfx itself need not be
 // stored. Stored prefixes shorter than pfx are never yielded, even if they
 // cover it.
 //
@@ -864,7 +877,7 @@ func (t *Table2[T]) Supernets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
 //
 // The query pfx is canonicalized using pfx.Masked(); an invalid pfx yields
 // nothing. The table must not be modified during the iteration.
-func (t *Table2[T]) Subnets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
+func (t *Table[T]) Subnets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
 	// Kept small with a single closure, so that the compiler inlines it
 	// into the range loop of the caller: then neither the closure nor the
 	// loop body escapes, the iteration doesn't allocate.
@@ -880,7 +893,7 @@ func (t *Table2[T]) Subnets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
 // OverlapsPrefix reports whether any stored prefix overlaps the query pfx,
 // i.e. shares at least one address with it: a stored prefix equal to pfx,
 // a stored supernet or a stored subnet of pfx. It is true exactly if
-// [Table2.LookupPrefix] finds something or [Table2.Subnets] yields
+// [Table.LookupPrefix] finds something or [Table.Subnets] yields
 // something, but needs only one descent.
 //
 // Example: with 10.1.0.0/16 stored, the queries 10.0.0.0/8 (a supernet),
@@ -888,7 +901,7 @@ func (t *Table2[T]) Subnets(pfx netip.Prefix) iter.Seq2[netip.Prefix, T] {
 //
 // The query pfx is canonicalized using pfx.Masked(); an invalid pfx
 // overlaps nothing.
-func (t *Table2[T]) OverlapsPrefix(pfx netip.Prefix) bool {
+func (t *Table[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 	if !pfx.IsValid() {
 		return false
 	}
@@ -899,14 +912,13 @@ func (t *Table2[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 // Equal reports whether t and o hold the same prefixes with equal values.
 //
 // If T has a method Equal(T) bool, it compares the values, otherwise ==;
-// a value type that is not comparable and has no Equal method panics, as
-// with [Table.Equal]. If Equal has a pointer receiver, it should handle
-// nil receivers.
+// a value type that is not comparable and has no Equal method panics. If
+// Equal has a pointer receiver, it should handle nil receivers.
 //
 // Versions from persistent updates or transactions share most of their
 // nodes. Shared parts are equal without comparing them, so comparing two
 // versions costs only the parts where they differ.
-func (t *Table2[T]) Equal(o *Table2[T]) bool {
+func (t *Table[T]) Equal(o *Table[T]) bool {
 	if t == o {
 		return true
 	}
@@ -922,17 +934,17 @@ func (t *Table2[T]) Equal(o *Table2[T]) bool {
 //
 // Example: a table with 10.0.0.0/8 overlaps a table with 10.1.2.0/24, a
 // table with 10.1.0.0/16 doesn't overlap one with 10.2.0.0/16.
-func (t *Table2[T]) Overlaps(o *Table2[T]) bool {
+func (t *Table[T]) Overlaps(o *Table[T]) bool {
 	return t.Overlaps4(o) || t.Overlaps6(o)
 }
 
-// Overlaps4 is like [Table2.Overlaps] but only for the IPv4 prefixes.
-func (t *Table2[T]) Overlaps4(o *Table2[T]) bool {
+// Overlaps4 is like [Table.Overlaps] but only for the IPv4 prefixes.
+func (t *Table[T]) Overlaps4(o *Table[T]) bool {
 	return t.root4.Overlaps(o.root4, true)
 }
 
-// Overlaps6 is like [Table2.Overlaps] but only for the IPv6 prefixes.
-func (t *Table2[T]) Overlaps6(o *Table2[T]) bool {
+// Overlaps6 is like [Table.Overlaps] but only for the IPv6 prefixes.
+func (t *Table[T]) Overlaps6(o *Table[T]) bool {
 	return t.root6.Overlaps(o.root6, false)
 }
 
@@ -940,12 +952,12 @@ func (t *Table2[T]) Overlaps6(o *Table2[T]) bool {
 // both tables the value of o wins.
 //
 // Values are not copied: t and o share them afterwards, see Persistent
-// updates in the type documentation. Unlike [Table.Union], a Clone method
-// on T is not used.
+// updates in the type documentation. Unlike earlier versions of bart, a
+// Clone method on T is not used.
 //
 // Union inserts the prefixes of o one by one; it is meant for occasional
 // use, not optimized for speed.
-func (t *Table2[T]) Union(o *Table2[T]) {
+func (t *Table[T]) Union(o *Table[T]) {
 	if t == o {
 		return
 	}
@@ -958,9 +970,9 @@ func (t *Table2[T]) Union(o *Table2[T]) {
 // table with all prefixes of t and o. For a prefix stored in both tables
 // the value of o wins. If o is empty, it returns t itself.
 //
-// It runs as a transaction, see [Table2.Txn]: each node of t is copied at
+// It runs as a transaction, see [Table.Txn]: each node of t is copied at
 // most once. Values are shared, as with Union.
-func (t *Table2[T]) UnionPersist(o *Table2[T]) *Table2[T] {
+func (t *Table[T]) UnionPersist(o *Table[T]) *Table[T] {
 	if t == o || o.Size() == 0 {
 		return t
 	}
@@ -970,10 +982,10 @@ func (t *Table2[T]) UnionPersist(o *Table2[T]) *Table2[T] {
 }
 
 // All returns an iterator over all prefixes and values of the table, IPv4
-// first, in no particular order; it is faster than [Table2.AllSorted].
+// first, in no particular order; it is faster than [Table.AllSorted].
 //
 // The table must not be modified during the iteration.
-func (t *Table2[T]) All() iter.Seq2[netip.Prefix, T] {
+func (t *Table[T]) All() iter.Seq2[netip.Prefix, T] {
 	return func(yield func(netip.Prefix, T) bool) {
 		for pfx, val := range t.root4.All(true) {
 			if !yield(pfx, val) {
@@ -988,13 +1000,13 @@ func (t *Table2[T]) All() iter.Seq2[netip.Prefix, T] {
 	}
 }
 
-// All4 is like [Table2.All] but only for the IPv4 prefixes.
-func (t *Table2[T]) All4() iter.Seq2[netip.Prefix, T] {
+// All4 is like [Table.All] but only for the IPv4 prefixes.
+func (t *Table[T]) All4() iter.Seq2[netip.Prefix, T] {
 	return t.root4.All(true)
 }
 
-// All6 is like [Table2.All] but only for the IPv6 prefixes.
-func (t *Table2[T]) All6() iter.Seq2[netip.Prefix, T] {
+// All6 is like [Table.All] but only for the IPv6 prefixes.
+func (t *Table[T]) All6() iter.Seq2[netip.Prefix, T] {
 	return t.root6.All(false)
 }
 
@@ -1003,7 +1015,7 @@ func (t *Table2[T]) All6() iter.Seq2[netip.Prefix, T] {
 // shorter prefix first. Every supernet comes before its subnets.
 //
 // The table must not be modified during the iteration.
-func (t *Table2[T]) AllSorted() iter.Seq2[netip.Prefix, T] {
+func (t *Table[T]) AllSorted() iter.Seq2[netip.Prefix, T] {
 	return func(yield func(netip.Prefix, T) bool) {
 		for pfx, val := range t.root4.AllSorted(true) {
 			if !yield(pfx, val) {
@@ -1018,40 +1030,40 @@ func (t *Table2[T]) AllSorted() iter.Seq2[netip.Prefix, T] {
 	}
 }
 
-// AllSorted4 is like [Table2.AllSorted] but only for the IPv4 prefixes.
-func (t *Table2[T]) AllSorted4() iter.Seq2[netip.Prefix, T] {
+// AllSorted4 is like [Table.AllSorted] but only for the IPv4 prefixes.
+func (t *Table[T]) AllSorted4() iter.Seq2[netip.Prefix, T] {
 	return t.root4.AllSorted(true)
 }
 
-// AllSorted6 is like [Table2.AllSorted] but only for the IPv6 prefixes.
-func (t *Table2[T]) AllSorted6() iter.Seq2[netip.Prefix, T] {
+// AllSorted6 is like [Table.AllSorted] but only for the IPv6 prefixes.
+func (t *Table[T]) AllSorted6() iter.Seq2[netip.Prefix, T] {
 	return t.root6.AllSorted(false)
 }
 
 // Size returns the prefix count.
-func (t *Table2[T]) Size() int {
+func (t *Table[T]) Size() int {
 	return t.size4 + t.size6
 }
 
 // Size4 returns the IPv4 prefix count.
-func (t *Table2[T]) Size4() int {
+func (t *Table[T]) Size4() int {
 	return t.size4
 }
 
 // Size6 returns the IPv6 prefix count.
-func (t *Table2[T]) Size6() int {
+func (t *Table[T]) Size6() int {
 	return t.size6
 }
 
 // stats returns the structural statistics of the IPv4 and IPv6 trie, for
 // development and debugging. It walks the whole table.
-func (t *Table2[T]) stats() (s4, s6 nodes2.Stats) {
+func (t *Table[T]) stats() (s4, s6 nodes2.Stats) {
 	return t.root4.Stats(), t.root6.Stats()
 }
 
 // dump writes the IPv4 and IPv6 trie as a tree, for debugging, see
 // nodes2.Node.Dump for the format. An empty trie is left out.
-func (t *Table2[T]) dump(w io.Writer, opts nodes2.DumpOptions[T]) {
+func (t *Table[T]) dump(w io.Writer, opts nodes2.DumpOptions[T]) {
 	for _, x := range []struct {
 		name string
 		root *nodes2.Node[T]
@@ -1069,7 +1081,7 @@ func (t *Table2[T]) dump(w io.Writer, opts nodes2.DumpOptions[T]) {
 }
 
 // dumpString returns the dump without ART indices and values.
-func (t *Table2[T]) dumpString() string {
+func (t *Table[T]) dumpString() string {
 	var sb strings.Builder
 	t.dump(&sb, nodes2.DumpOptions[T]{})
 	return sb.String()

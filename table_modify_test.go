@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-func TestTable2Get(t *testing.T) {
+func TestTableGet(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	if _, ok := tbl.Get(mpp("10.0.0.0/8")); ok {
 		t.Fatal("Get on empty table")
 	}
@@ -32,10 +32,10 @@ func TestTable2Get(t *testing.T) {
 	}
 }
 
-// TestTable2ModifyOps checks the four outcomes and the return values.
-func TestTable2ModifyOps(t *testing.T) {
+// TestTableModifyOps checks the four outcomes and the return values.
+func TestTableModifyOps(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	pfx := mpp("10.0.0.0/8")
 
 	calls := 0
@@ -110,10 +110,10 @@ func TestOpString(t *testing.T) {
 	}
 }
 
-// TestTable2ModifyRandom drives Modify with random prefixes and random
+// TestTableModifyRandom drives Modify with random prefixes and random
 // operations against a model, with clustered prefixes that provoke splits,
 // jumps and merges, and checks lookups and the structure.
-func TestTable2ModifyRandom(t *testing.T) {
+func TestTableModifyRandom(t *testing.T) {
 	t.Parallel()
 	seeds, steps := uint64(20), 3000
 	if testing.Short() {
@@ -122,7 +122,7 @@ func TestTable2ModifyRandom(t *testing.T) {
 
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 11))
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		model := map[netip.Prefix]int{}
 
 		for step := range steps {
@@ -163,7 +163,7 @@ func TestTable2ModifyRandom(t *testing.T) {
 			}
 
 			// canonical form: same dump as a table built from scratch
-			fresh := new(Table2[int])
+			fresh := new(Table[int])
 			for p, val := range model {
 				fresh.Insert(p, val)
 			}
@@ -185,10 +185,10 @@ func (r routeVal) Clone() routeVal {
 	return routeVal{&c}
 }
 
-func TestTable2Clone(t *testing.T) {
+func TestTableClone(t *testing.T) {
 	t.Parallel()
 
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	if c := tbl.Clone(); c.Size() != 0 || c.root4 != nil || c.root6 != nil {
 		t.Fatal("clone of empty table not empty")
 	}
@@ -218,7 +218,7 @@ func TestTable2Clone(t *testing.T) {
 	}
 
 	// values with a Clone method are cloned
-	rt := new(Table2[routeVal])
+	rt := new(Table[routeVal])
 	hops := []string{"a"}
 	rt.Insert(mpp("10.0.0.0/8"), routeVal{&hops})
 	rc := rt.Clone()

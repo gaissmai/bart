@@ -11,9 +11,9 @@ import (
 	"github.com/gaissmai/bart/internal/nodes2"
 )
 
-func TestTable2ZeroValue(t *testing.T) {
+func TestTableZeroValue(t *testing.T) {
 	t.Parallel()
-	var tbl Table2[int]
+	var tbl Table[int]
 
 	if tbl.Size() != 0 || tbl.Size4() != 0 || tbl.Size6() != 0 {
 		t.Fatal("zero value: size not 0")
@@ -36,9 +36,9 @@ func TestTable2ZeroValue(t *testing.T) {
 	}
 }
 
-func TestTable2Basics(t *testing.T) {
+func TestTableBasics(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 
 	tbl.Insert(mpp("10.0.0.0/8"), 1)
 	tbl.Insert(netip.MustParsePrefix("10.1.2.3/8"), 2) // canonicalized to 10.0.0.0/8, update
@@ -78,16 +78,16 @@ func TestTable2Basics(t *testing.T) {
 	}
 }
 
-// TestTable2AgainstTable cross-checks Table2 with Table on the full tier1
+// TestTableAgainstTable cross-checks Table with Table on the full tier1
 // routing table, before and after deleting half of the prefixes.
-func TestTable2AgainstTable(t *testing.T) {
+func TestTableAgainstTable(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
 	if testing.Short() {
 		routes = routes[:len(routes)/20]
 	}
 
-	want, got := new(Table[int]), new(Table2[int])
+	want, got := new(legacyTable[int]), new(Table[int])
 	for i, pfx := range routes {
 		want.Insert(pfx, i)
 		got.Insert(pfx, i)
@@ -128,18 +128,18 @@ func TestTable2AgainstTable(t *testing.T) {
 	compare("half deleted")
 }
 
-// TestTable2Mapped cross-checks Table2 with Table on the tier1 IPv4 routes,
+// TestTableMapped cross-checks Table with Table on the tier1 IPv4 routes,
 // all mapped into IPv6 (::ffff:a.b.c.d/96+len). netip treats IPv4-mapped
 // addresses as IPv6, so both tables store them in the IPv6 trie, below
 // the common path of 12 octets ::ffff:.
-func TestTable2Mapped(t *testing.T) {
+func TestTableMapped(t *testing.T) {
 	t.Parallel()
 	routes := mapRoutes4in6(tier1.routes4())
 	if testing.Short() {
 		routes = routes[:len(routes)/20]
 	}
 
-	want, got := new(Table[int]), new(Table2[int])
+	want, got := new(legacyTable[int]), new(Table[int])
 	for i, pfx := range routes {
 		want.Insert(pfx, i)
 		got.Insert(pfx, i)
@@ -186,12 +186,12 @@ func mapAddrs4in6(ips []netip.Addr) []netip.Addr {
 	return out
 }
 
-// TestTable2WorstCase cross-checks Table2 with Table on the motivating
+// TestTableWorstCase cross-checks Table with Table on the motivating
 // case: IPv6 host routes in pairs, differing only in the last bit.
-func TestTable2WorstCase(t *testing.T) {
+func TestTableWorstCase(t *testing.T) {
 	t.Parallel()
 	prng := rand.New(rand.NewPCG(2, 2))
-	want, got := new(Table[int]), new(Table2[int])
+	want, got := new(legacyTable[int]), new(Table[int])
 
 	var routes []netip.Prefix
 	for i := range 10_000 {
@@ -221,11 +221,11 @@ func TestTable2WorstCase(t *testing.T) {
 	}
 }
 
-// TestTable2EdgeCases checks Lookup and Contains on the special paths:
+// TestTableEdgeCases checks Lookup and Contains on the special paths:
 // fringes, leaves and jumps, zones, invalid addresses, /31 and /32.
-func TestTable2EdgeCases(t *testing.T) {
+func TestTableEdgeCases(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 
 	tbl.Insert(mpp("2001:db8::1/128"), 1)
 	tbl.Insert(mpp("2001:db8::2/128"), 2) // two fringes behind a jump
@@ -285,9 +285,9 @@ func TestTable2EdgeCases(t *testing.T) {
 	}
 }
 
-// TestTable2RandomAgainstModel checks Lookup and Contains against a naive
+// TestTableRandomAgainstModel checks Lookup and Contains against a naive
 // model, with clustered prefixes that provoke many splits, jumps and merges.
-func TestTable2RandomAgainstModel(t *testing.T) {
+func TestTableRandomAgainstModel(t *testing.T) {
 	t.Parallel()
 	seeds, steps := uint64(40), 3000
 	if testing.Short() {
@@ -296,7 +296,7 @@ func TestTable2RandomAgainstModel(t *testing.T) {
 
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 42))
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		model := map[netip.Prefix]int{}
 		var inserted []netip.Prefix
 
@@ -381,9 +381,9 @@ func clusterPfx(prng *rand.Rand) netip.Prefix {
 	return netip.PrefixFrom(a, bits).Masked()
 }
 
-// TestTable2Stats checks the statistics on the large datasets against the
+// TestTableStats checks the statistics on the large datasets against the
 // table size and invariant 1, run with -v to see them.
-func TestTable2Stats(t *testing.T) {
+func TestTableStats(t *testing.T) {
 	t.Parallel()
 	for _, ds := range []struct {
 		name   string
@@ -393,7 +393,7 @@ func TestTable2Stats(t *testing.T) {
 		{"tier1-4in6", mapRoutes4in6(tier1.routes4())},
 		{"hostpairs-6", hostPairs6()},
 	} {
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		for i, pfx := range ds.routes {
 			tbl.Insert(pfx, i)
 		}
@@ -418,10 +418,10 @@ func TestTable2Stats(t *testing.T) {
 	}
 }
 
-// TestTable2Dump checks the dump with headers for both IP versions.
-func TestTable2Dump(t *testing.T) {
+// TestTableDump checks the dump with headers for both IP versions.
+func TestTableDump(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	if got := tbl.dumpString(); got != "" {
 		t.Errorf("empty table, got %q, want empty", got)
 	}

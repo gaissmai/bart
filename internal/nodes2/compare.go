@@ -111,7 +111,7 @@ type subtree[T any] struct {
 
 // overlapsAt compares two nodes at the same position: depth d, base base.
 //
-// The order follows Table: the cheap checks within the two nodes first,
+// The order follows the former Table: the cheap checks within the two nodes first,
 // each iterating over the smaller side and stopping at the first hit, then
 // the recursion into the slots both nodes share.
 func overlapsAt[T any](n, o *Node[T], d int, base U128, is4 bool) bool {

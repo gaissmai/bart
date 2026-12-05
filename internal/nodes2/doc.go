@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Karl Gaissmaier
 // SPDX-License-Identifier: MIT
 
-// Package nodes2 implements the trie of [bart.Table2]: the BART multibit
+// Package nodes2 implements the trie of [bart.Table]: the BART multibit
 // trie with leaf and fringe compression, extended by internal path
 // compression via skip edges.
 //
@@ -183,8 +183,9 @@
 //
 // # Lookup
 //
-// Lookup and Contains are methods of [bart.Table2], not of the node: the
-// traversal is written directly in the table method, as in [bart.Table].
+// Lookup and Contains are methods of [bart.Table], not of the node: the
+// traversal is written directly in the table method, as in the former
+// table without path compression.
 // A node method would cost a second function call per query, which is not
 // inlinable for generic code and measurably slows down the short queries.
 // That's why this package exports the node fields and the skip accessors.
@@ -194,6 +195,58 @@
 // the address, and fringe and leaf hits may return at once. The
 // backtracking stack is indexed by depth as in BART, depths skipped by a
 // jump simply stay nil.
+//
+// # Prefix queries
+//
+// LookupPrefix, Supernets, Subnets and OverlapsPrefix take a prefix pfx
+// instead of an address. They descend along the address of pfx, but only
+// down to lastDepth, the depth of the stride in which pfx ends: everything
+// below the node at lastDepth is longer than pfx. A leaf or fringe above
+// lastDepth matches as supernet only if it is not longer than pfx.
+//
+// A jump needs one rule more than in Lookup, it depends on where its
+// target lies relative to lastDepth:
+//
+//	target depth <= lastDepth   the target is on the path of pfx if the
+//	                            skip base matches pfx; then descend,
+//	                            otherwise nothing below is related to pfx
+//	target depth >  lastDepth   everything below the target starts with
+//	                            the skip base and is longer than pfx: the
+//	                            whole subtree is inside pfx if pfx covers
+//	                            the base, otherwise disjoint to it
+//
+// So LookupPrefix and Supernets never take a jump past lastDepth, Subnets
+// yields the whole target subtree or nothing, OverlapsPrefix answers with
+// a single containment check.
+//
+// At lastDepth, the prefixes of the node related to pfx follow from the
+// ART index of pfx in that stride: its ancestors (lpm.LookupTbl) are the
+// supernets, its ART subtree and its slot range (the allot tables) the
+// subnets.
+//
+// # Comparing two tries
+//
+// Equal compares structurally. The structure is canonical (invariant 4),
+// so equal content means equal shape: same bitsets in every node, same
+// kind of entry in every slot, same jumps. A shared node is equal to
+// itself without looking inside, comparing two versions costs only the
+// paths where they differ.
+//
+// Overlaps walks both tries in parallel and always compares two nodes at
+// the same position, same depth and same base: table prefixes against
+// table prefixes and slots of the other node, then the slots both nodes
+// share, recursively. Only jumps break this: in the same slot, one side
+// may hold a plain node at depth d+1 and the other a jump to depth 9, or
+// both jumps to different depths.
+//
+// Then the shallower side descends along the octets of the deeper side's
+// base until both are at the same depth again (overlapsAligned).
+// Everything of the deeper side lies inside its base, a region of
+// 8*depth bits, and is not empty. So on the way down, a table prefix or a
+// fringe of the shallower side on that path covers the region: overlap.
+// An empty slot means no overlap, a leaf is checked against the deeper
+// subtree. If the shallower side meets a jump of its own that goes even
+// deeper, the roles change. At equal depth the parallel walk goes on.
 //
 // # Debugging
 //
@@ -222,7 +275,7 @@
 //	            recorded path
 //
 // Insert is insertFrom at the root, Delete is Find plus Delete, Get is
-// Find plus Value. Modify in bart.Table2 combines them in one descent: Find,
+// Find plus Value. Modify in bart.Table combines them in one descent: Find,
 // call the callback once, then Store or Delete from the found place.
 //
 // Every change goes through a writer, which decides what happens before

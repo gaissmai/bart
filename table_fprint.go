@@ -36,7 +36,7 @@ import (
 //	└─ fe80::/10 → 11
 //
 // Fprint returns the first error of w.
-func (t *Table2[T]) Fprint(w io.Writer) error {
+func (t *Table[T]) Fprint(w io.Writer) error {
 	ew := &errWriter{w: w}
 	sep := ""
 	for _, x := range []struct {
@@ -59,7 +59,7 @@ func (t *Table2[T]) Fprint(w io.Writer) error {
 }
 
 // String returns the output of Fprint, see there.
-func (t *Table2[T]) String() string {
+func (t *Table[T]) String() string {
 	var sb strings.Builder
 	_ = t.Fprint(&sb) // a strings.Builder never fails
 	return sb.String()

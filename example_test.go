@@ -17,8 +17,9 @@ type testVal struct {
 	data int
 }
 
-// Clone enables deep copying for ...Persist operations.
-// Detected via structural typing (presence of a matching Clone method).
+// Clone is used by Table.Clone for a deep copy, detected via structural
+// typing. Persistent updates and transactions don't clone, they share the
+// values between versions.
 func (v *testVal) Clone() *testVal {
 	if v == nil {
 		return nil
@@ -133,22 +134,23 @@ func ExampleTable_Lookup() {
 	fmt.Printf("Lookup: %-20v next-hop: %11v, ok: %v\n", ip, value, ok)
 
 	// Output:
-	// ▼
-	// ├─ 10.0.0.0/8 (9.9.9.9)
-	// │  ├─ 10.0.0.0/24 (8.8.8.8)
-	// │  └─ 10.0.1.0/24 (10.0.0.0)
-	// ├─ 127.0.0.0/8 (127.0.0.1)
-	// │  └─ 127.0.0.1/32 (127.0.0.1)
-	// ├─ 169.254.0.0/16 (10.0.0.0)
-	// ├─ 172.16.0.0/12 (8.8.8.8)
-	// └─ 192.168.0.0/16 (9.9.9.9)
-	//    └─ 192.168.1.0/24 (127.0.0.1)
-	// ▼
-	// └─ ::/0 (2001:db8::1)
-	//    ├─ ::1/128 (::1%lo)
-	//    ├─ 2000::/3 (2000::)
-	//    │  └─ 2001:db8::/32 (2001:db8::1)
-	//    └─ fe80::/10 (::1%eth0)
+	// IPv4 (9 prefixes)
+	// ├─ 10.0.0.0/8 → 9.9.9.9
+	// │  ├─ 10.0.0.0/24 → 8.8.8.8
+	// │  └─ 10.0.1.0/24 → 10.0.0.0
+	// ├─ 127.0.0.0/8 → 127.0.0.1
+	// │  └─ 127.0.0.1/32 → 127.0.0.1
+	// ├─ 169.254.0.0/16 → 10.0.0.0
+	// ├─ 172.16.0.0/12 → 8.8.8.8
+	// └─ 192.168.0.0/16 → 9.9.9.9
+	//    └─ 192.168.1.0/24 → 127.0.0.1
+	//
+	// IPv6 (5 prefixes)
+	// └─ ::/0 → 2001:db8::1
+	//    ├─ ::1/128 → ::1%lo
+	//    ├─ 2000::/3 → 2000::
+	//    │  └─ 2001:db8::/32 → 2001:db8::1
+	//    └─ fe80::/10 → ::1%eth0
 	//
 	// Lookup: 42.0.0.0             next-hop:  invalid IP, ok: false
 	// Lookup: 10.0.1.17            next-hop:    10.0.0.0, ok: true

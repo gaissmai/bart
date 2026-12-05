@@ -60,7 +60,7 @@ func modelSubnets(model map[netip.Prefix]int, pfx netip.Prefix) []pv {
 	return out
 }
 
-func checkSuperSub(t *testing.T, tbl *Table2[int], model map[netip.Prefix]int, pfx netip.Prefix) {
+func checkSuperSub(t *testing.T, tbl *Table[int], model map[netip.Prefix]int, pfx netip.Prefix) {
 	t.Helper()
 	if got, want := collect(tbl.Supernets(pfx)), modelSupernets(model, pfx); !slices.Equal(got, want) {
 		t.Fatalf("Supernets(%v):\n got %v\nwant %v", pfx, got, want)
@@ -70,9 +70,9 @@ func checkSuperSub(t *testing.T, tbl *Table2[int], model map[netip.Prefix]int, p
 	}
 }
 
-// TestTable2SuperSubRandom: clustered prefixes with many jumps against the
+// TestTableSuperSubRandom: clustered prefixes with many jumps against the
 // model, for random queries and every length of the stored prefixes.
-func TestTable2SuperSubRandom(t *testing.T) {
+func TestTableSuperSubRandom(t *testing.T) {
 	t.Parallel()
 	seeds := uint64(10)
 	if testing.Short() {
@@ -80,7 +80,7 @@ func TestTable2SuperSubRandom(t *testing.T) {
 	}
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 77))
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		model := map[netip.Prefix]int{}
 		var stored []netip.Prefix
 		for i := range 300 {
@@ -109,8 +109,8 @@ func TestTable2SuperSubRandom(t *testing.T) {
 	}
 }
 
-// TestTable2SuperSubAgainstTable: real routes, same results as Table.
-func TestTable2SuperSubAgainstTable(t *testing.T) {
+// TestTableSuperSubAgainstLegacy: real routes, same results as legacyTable.
+func TestTableSuperSubAgainstLegacy(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:100_000]...), tier1.routes6()[:50_000]...)
 	routes = append(routes, mapRoutes4in6(tier1.routes4()[:10_000])...)
@@ -118,7 +118,7 @@ func TestTable2SuperSubAgainstTable(t *testing.T) {
 		routes = routes[:20_000]
 	}
 
-	t1, t2 := new(Table[int]), new(Table2[int])
+	t1, t2 := new(legacyTable[int]), new(Table[int])
 	for i, pfx := range routes {
 		t1.Insert(pfx, i)
 		t2.Insert(pfx, i)
@@ -138,15 +138,15 @@ func TestTable2SuperSubAgainstTable(t *testing.T) {
 			t.Fatalf("Supernets(%v):\n got %v\nwant %v", q, got, want)
 		}
 		if got, want := collect(t2.Subnets(q)), collect(t1.Subnets(q)); !slices.Equal(got, want) {
-			t.Fatalf("Subnets(%v): %d results, Table %d", q, len(got), len(want))
+			t.Fatalf("Subnets(%v): %d results, legacy %d", q, len(got), len(want))
 		}
 	}
 }
 
-func TestTable2SuperSubEdgeCases(t *testing.T) {
+func TestTableSuperSubEdgeCases(t *testing.T) {
 	t.Parallel()
 
-	var empty Table2[int]
+	var empty Table[int]
 	for range empty.Supernets(mpp("10.0.0.0/8")) {
 		t.Fatal("empty table: Supernets yields")
 	}
@@ -154,7 +154,7 @@ func TestTable2SuperSubEdgeCases(t *testing.T) {
 		t.Fatal("empty table: Subnets yields")
 	}
 
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	model := map[netip.Prefix]int{}
 	for i, s := range []string{
 		"0.0.0.0/0", "10.0.0.0/8", "10.1.0.0/16", "10.1.2.0/23", "10.1.2.128/25",
@@ -205,8 +205,8 @@ func TestTable2SuperSubEdgeCases(t *testing.T) {
 	}
 }
 
-func TestTable2SuperSubAllocs(t *testing.T) {
-	tbl := new(Table2[int])
+func TestTableSuperSubAllocs(t *testing.T) {
+	tbl := new(Table[int])
 	for i, pfx := range tier1.routes4()[:10_000] {
 		tbl.Insert(pfx, i)
 	}
@@ -231,7 +231,7 @@ func modelOverlapsPrefix(model map[netip.Prefix]int, pfx netip.Prefix) bool {
 	return false
 }
 
-func TestTable2OverlapsPrefixRandom(t *testing.T) {
+func TestTableOverlapsPrefixRandom(t *testing.T) {
 	t.Parallel()
 	seeds := uint64(20)
 	if testing.Short() {
@@ -239,7 +239,7 @@ func TestTable2OverlapsPrefixRandom(t *testing.T) {
 	}
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 88))
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		model := map[netip.Prefix]int{}
 		var stored []netip.Prefix
 		// few prefixes, so that the answer is often false
@@ -282,11 +282,11 @@ func TestTable2OverlapsPrefixRandom(t *testing.T) {
 	}
 }
 
-func TestTable2OverlapsPrefixAgainstTable(t *testing.T) {
+func TestTableOverlapsPrefixAgainstLegacy(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:100_000]...), tier1.routes6()[:50_000]...)
 	routes = append(routes, mapRoutes4in6(tier1.routes4()[:10_000])...)
-	t1, t2 := new(Table[int]), new(Table2[int])
+	t1, t2 := new(legacyTable[int]), new(Table[int])
 	for i, pfx := range routes {
 		t1.Insert(pfx, i)
 		t2.Insert(pfx, i)
@@ -303,19 +303,19 @@ func TestTable2OverlapsPrefixAgainstTable(t *testing.T) {
 			q, _ = randomAddrIn(prng, r).Prefix(prng.IntN(129))
 		}
 		if got, want := t2.OverlapsPrefix(q), t1.OverlapsPrefix(q); got != want {
-			t.Fatalf("OverlapsPrefix(%v) = %v, Table %v", q, got, want)
+			t.Fatalf("OverlapsPrefix(%v) = %v, legacy %v", q, got, want)
 		}
 	}
 }
 
-func TestTable2OverlapsPrefixEdgeCases(t *testing.T) {
+func TestTableOverlapsPrefixEdgeCases(t *testing.T) {
 	t.Parallel()
-	var empty Table2[int]
+	var empty Table[int]
 	if empty.OverlapsPrefix(mpp("0.0.0.0/0")) {
 		t.Fatal("empty table overlaps")
 	}
 
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	model := map[netip.Prefix]int{}
 	for i, s := range []string{
 		"10.1.0.0/16", "10.1.2.128/25", "192.168.1.1/32", "172.16.0.0/12",
@@ -349,10 +349,10 @@ func TestTable2OverlapsPrefixEdgeCases(t *testing.T) {
 	}
 }
 
-func TestTable2All(t *testing.T) {
+func TestTableAll(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:50_000]...), tier1.routes6()[:20_000]...)
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	model := map[netip.Prefix]int{}
 	for i, pfx := range routes {
 		tbl.Insert(pfx, i)
@@ -395,7 +395,7 @@ func TestTable2All(t *testing.T) {
 	}
 
 	// empty, early break, allocations
-	var empty Table2[int]
+	var empty Table[int]
 	for range empty.All() {
 		t.Fatal("empty table: All yields")
 	}
@@ -411,10 +411,10 @@ func TestTable2All(t *testing.T) {
 	}
 }
 
-// TestTable2AllAllocs is not parallel: AllocsPerRun counts the allocations
+// TestTableAllAllocs is not parallel: AllocsPerRun counts the allocations
 // of the whole process, also those of tests running at the same time.
-func TestTable2AllAllocs(t *testing.T) {
-	tbl := new(Table2[int])
+func TestTableAllAllocs(t *testing.T) {
+	tbl := new(Table[int])
 	for i, pfx := range tier1.routes4()[:10_000] {
 		tbl.Insert(pfx, i)
 	}

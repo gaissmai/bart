@@ -17,20 +17,24 @@
 // ideal for large-scale IP prefix matching in ACLs, RIBs, FIBs, firewalls,
 // and routers.
 //
-// All variants also support copy-on-write persistence.
+// Both variants support copy-on-write persistence, Table also batches
+// updates in transactions, see [Table.Txn].
 //
-// For complex or pointer value types, you must provide custom deep cloning
-// using Go's structural typing, implementing the following method on your
-// value type V:
+// The versions of a Table share their values, Table never clones them
+// implicitly. If the value type is or contains a pointer, a slice or a
+// map, never change a stored value in place; store a new value instead.
+// Only [Table.Clone] makes a deep copy, with the following method of your
+// value type V, if present:
 //
 //	func (v V) Clone() V
 //
-// For custom Equality implement the following method on your value type V:
+// For custom equality in [Table.Equal] implement the following method on
+// your value type V:
 //
 //	func (v V) Equal(other V) bool
 //
-// The bart package detects the interface satisfaction automatically at
-// runtime using type assertions.
+// The bart package detects these methods automatically at runtime using
+// type assertions.
 //
 // Input Preconditions:
 //

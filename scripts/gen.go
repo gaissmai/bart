@@ -19,8 +19,12 @@
 //
 //	node-methods   commonmethods_tmpl.go -> bartmethodsgenerated.go, litemethodsgenerated.go
 //	node-tests     commontests_tmpl.go   -> barttestsgenerated_test.go, litetestsgenerated_test.go
-//	table-methods  commonmethods_tmpl.go -> bartmethodsgenerated.go, litemethodsgenerated.go
-//	table-tests    commontests_tmpl.go   -> barttestsgenerated_test.go, litetestsgenerated_test.go
+//	table-methods  commonmethods_tmpl.go -> litemethodsgenerated.go
+//	table-tests    commontests_tmpl.go   -> litetestsgenerated_test.go
+//
+// The node modes still generate the BartNode: legacyTable, the frozen copy
+// of the former bart.Table in legacytable_test.go, uses it as baseline in
+// comparison tests and benchmarks.
 //
 // A template is a valid Go file for development with gopls. The generator
 // removes what must not be generated:
@@ -96,14 +100,12 @@ var modes = map[string]mode{
 			{prefix: "lite", lite: true, repl: []replacement{{"_NODE_TYPE", "LiteNode"}}},
 		},
 	},
+	// The former bart.Table is now a frozen copy in legacytable_test.go,
+	// the table templates are generated for liteTable only.
 	"table-methods": {
 		desc:   "monomorphized table methods",
 		suffix: "generated",
 		targets: []target{
-			{
-				prefix: "bart", note: " (Table -> BartNode)",
-				repl: []replacement{{"_TABLE_TYPE", "Table"}, {"_NODE_TYPE", "BartNode"}},
-			},
 			{
 				prefix: "lite", lite: true, note: " (liteTable -> LiteNode)",
 				repl: []replacement{{"_TABLE_TYPE", "liteTable"}, {"_NODE_TYPE", "LiteNode"}},
@@ -114,7 +116,6 @@ var modes = map[string]mode{
 		desc:   "table tests",
 		suffix: "generated_test",
 		targets: []target{
-			{prefix: "bart", repl: []replacement{{"_TABLE_TYPE", "Table"}}},
 			{prefix: "lite", lite: true, repl: []replacement{{"_TABLE_TYPE", "liteTable"}}},
 		},
 	},

@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// TestTable2AllSorted cross-checks the sorted iteration with Table.
-func TestTable2AllSorted(t *testing.T) {
+// TestTableAllSorted cross-checks the sorted iteration with Table.
+func TestTableAllSorted(t *testing.T) {
 	t.Parallel()
 	for _, ds := range []struct {
 		name   string
@@ -21,7 +21,7 @@ func TestTable2AllSorted(t *testing.T) {
 		{"tier1-4in6", mapRoutes4in6(tier1.routes4())},
 		{"hostpairs-6", hostPairs6()},
 	} {
-		want, got := new(Table[int]), new(Table2[int])
+		want, got := new(legacyTable[int]), new(Table[int])
 		for i, pfx := range ds.routes {
 			want.Insert(pfx, i)
 			got.Insert(pfx, i)
@@ -49,7 +49,7 @@ func TestTable2AllSorted(t *testing.T) {
 	}
 
 	// early break
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	for i, pfx := range tier1.routes4()[:100] {
 		tbl.Insert(pfx, i)
 	}
@@ -65,10 +65,10 @@ func TestTable2AllSorted(t *testing.T) {
 	}
 }
 
-func TestTable2Fprint(t *testing.T) {
+func TestTableFprint(t *testing.T) {
 	t.Parallel()
 
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	if got := tbl.String(); got != "" {
 		t.Errorf("empty table, got %q, want empty", got)
 	}
@@ -104,7 +104,7 @@ IPv6 (5 prefixes)
 	}
 
 	// no values for an empty struct, singular header, IPv6 only
-	e := new(Table2[struct{}])
+	e := new(Table[struct{}])
 	e.Insert(mpp("2001:db8::/32"), struct{}{})
 	want = "IPv6 (1 prefix)\n└─ 2001:db8::/32\n"
 	if got := e.String(); got != want {
@@ -112,7 +112,7 @@ IPv6 (5 prefixes)
 	}
 
 	// line breaks in values
-	s := new(Table2[string])
+	s := new(Table[string])
 	s.Insert(mpp("10.0.0.0/8"), "a\nb")
 	want = "IPv4 (1 prefix)\n└─ 10.0.0.0/8 → a\\nb\n"
 	if got := s.String(); got != want {
@@ -132,11 +132,11 @@ func (f failWriter) Write([]byte) (int, error) { return 0, f.err }
 
 var _ io.Writer = failWriter{}
 
-// TestTable2TreeLines cross-checks the hierarchy (depth and last child)
+// TestTableTreeLines cross-checks the hierarchy (depth and last child)
 // with Table.DumpList4 and DumpList6 on the tier1 routing table.
-func TestTable2TreeLines(t *testing.T) {
+func TestTableTreeLines(t *testing.T) {
 	t.Parallel()
-	ref, tbl := new(Table[int]), new(Table2[int])
+	ref, tbl := new(legacyTable[int]), new(Table[int])
 	for i, pfx := range tier1.routes4() {
 		ref.Insert(pfx, i)
 		tbl.Insert(pfx, i)

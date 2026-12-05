@@ -29,7 +29,7 @@ func sortedModel(m map[netip.Prefix]int) (pfxs []netip.Prefix, vals []int) {
 }
 
 // checkVersion compares a table with its model via AllSorted.
-func checkVersion(t *testing.T, name string, tbl *Table2[int], m map[netip.Prefix]int) {
+func checkVersion(t *testing.T, name string, tbl *Table[int], m map[netip.Prefix]int) {
 	t.Helper()
 	wantP, wantV := sortedModel(m)
 	i := 0
@@ -44,12 +44,12 @@ func checkVersion(t *testing.T, name string, tbl *Table2[int], m map[netip.Prefi
 	}
 }
 
-// TestTable2PersistVersions builds a chain of versions with random
+// TestTablePersistVersions builds a chain of versions with random
 // persistent operations and keeps snapshots of some versions. At the end
 // every snapshot must still match the model it had: older versions are
 // never changed by later persistent operations. Each new version must be
 // canonical.
-func TestTable2PersistVersions(t *testing.T) {
+func TestTablePersistVersions(t *testing.T) {
 	t.Parallel()
 	seeds, steps := uint64(8), 2000
 	if testing.Short() {
@@ -58,11 +58,11 @@ func TestTable2PersistVersions(t *testing.T) {
 
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 21))
-		tbl := new(Table2[int])
+		tbl := new(Table[int])
 		model := map[netip.Prefix]int{}
 
 		type snapshot struct {
-			tbl   *Table2[int]
+			tbl   *Table[int]
 			model map[netip.Prefix]int
 		}
 		var snaps []snapshot
@@ -95,7 +95,7 @@ func TestTable2PersistVersions(t *testing.T) {
 			if step%100 == 0 {
 				snaps = append(snaps, snapshot{tbl, maps.Clone(model)})
 
-				fresh := new(Table2[int])
+				fresh := new(Table[int])
 				for p, v := range model {
 					fresh.Insert(p, v)
 				}
@@ -111,11 +111,11 @@ func TestTable2PersistVersions(t *testing.T) {
 	}
 }
 
-// TestTable2PersistSharing: a persistent update copies only the path, the
+// TestTablePersistSharing: a persistent update copies only the path, the
 // rest is shared, the other IP version completely.
-func TestTable2PersistSharing(t *testing.T) {
+func TestTablePersistSharing(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	for i, pfx := range tier1.routes4()[:50_000] {
 		tbl.Insert(pfx, i)
 	}
@@ -164,9 +164,9 @@ func TestTable2PersistSharing(t *testing.T) {
 	}
 }
 
-// TestTable2PersistNoop: no-ops return the receiver without allocations.
-func TestTable2PersistNoop(t *testing.T) {
-	tbl := new(Table2[int])
+// TestTablePersistNoop: no-ops return the receiver without allocations.
+func TestTablePersistNoop(t *testing.T) {
+	tbl := new(Table[int])
 	for i, pfx := range tier1.routes4()[:10_000] {
 		tbl.Insert(pfx, i)
 	}
@@ -181,14 +181,14 @@ func TestTable2PersistNoop(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		fn   func() *Table2[int]
+		fn   func() *Table[int]
 	}{
-		{"DeletePersist missing", func() *Table2[int] { return tbl.DeletePersist(missing) }},
-		{"DeletePersist invalid", func() *Table2[int] { return tbl.DeletePersist(netip.Prefix{}) }},
-		{"InsertPersist invalid", func() *Table2[int] { return tbl.InsertPersist(netip.Prefix{}, 1) }},
-		{"ModifyPersist keep existing", func() *Table2[int] { pt, _, _ := tbl.ModifyPersist(existing, keep); return pt }},
-		{"ModifyPersist keep missing", func() *Table2[int] { pt, _, _ := tbl.ModifyPersist(missing, keep); return pt }},
-		{"ModifyPersist delete missing", func() *Table2[int] { pt, _, _ := tbl.ModifyPersist(missing, del); return pt }},
+		{"DeletePersist missing", func() *Table[int] { return tbl.DeletePersist(missing) }},
+		{"DeletePersist invalid", func() *Table[int] { return tbl.DeletePersist(netip.Prefix{}) }},
+		{"InsertPersist invalid", func() *Table[int] { return tbl.InsertPersist(netip.Prefix{}, 1) }},
+		{"ModifyPersist keep existing", func() *Table[int] { pt, _, _ := tbl.ModifyPersist(existing, keep); return pt }},
+		{"ModifyPersist keep missing", func() *Table[int] { pt, _, _ := tbl.ModifyPersist(missing, keep); return pt }},
+		{"ModifyPersist delete missing", func() *Table[int] { pt, _, _ := tbl.ModifyPersist(missing, del); return pt }},
 	} {
 		if got := tc.fn(); got != tbl {
 			t.Errorf("%s: returned a new table", tc.name)
@@ -199,9 +199,9 @@ func TestTable2PersistNoop(t *testing.T) {
 	}
 }
 
-func TestTable2PersistEmpty(t *testing.T) {
+func TestTablePersistEmpty(t *testing.T) {
 	t.Parallel()
-	var empty Table2[int]
+	var empty Table[int]
 
 	pt := empty.InsertPersist(mpp("10.0.0.0/8"), 1)
 	if pt.Size() != 1 || empty.Size() != 0 || empty.root4 != nil {
@@ -224,11 +224,11 @@ func TestTable2PersistEmpty(t *testing.T) {
 	}
 }
 
-// TestTable2ModifyPersistClone: with a Clone method the callback gets a
+// TestTableModifyPersistClone: with a Clone method the callback gets a
 // copy and may change it without affecting the receiver.
-func TestTable2ModifyPersistShared(t *testing.T) {
+func TestTableModifyPersistShared(t *testing.T) {
 	t.Parallel()
-	tbl := new(Table2[routeVal])
+	tbl := new(Table[routeVal])
 	hops := []string{"a"}
 	tbl.Insert(mpp("10.0.0.0/8"), routeVal{&hops})
 
@@ -264,19 +264,19 @@ func TestTable2ModifyPersistShared(t *testing.T) {
 	tbl.ModifyPersist(mpp("10.0.0.0/8"), func(old routeVal, _ bool) (routeVal, Op) { return old, Op(9) })
 }
 
-// TestTable2PersistConcurrent is the use case of the persistent updates:
+// TestTablePersistConcurrent is the use case of the persistent updates:
 // one writer publishes new versions with atomic.Pointer, readers look up
 // concurrently without locks. Run with -race: any change to a version
 // that readers may still hold is reported as a data race.
-func TestTable2PersistConcurrent(t *testing.T) {
+func TestTablePersistConcurrent(t *testing.T) {
 	t.Parallel()
 	// a fresh slice, appending to tier1.routes4()[:n] would overwrite the
 	// shared test data behind it
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:5_000]...), tier1.routes6()[:2_000]...)
 	probes := append(append([]netip.Addr{}, tier1.matchIP4()...), tier1.matchIP6()...)
 
-	var current atomic.Pointer[Table2[int]]
-	current.Store(new(Table2[int]))
+	var current atomic.Pointer[Table[int]]
+	current.Store(new(Table[int]))
 
 	var wg sync.WaitGroup
 	done := make(chan struct{})

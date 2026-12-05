@@ -13,10 +13,10 @@ import (
 
 // tableFromModel builds a table from the model, the prefixes inserted in
 // a random order.
-func tableFromModel(prng *rand.Rand, model map[netip.Prefix]int) *Table2[int] {
+func tableFromModel(prng *rand.Rand, model map[netip.Prefix]int) *Table[int] {
 	pfxs := slices.Collect(maps.Keys(model))
 	prng.Shuffle(len(pfxs), func(i, j int) { pfxs[i], pfxs[j] = pfxs[j], pfxs[i] })
-	tbl := new(Table2[int])
+	tbl := new(Table[int])
 	for _, p := range pfxs {
 		tbl.Insert(p, model[p])
 	}
@@ -32,9 +32,9 @@ func randomModel(prng *rand.Rand, n int) map[netip.Prefix]int {
 	return model
 }
 
-// TestTable2Equal: tables with the same content are equal, whatever the
+// TestTableEqual: tables with the same content are equal, whatever the
 // history; any difference in prefixes or values makes them unequal.
-func TestTable2Equal(t *testing.T) {
+func TestTableEqual(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(20) {
 		prng := rand.New(rand.NewPCG(seed, 99))
@@ -43,7 +43,7 @@ func TestTable2Equal(t *testing.T) {
 		a := tableFromModel(prng, model)
 
 		// b: other order, with extra prefixes inserted and deleted again
-		b := new(Table2[int])
+		b := new(Table[int])
 		extra := randomModel(prng, 100)
 		for p, v := range extra {
 			b.Insert(p, v)
@@ -95,11 +95,11 @@ func TestTable2Equal(t *testing.T) {
 		}
 	}
 
-	var empty1, empty2 Table2[int]
+	var empty1, empty2 Table[int]
 	if !empty1.Equal(&empty2) {
 		t.Fatal("empty tables not equal")
 	}
-	one := new(Table2[int])
+	one := new(Table[int])
 	one.Insert(mpp("10.0.0.0/8"), 1)
 	if one.Equal(&empty1) || empty1.Equal(one) {
 		t.Fatal("empty equals non-empty")
@@ -114,9 +114,9 @@ type eqVal struct {
 
 func (v eqVal) Equal(o eqVal) bool { return v.id == o.id }
 
-func TestTable2EqualMethod(t *testing.T) {
+func TestTableEqualMethod(t *testing.T) {
 	t.Parallel()
-	a, b := new(Table2[eqVal]), new(Table2[eqVal])
+	a, b := new(Table[eqVal]), new(Table[eqVal])
 	a.Insert(mpp("10.0.0.0/8"), eqVal{1, "a"})
 	b.Insert(mpp("10.0.0.0/8"), eqVal{1, "b"})
 	if !a.Equal(b) {
@@ -154,9 +154,9 @@ func longClusterModel(prng *rand.Rand, n int) map[netip.Prefix]int {
 	return model
 }
 
-// TestTable2OverlapsRandom: small clustered tables, so that both answers
+// TestTableOverlapsRandom: small clustered tables, so that both answers
 // are frequent and jumps meet nodes and other jumps.
-func TestTable2OverlapsRandom(t *testing.T) {
+func TestTableOverlapsRandom(t *testing.T) {
 	t.Parallel()
 	seeds := 3000
 	if testing.Short() {
@@ -186,8 +186,8 @@ func TestTable2OverlapsRandom(t *testing.T) {
 	}
 }
 
-// TestTable2OverlapsAgainstTable: real routes split into two tables.
-func TestTable2OverlapsAgainstTable(t *testing.T) {
+// TestTableOverlapsAgainstLegacy: real routes split into two tables.
+func TestTableOverlapsAgainstLegacy(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:200_000]...), tier1.routes6()[:50_000]...)
 	routes = append(routes, hostPairs6()[:20_000]...)
@@ -196,8 +196,8 @@ func TestTable2OverlapsAgainstTable(t *testing.T) {
 	for round := range 50 {
 		// two small random selections, so that the answer varies
 		size := 1 + prng.IntN(200)
-		a1, b1 := new(Table[int]), new(Table[int])
-		a2, b2 := new(Table2[int]), new(Table2[int])
+		a1, b1 := new(legacyTable[int]), new(legacyTable[int])
+		a2, b2 := new(Table[int]), new(Table[int])
 		for i := range size {
 			p, q := routes[prng.IntN(len(routes))], routes[prng.IntN(len(routes))]
 			a1.Insert(p, i)
@@ -215,18 +215,18 @@ func TestTable2OverlapsAgainstTable(t *testing.T) {
 			{"Overlaps6", a1.Overlaps6(b1), a2.Overlaps6(b2)},
 		} {
 			if f.t1 != f.t2 {
-				t.Fatalf("round %d: %s = %v, Table %v", round, f.name, f.t2, f.t1)
+				t.Fatalf("round %d: %s = %v, legacy %v", round, f.name, f.t2, f.t1)
 			}
 		}
 	}
 
 	// the big tables against each other and against parts of themselves
-	t1, t2 := new(Table[int]), new(Table2[int])
+	t1, t2 := new(legacyTable[int]), new(Table[int])
 	for i, p := range routes {
 		t1.Insert(p, i)
 		t2.Insert(p, i)
 	}
-	small := new(Table2[int])
+	small := new(Table[int])
 	small.Insert(mpp("2001:db8::/32"), 1) // documentation prefix, not routed
 	if t2.Overlaps(small) {
 		t.Fatal("tier1 overlaps 2001:db8::/32")
@@ -236,10 +236,10 @@ func TestTable2OverlapsAgainstTable(t *testing.T) {
 	}
 }
 
-func TestTable2OverlapsEdgeCases(t *testing.T) {
+func TestTableOverlapsEdgeCases(t *testing.T) {
 	t.Parallel()
-	mk := func(ss ...string) *Table2[int] {
-		tbl := new(Table2[int])
+	mk := func(ss ...string) *Table[int] {
+		tbl := new(Table[int])
 		for i, s := range ss {
 			tbl.Insert(mpp(s), i)
 		}
@@ -281,9 +281,9 @@ func TestTable2OverlapsEdgeCases(t *testing.T) {
 	}
 }
 
-// TestTable2Union: in place, persistent and in a transaction, against the
+// TestTableUnion: in place, persistent and in a transaction, against the
 // model; values of o win.
-func TestTable2Union(t *testing.T) {
+func TestTableUnion(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(20) {
 		prng := rand.New(rand.NewPCG(seed, 121))
@@ -320,9 +320,9 @@ func TestTable2Union(t *testing.T) {
 	}
 
 	// trivial cases
-	a := new(Table2[int])
+	a := new(Table[int])
 	a.Insert(mpp("10.0.0.0/8"), 1)
-	var empty Table2[int]
+	var empty Table[int]
 	if a.UnionPersist(&empty) != a || a.UnionPersist(a) != a {
 		t.Fatal("UnionPersist with an empty table or itself must return the receiver")
 	}
