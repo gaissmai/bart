@@ -46,9 +46,12 @@
 package bart
 
 import (
-	// Inlining: the generic code of internal/nodes is compiled in this
-	// package, where Table instantiates it. Without the direct import of
-	// bitset the compiler does not inline the BitSet256 methods into it,
-	// e.g. in AggregatePersist. TestInlinedHotPath fails without it.
+	// Inlining: without the direct import of bitset the compiler does not
+	// inline the BitSet256 methods that bart reaches through the sparse
+	// arrays and internal/nodes: Overlaps in Table.Contains, AndTop in
+	// Table.Lookup, Test in nodes.Find and more. That holds for the code
+	// compiled here and for the generic code compiled in the packages of
+	// the users, e.g. for Table[int] (Go 1.24). TestInlinedHotPath fails
+	// without it.
 	_ "github.com/gaissmai/bart/internal/bitset"
 )
