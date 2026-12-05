@@ -286,6 +286,50 @@ func (a *Array256[T]) DeleteAt(i uint8) (value T, exists bool) {
 	return value, true
 }
 
+// DeleteMany removes the values at all indices in set from the sparse
+// array, in one pass: the remaining items are compacted once and the rank
+// cache is updated. Indices in set that are not present are ignored.
+//
+// For many deletions this is O(n) instead of O(n) per deletion with
+// DeleteAt, which shifts the items each time.
+func (a *Array256[T]) DeleteMany(set *bitset.BitSet256) {
+	del := a.And(set)
+	if del.IsEmpty() {
+		return
+	}
+
+	// Walk the set bits of the array in index order, they correspond to
+	// the items in order; keep the items whose index is not deleted.
+	var zero T
+	kept := 0
+	pos := 0
+	for i, ok := a.FirstSet(); ok; i, ok = a.NextSet(i + 1) {
+		if !del.Test(i) {
+			a.items[kept] = a.items[pos]
+			kept++
+		}
+		pos++
+		if i == 255 {
+			break
+		}
+	}
+
+	// clear the tail, the deleted values must not be kept alive
+	for j := kept; j < len(a.items); j++ {
+		a.items[j] = zero
+	}
+	a.items = a.items[:kept]
+
+	// clear the bits and update the rank cache, per deleted index
+	a.BitSet256 = a.Xor(&del)
+	for i, ok := del.FirstSet(); ok; i, ok = del.NextSet(i + 1) {
+		a.decrCum(i)
+		if i == 255 {
+			break
+		}
+	}
+}
+
 // insertItem inserts a new element at the given index position i in the items slice,
 // shifting all following elements one position to the right to make space.
 //

@@ -9,6 +9,8 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/bitset"
 )
 
 // #####################################################
@@ -579,5 +581,44 @@ func TestRandomOps(t *testing.T) {
 
 			assertMatches(t, a, want)
 		})
+	}
+}
+
+// TestDeleteMany compares DeleteMany with DeleteAt one by one, for random
+// arrays and random sets, including indices that are not present.
+func TestDeleteMany(t *testing.T) {
+	t.Parallel()
+	prng := rand.New(rand.NewPCG(42, 42))
+	for range 2000 {
+		var a, b Array256[int]
+		for range prng.IntN(257) {
+			i := uint8(prng.IntN(256))
+			a.InsertAt(i, int(i))
+			b.InsertAt(i, int(i))
+		}
+		var set bitset.BitSet256
+		for range prng.IntN(257) {
+			set.Set(uint8(prng.IntN(256)))
+		}
+
+		a.DeleteMany(&set)
+		for i, ok := set.FirstSet(); ok; i, ok = set.NextSet(i + 1) {
+			b.DeleteAt(i)
+			if i == 255 {
+				break
+			}
+		}
+
+		if a.BitSet256 != b.BitSet256 || a.cum != b.cum || !slices.Equal(a.items, b.items) {
+			t.Fatalf("DeleteMany differs from DeleteAt:\n%v %v %v\n%v %v %v", a.BitSet256, a.cum, a.items, b.BitSet256, b.cum, b.items)
+		}
+		// rank0 and Get still consistent
+		for i := range 256 {
+			va, oka := a.Get(uint8(i))
+			vb, okb := b.Get(uint8(i))
+			if va != vb || oka != okb {
+				t.Fatalf("Get(%d) differs after DeleteMany", i)
+			}
+		}
 	}
 }

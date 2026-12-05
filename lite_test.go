@@ -4,6 +4,7 @@
 package bart
 
 import (
+	"iter"
 	"maps"
 	"math/rand/v2"
 	"net/netip"
@@ -207,5 +208,142 @@ func TestLiteAggregateShared(t *testing.T) {
 	}
 	if shared.Size() != 5 {
 		t.Fatalf("Aggregate changed a table sharing nodes: size %d", shared.Size())
+	}
+}
+
+// aggregateReference is the reference for Lite.Aggregate: the aggregated
+// prefixes of tbl, computed on its prefixes in CIDR order, rebuilt as new
+// Lite table.
+func aggregateReference(lite *Lite) *Lite {
+	ref := new(Lite)
+	for _, seq := range []iter.Seq2[netip.Prefix, struct{}]{lite.tbl.AllSorted4(), lite.tbl.AllSorted6()} {
+		for _, pfx := range aggregateSorted(seq, lite.Size()) {
+			ref.Insert(pfx)
+		}
+	}
+	return ref
+}
+
+// aggregateSorted returns the aggregated prefixes of seq, which must be in
+// canonical CIDR order, see Lite.Aggregate. size is the number of prefixes
+// in seq, the result is often much smaller.
+//
+// One pass with a stack of disjoint prefixes in CIDR order:
+//
+//   - In CIDR order a supernet comes before its subnets, and everything
+//     between them is inside the supernet as well. So a prefix covered by
+//     any kept prefix is covered by the top of the stack: skip it.
+//   - Otherwise push it. While the two top prefixes are siblings, replace
+//     them by their parent; the parent may again be the sibling of the
+//     prefix below.
+func aggregateSorted(seq iter.Seq2[netip.Prefix, struct{}], size int) []netip.Prefix {
+	// Not the full size: real tables aggregate to a fraction, a full sized
+	// buffer would cost more to allocate and clear than growing.
+	stack := make([]netip.Prefix, 0, min(size, 4096))
+	for pfx := range seq {
+		if n := len(stack); n > 0 {
+			top := stack[n-1]
+			if top.Bits() <= pfx.Bits() && top.Contains(pfx.Addr()) {
+				continue // covered
+			}
+		}
+
+		stack = append(stack, pfx)
+		for n := len(stack); n >= 2; n = len(stack) {
+			parent, ok := siblingsParent(stack[n-2], stack[n-1])
+			if !ok {
+				break
+			}
+			stack[n-2] = parent
+			stack = stack[:n-1]
+		}
+	}
+	return stack
+}
+
+// siblingsParent returns the parent of a and b if they are the two halves
+// of it: same length > 0, same parent, different prefixes.
+func siblingsParent(a, b netip.Prefix) (netip.Prefix, bool) {
+	bits := a.Bits()
+	if bits == 0 || bits != b.Bits() || a == b {
+		return netip.Prefix{}, false
+	}
+	// equal length and different: siblings if b lies in the parent of a
+	parent, _ := a.Addr().Prefix(bits - 1)
+	return parent, parent.Contains(b.Addr())
+}
+
+// TestLiteAggregateAgainstReference: the structural Aggregate against the
+// reference on the sorted prefixes, for clustered tables with many jumps,
+// nested prefixes and sibling pairs: same prefixes, same canonical trie,
+// correct size, shared tables unchanged.
+func TestLiteAggregateAgainstReference(t *testing.T) {
+	t.Parallel()
+	seeds := 3000
+	if testing.Short() {
+		seeds = 500
+	}
+	for seed := range seeds {
+		prng := rand.New(rand.NewPCG(uint64(seed), 141))
+		lite := new(Lite)
+		n := 1 + prng.IntN(60)
+		for range n {
+			// mostly long prefixes from a tiny alphabet: many siblings
+			a := clusterAddr(prng, prng.IntN(2) == 0)
+			bits := a.BitLen() - prng.IntN(a.BitLen()/4+1)
+			if prng.IntN(10) == 0 {
+				bits = prng.IntN(a.BitLen() + 1)
+			}
+			pfx, _ := a.Prefix(bits)
+			lite.Insert(pfx)
+			// often add the sibling as well
+			if bits > 0 && prng.IntN(2) == 0 {
+				sib, _ := a.Prefix(bits)
+				addr := sib.Addr().AsSlice()
+				addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
+				s, _ := netip.AddrFromSlice(addr)
+				lite.Insert(netip.PrefixFrom(s, bits))
+			}
+		}
+
+		want := aggregateReference(lite)
+		shared := lite.InsertPersist(mpp("0.0.0.0/32")) // shares nodes with lite
+		sharedDump := shared.tbl.dumpString()
+
+		lite.Aggregate()
+
+		if !lite.Equal(want) {
+			t.Fatalf("seed %d: Aggregate differs from the reference:\n got %v\nwant %v",
+				seed, slices.Collect(lite.AllSorted()), slices.Collect(want.AllSorted()))
+		}
+		if lite.tbl.dumpString() != want.tbl.dumpString() {
+			t.Fatalf("seed %d: Aggregate: structure not canonical", seed)
+		}
+		if lite.Size() != want.Size() || lite.Size4() != want.Size4() {
+			t.Fatalf("seed %d: Aggregate: size %d, want %d", seed, lite.Size(), want.Size())
+		}
+		if shared.tbl.dumpString() != sharedDump {
+			t.Fatalf("seed %d: Aggregate changed a table sharing nodes", seed)
+		}
+
+		// idempotent, and nothing to do means no copy
+		root4, root6 := lite.tbl.root4, lite.tbl.root6
+		lite.Aggregate()
+		if lite.tbl.root4 != root4 || lite.tbl.root6 != root6 {
+			t.Fatalf("seed %d: second Aggregate changed the trie", seed)
+		}
+	}
+}
+
+func TestLiteAggregateTier1(t *testing.T) {
+	t.Parallel()
+	lite := new(Lite)
+	for _, pfx := range append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...) {
+		lite.Insert(pfx)
+	}
+	want := aggregateReference(lite)
+	lite.Aggregate()
+	if !lite.Equal(want) || lite.Size() != want.Size() {
+		t.Fatalf("Aggregate on tier1: %d prefixes, reference %d", lite.Size(), want.Size())
 	}
 }

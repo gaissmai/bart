@@ -7,8 +7,6 @@ import (
 	"io"
 	"iter"
 	"net/netip"
-
-	"github.com/gaissmai/bart/internal/nodes"
 )
 
 // Lite is a routing table without payload, for IP ACLs (access control
@@ -277,82 +275,19 @@ func (l *Lite) String() string {
 // Aggregation keeps the results of Contains and Lookup, but not the stored
 // prefixes: Get, Size, Subnets and Supernets see the aggregated ones.
 //
-// Aggregate builds the aggregated trie anew and replaces the content of l
-// with it. Other tables that shared nodes with l stay unchanged.
+// The trie is aggregated node by node, nodes that change are copied, see
+// AggregatePersist in internal/nodes. Other tables that shared nodes with l
+// stay unchanged.
 func (l *Lite) Aggregate() {
 	for _, is4 := range []bool{true, false} {
-		seq := l.tbl.root(is4).AllSorted(is4)
-		size := l.tbl.size4
-		if !is4 {
-			size = l.tbl.size6
-		}
-
-		agg := aggregateSorted(seq, size)
-		if len(agg) == size {
-			continue // nothing to aggregate, keep the trie
-		}
-
-		// a fresh trie, built in place: nobody else sees it yet
-		root := new(nodes.Node[struct{}])
-		for _, pfx := range agg {
-			root.Insert(pfx, struct{}{})
-		}
+		root, size := l.tbl.root(is4).AggregatePersist(is4)
 		*l.tbl.rootPtr(is4) = root
 		if is4 {
-			l.tbl.size4 = len(agg)
+			l.tbl.size4 = size
 		} else {
-			l.tbl.size6 = len(agg)
+			l.tbl.size6 = size
 		}
 	}
-}
-
-// aggregateSorted returns the aggregated prefixes of seq, which must be in
-// canonical CIDR order, see Lite.Aggregate. size is the number of prefixes
-// in seq, the result is often much smaller.
-//
-// One pass with a stack of disjoint prefixes in CIDR order:
-//
-//   - In CIDR order a supernet comes before its subnets, and everything
-//     between them is inside the supernet as well. So a prefix covered by
-//     any kept prefix is covered by the top of the stack: skip it.
-//   - Otherwise push it. While the two top prefixes are siblings, replace
-//     them by their parent; the parent may again be the sibling of the
-//     prefix below.
-func aggregateSorted(seq iter.Seq2[netip.Prefix, struct{}], size int) []netip.Prefix {
-	// Not the full size: real tables aggregate to a fraction, a full sized
-	// buffer would cost more to allocate and clear than growing.
-	stack := make([]netip.Prefix, 0, min(size, 4096))
-	for pfx := range seq {
-		if n := len(stack); n > 0 {
-			top := stack[n-1]
-			if top.Bits() <= pfx.Bits() && top.Contains(pfx.Addr()) {
-				continue // covered
-			}
-		}
-
-		stack = append(stack, pfx)
-		for n := len(stack); n >= 2; n = len(stack) {
-			parent, ok := siblingsParent(stack[n-2], stack[n-1])
-			if !ok {
-				break
-			}
-			stack[n-2] = parent
-			stack = stack[:n-1]
-		}
-	}
-	return stack
-}
-
-// siblingsParent returns the parent of a and b if they are the two halves
-// of it: same length > 0, same parent, different prefixes.
-func siblingsParent(a, b netip.Prefix) (netip.Prefix, bool) {
-	bits := a.Bits()
-	if bits == 0 || bits != b.Bits() || a == b {
-		return netip.Prefix{}, false
-	}
-	// equal length and different: siblings if b lies in the parent of a
-	parent, _ := a.Addr().Prefix(bits - 1)
-	return parent, parent.Contains(b.Addr())
 }
 
 // dropSeq2 converts a Seq2[netip.Prefix, V] into a Seq[netip.Prefix] by

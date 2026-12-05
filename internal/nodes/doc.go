@@ -248,6 +248,21 @@
 // subtree. If the shallower side meets a jump of its own that goes even
 // deeper, the roles change. At equal depth the parallel walk goes on.
 //
+// # Aggregation
+//
+// AggregatePersist, for Lite.Aggregate, works bottom up on the node level,
+// as the aggregation of the former Lite: per node, prefixes and slots
+// covered by a prefix of the table are removed with the allot tables, and
+// aligned pairs of sibling prefixes or fringes are merged with
+// BitSet256.AlignedPairs. A node that shrinks to a single entry is replaced
+// in its parent slot by lastEntry, as after a Delete, so the structure
+// stays canonical across jumps, leaves and fringes.
+//
+// It copies only the nodes that change, the rest is shared with the
+// original trie. A change below is detected by the returned pointer, so it
+// needs a copying writer; in place it could not tell which slots to
+// repair.
+//
 // # Debugging
 //
 // Node.Stats collects structural statistics (counts, distribution by depth,

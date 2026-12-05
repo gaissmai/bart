@@ -14,8 +14,8 @@
   with internal path compression, an API without values. On real tables it
   needs about 3% more memory and `Contains` is a few percent slower; on long
   common paths, e.g. IPv6 host routes, it needs up to 7x less memory and is
-  much faster. `Lite.Aggregate` builds the aggregated trie anew, tables
-  sharing nodes with the receiver stay unchanged.
+  much faster. `Lite.Aggregate` copies the nodes it changes, tables sharing
+  nodes with the receiver stay unchanged.
 - `AllSorted`, `Subnets` and `Fprint` order the prefixes of a node with a
   precomputed rank table instead of sorting, about 30% faster.
 - All tables now use a rank cache in the sparse arrays of their nodes, so that
