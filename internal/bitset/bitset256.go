@@ -307,8 +307,10 @@ func (b *BitSet256) Bits() []uint8 {
 //
 //nolint:gosec  // G115: integer overflow conversion int -> uint8
 func (b *BitSet256) AndTop(c *BitSet256) (top uint8, ok bool) {
-	// optimized by unrolling the check of the top word, ~15% faster.
-	// (The plain loop is inlinable too, cost 42 against 67, Go 1.24.)
+	// The check of the top word is unrolled for the CPU, not for the
+	// compiler: no loop counter and one branch less before the first
+	// decision, ~15% faster. It makes the function larger, inline cost 67
+	// instead of 42 for the plain loop (Go 1.24), still below the limit.
 	if w := b[3] & c[3]; w != 0 {
 		return uint8(191 + bits.Len64(w)), true
 	}
