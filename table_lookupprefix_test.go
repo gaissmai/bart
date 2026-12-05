@@ -7,26 +7,15 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"testing"
-)
 
-// modelLookupPrefix is the reference for LookupPrefixLPM: the longest
-// prefix in the model that covers the whole prefix pfx.
-func modelLookupPrefix(model map[netip.Prefix]int, pfx netip.Prefix) (lpm netip.Prefix, val int, ok bool) {
-	pfx = pfx.Masked()
-	best := -1
-	for p, v := range model {
-		if p.Bits() <= pfx.Bits() && p.Contains(pfx.Addr()) && p.Bits() > best {
-			best, lpm, val, ok = p.Bits(), p, v, true
-		}
-	}
-	return lpm, val, ok
-}
+	"github.com/gaissmai/bart/internal/tests/golden"
+)
 
 // checkLookupPrefix compares LookupPrefix and LookupPrefixLPM with the
 // model for pfx.
-func checkLookupPrefix(t *testing.T, tbl *Table[int], model map[netip.Prefix]int, pfx netip.Prefix) {
+func checkLookupPrefix(t *testing.T, tbl *Table[int], model golden.Table[int], pfx netip.Prefix) {
 	t.Helper()
-	wp, wv, wok := modelLookupPrefix(model, pfx)
+	wp, wv, wok := model.LookupPrefixLPM(pfx)
 	if gp, gv, gok := tbl.LookupPrefixLPM(pfx); gp != wp || gv != wv || gok != wok {
 		t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", pfx, gp, gv, gok, wp, wv, wok)
 	}
@@ -47,7 +36,7 @@ func TestTableLookupPrefixRandom(t *testing.T) {
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 66))
 		tbl := new(Table[int])
-		model := map[netip.Prefix]int{}
+		model := golden.Table[int]{}
 		var stored []netip.Prefix
 
 		for i := range 300 {
@@ -114,7 +103,7 @@ func TestTableLookupPrefixMapped(t *testing.T) {
 	t.Parallel()
 	routes := mapRoutes4in6(tier1.routes4()[:20_000])
 	tbl := new(Table[int])
-	model := map[netip.Prefix]int{}
+	model := golden.Table[int]{}
 	for i, pfx := range routes {
 		tbl.Insert(pfx, i)
 		model[pfx] = i
@@ -145,7 +134,7 @@ func TestTableLookupPrefixEdgeCases(t *testing.T) {
 	}
 
 	tbl := new(Table[int])
-	model := map[netip.Prefix]int{}
+	model := golden.Table[int]{}
 	for i, s := range []string{
 		"0.0.0.0/0",
 		"10.0.0.0/8",     // fringe

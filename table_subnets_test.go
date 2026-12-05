@@ -4,45 +4,20 @@
 package bart
 
 import (
-	"cmp"
 	"math/rand/v2"
 	"net/netip"
 	"slices"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
 )
 
-// modelSupernets: all stored prefixes covering the query, longest first.
-func modelSupernets(model map[netip.Prefix]int, pfx netip.Prefix) []pv {
-	pfx = pfx.Masked()
-	var out []pv
-	for p, v := range model {
-		if p.Bits() <= pfx.Bits() && p.Contains(pfx.Addr()) {
-			out = append(out, pv{p, v})
-		}
-	}
-	slices.SortFunc(out, func(a, b pv) int { return cmp.Compare(b.pfx.Bits(), a.pfx.Bits()) })
-	return out
-}
-
-// modelSubnets: all stored prefixes covered by the query, in CIDR order.
-func modelSubnets(model map[netip.Prefix]int, pfx netip.Prefix) []pv {
-	pfx = pfx.Masked()
-	var out []pv
-	for p, v := range model {
-		if p.Bits() >= pfx.Bits() && pfx.Contains(p.Addr()) {
-			out = append(out, pv{p, v})
-		}
-	}
-	slices.SortFunc(out, func(a, b pv) int { return cmpCIDR(a.pfx, b.pfx) })
-	return out
-}
-
-func checkSuperSub(t *testing.T, tbl *Table[int], model map[netip.Prefix]int, pfx netip.Prefix) {
+func checkSuperSub(t *testing.T, tbl *Table[int], model golden.Table[int], pfx netip.Prefix) {
 	t.Helper()
-	if got, want := collect(tbl.Supernets(pfx)), modelSupernets(model, pfx); !slices.Equal(got, want) {
+	if got, want := collect(tbl.Supernets(pfx)), withValues(model, model.Supernets(pfx)); !slices.Equal(got, want) {
 		t.Fatalf("Supernets(%v):\n got %v\nwant %v", pfx, got, want)
 	}
-	if got, want := collect(tbl.Subnets(pfx)), modelSubnets(model, pfx); !slices.Equal(got, want) {
+	if got, want := collect(tbl.Subnets(pfx)), withValues(model, model.Subnets(pfx)); !slices.Equal(got, want) {
 		t.Fatalf("Subnets(%v):\n got %v\nwant %v", pfx, got, want)
 	}
 }
@@ -58,7 +33,7 @@ func TestTableSuperSubRandom(t *testing.T) {
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 77))
 		tbl := new(Table[int])
-		model := map[netip.Prefix]int{}
+		model := golden.Table[int]{}
 		var stored []netip.Prefix
 		for i := range 300 {
 			pfx := clusterPfx(prng)
@@ -132,7 +107,7 @@ func TestTableSuperSubEdgeCases(t *testing.T) {
 	}
 
 	tbl := new(Table[int])
-	model := map[netip.Prefix]int{}
+	model := golden.Table[int]{}
 	for i, s := range []string{
 		"0.0.0.0/0", "10.0.0.0/8", "10.1.0.0/16", "10.1.2.0/23", "10.1.2.128/25",
 		"10.1.3.0/24", "10.2.0.0/16", "192.168.1.1/32", "172.16.0.0/12",
@@ -198,16 +173,6 @@ func TestTableSuperSubAllocs(t *testing.T) {
 	}
 }
 
-// modelOverlapsPrefix: any stored prefix shares an address with pfx.
-func modelOverlapsPrefix(model map[netip.Prefix]int, pfx netip.Prefix) bool {
-	for p := range model {
-		if p.Overlaps(pfx) {
-			return true
-		}
-	}
-	return false
-}
-
 func TestTableOverlapsPrefixRandom(t *testing.T) {
 	t.Parallel()
 	seeds := uint64(20)
@@ -217,7 +182,7 @@ func TestTableOverlapsPrefixRandom(t *testing.T) {
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 88))
 		tbl := new(Table[int])
-		model := map[netip.Prefix]int{}
+		model := golden.Table[int]{}
 		var stored []netip.Prefix
 		// few prefixes, so that the answer is often false
 		for i := range 40 {
@@ -233,7 +198,7 @@ func TestTableOverlapsPrefixRandom(t *testing.T) {
 
 		check := func(q netip.Prefix) {
 			t.Helper()
-			if got, want := tbl.OverlapsPrefix(q), modelOverlapsPrefix(model, q); got != want {
+			if got, want := tbl.OverlapsPrefix(q), model.OverlapsPrefix(q); got != want {
 				t.Fatalf("seed %d: OverlapsPrefix(%v) = %v, want %v", seed, q, got, want)
 			}
 			// the definition: LookupPrefix finds or Subnets yields
@@ -294,7 +259,7 @@ func TestTableOverlapsPrefixEdgeCases(t *testing.T) {
 	}
 
 	tbl := new(Table[int])
-	model := map[netip.Prefix]int{}
+	model := golden.Table[int]{}
 	for i, s := range []string{
 		"10.1.0.0/16", "10.1.2.128/25", "192.168.1.1/32", "172.16.0.0/12",
 		// the jump from depth 4 to depth 9
@@ -318,7 +283,7 @@ func TestTableOverlapsPrefixEdgeCases(t *testing.T) {
 		"2a00:1:2:3:6::/80", // at the target, disjoint
 	} {
 		q := netip.MustParsePrefix(s)
-		if got, want := tbl.OverlapsPrefix(q), modelOverlapsPrefix(model, q); got != want {
+		if got, want := tbl.OverlapsPrefix(q), model.OverlapsPrefix(q); got != want {
 			t.Errorf("OverlapsPrefix(%v) = %v, want %v", q, got, want)
 		}
 	}
@@ -331,7 +296,7 @@ func TestTableAll(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:50_000]...), tier1.routes6()[:20_000]...)
 	tbl := new(Table[int])
-	model := map[netip.Prefix]int{}
+	model := golden.Table[int]{}
 	for i, pfx := range routes {
 		tbl.Insert(pfx, i)
 		model[pfx] = i

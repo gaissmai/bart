@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
 )
 
 func TestTableGet(t *testing.T) {
@@ -123,7 +125,7 @@ func TestTableModifyRandom(t *testing.T) {
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 11))
 		tbl := new(Table[int])
-		model := map[netip.Prefix]int{}
+		model := golden.Table[int]{}
 
 		for step := range steps {
 			pfx := clusterPfx(prng)
@@ -156,7 +158,7 @@ func TestTableModifyRandom(t *testing.T) {
 			}
 			for range 100 {
 				ip := clusterAddr(prng, prng.IntN(2) == 0)
-				wv, wok := modelLookup(model, ip)
+				wv, wok := model.Lookup(ip)
 				if gv, gok := tbl.Lookup(ip); gv != wv || gok != wok {
 					t.Fatalf("seed %d step %d: Lookup(%v) = %d,%v, want %d,%v", seed, step, ip, gv, gok, wv, wok)
 				}

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
 )
 
 // TestTxnRandom runs random transactions against a model: the base table
@@ -26,7 +28,7 @@ func TestTxnRandom(t *testing.T) {
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 55))
 		tbl := new(Table[int])
-		model := map[netip.Prefix]int{}
+		model := golden.Table[int]{}
 
 		for round := range 5 {
 			baseModel := maps.Clone(model)
@@ -63,7 +65,7 @@ func TestTxnRandom(t *testing.T) {
 					}
 					for range 50 {
 						ip := clusterAddr(prng, prng.IntN(2) == 0)
-						wv, wok := modelLookup(model, ip)
+						wv, wok := model.Lookup(ip)
 						if gv, gok := tx.Lookup(ip); gv != wv || gok != wok {
 							t.Fatalf("seed %d round %d: tx.Lookup(%v) = %d,%v, want %d,%v", seed, round, ip, gv, gok, wv, wok)
 						}
@@ -71,7 +73,7 @@ func TestTxnRandom(t *testing.T) {
 							t.Fatalf("seed %d round %d: tx.Contains(%v) wrong", seed, round, ip)
 						}
 						q := clusterPfx(prng)
-						wp, wv, wok := modelLookupPrefix(model, q)
+						wp, wv, wok := model.LookupPrefixLPM(q)
 						if gp, gv, gok := tx.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
 							t.Fatalf("seed %d round %d: tx.LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", seed, round, q, gp, gv, gok, wp, wv, wok)
 						}

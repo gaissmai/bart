@@ -10,6 +10,8 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
 )
 
 // Helpers shared by the tests and benchmarks of the package: short forms,
@@ -34,18 +36,6 @@ var mpp = func(s string) netip.Prefix {
 		return pfx
 	}
 	panic(fmt.Sprintf("%s is not canonicalized as %s", s, pfx.Masked()))
-}
-
-// tests for deep copies with Clone method
-type MyInt int
-
-// implement the Clone method
-func (i *MyInt) Clone() *MyInt {
-	if i == nil {
-		return i
-	}
-	a := *i
-	return &a
 }
 
 func mustPanic(t *testing.T, name string, fn func()) {
@@ -186,4 +176,14 @@ func randomAddrIn(prng *rand.Rand, pfx netip.Prefix) netip.Addr {
 		return addr.Unmap()
 	}
 	return addr
+}
+
+// withValues pairs the prefixes with their values in model, to compare the
+// prefix lists of golden.Table with collected iterator results.
+func withValues(model golden.Table[int], pfxs []netip.Prefix) []pv {
+	out := make([]pv, 0, len(pfxs))
+	for _, p := range pfxs {
+		out = append(out, pv{p, model[p]})
+	}
+	return out
 }

@@ -27,7 +27,7 @@ func tableFromModel(prng *rand.Rand, model map[netip.Prefix]int) *Table[int] {
 
 // randomModel returns n clustered prefixes with values.
 func randomModel(prng *rand.Rand, n int) map[netip.Prefix]int {
-	model := map[netip.Prefix]int{}
+	model := golden.Table[int]{}
 	for i := range n {
 		model[clusterPfx(prng)] = i
 	}
@@ -130,23 +130,11 @@ func TestTableEqualMethod(t *testing.T) {
 	}
 }
 
-// modelOverlaps: any pair of prefixes from both models overlaps.
-func modelOverlaps(a, b map[netip.Prefix]int) bool {
-	for p := range a {
-		for q := range b {
-			if p.Overlaps(q) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // longClusterModel is like randomModel, but with prefixes of at least half
 // the address length: same tiny octet alphabet, so long common paths and
 // many jumps, but fewer short prefixes that overlap everything.
 func longClusterModel(prng *rand.Rand, n int) map[netip.Prefix]int {
-	model := map[netip.Prefix]int{}
+	model := golden.Table[int]{}
 	for i := range n {
 		a := clusterAddr(prng, prng.IntN(2) == 0)
 		bits := a.BitLen()/2 + prng.IntN(a.BitLen()/2+1)
@@ -171,7 +159,7 @@ func TestTableOverlapsRandom(t *testing.T) {
 		mb := longClusterModel(prng, 1+prng.IntN(12))
 		a, b := tableFromModel(prng, ma), tableFromModel(prng, mb)
 
-		want := modelOverlaps(ma, mb)
+		want := golden.Table[int](ma).Overlaps(mb)
 		if want {
 			hits++
 		}

@@ -9,6 +9,8 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
 )
 
 // TestLiteRandom runs random operations on Lite against a set model,
@@ -18,7 +20,7 @@ func TestLiteRandom(t *testing.T) {
 	for seed := range uint64(10) {
 		prng := rand.New(rand.NewPCG(seed, 131))
 		lite := new(Lite)
-		model := map[netip.Prefix]int{} // value unused, for the shared helpers
+		model := golden.Table[int]{} // value unused, for the shared helpers
 
 		check := func(where string) {
 			t.Helper()
@@ -36,28 +38,22 @@ func TestLiteRandom(t *testing.T) {
 			}
 			for range 100 {
 				ip := clusterAddr(prng, prng.IntN(2) == 0)
-				_, want := modelLookup(model, ip)
+				_, want := model.Lookup(ip)
 				if lite.Contains(ip) != want || lite.Lookup(ip) != want {
 					t.Fatalf("seed %d %s: Contains(%v) wrong", seed, where, ip)
 				}
 				q := clusterPfx(prng)
-				wp, _, wok := modelLookupPrefix(model, q)
+				wp, _, wok := model.LookupPrefixLPM(q)
 				if gp, gok := lite.LookupPrefixLPM(q); gp != wp || gok != wok || lite.LookupPrefix(q) != wok {
 					t.Fatalf("seed %d %s: LookupPrefixLPM(%v) = %v,%v, want %v,%v", seed, where, q, gp, gok, wp, wok)
 				}
 				if _, in := model[q]; lite.Get(q) != in {
 					t.Fatalf("seed %d %s: Get(%v) wrong", seed, where, q)
 				}
-				if lite.OverlapsPrefix(q) != modelOverlapsPrefix(model, q) {
+				if lite.OverlapsPrefix(q) != model.OverlapsPrefix(q) {
 					t.Fatalf("seed %d %s: OverlapsPrefix(%v) wrong", seed, where, q)
 				}
-				var wantSup, wantSub []netip.Prefix
-				for _, e := range modelSupernets(model, q) {
-					wantSup = append(wantSup, e.pfx)
-				}
-				for _, e := range modelSubnets(model, q) {
-					wantSub = append(wantSub, e.pfx)
-				}
+				wantSup, wantSub := model.Supernets(q), model.Subnets(q)
 				if got := slices.Collect(lite.Supernets(q)); !slices.Equal(got, wantSup) {
 					t.Fatalf("seed %d %s: Supernets(%v) wrong", seed, where, q)
 				}
@@ -141,7 +137,7 @@ func TestLiteRandom(t *testing.T) {
 				t.Fatalf("seed %d: tx.Get(%v) wrong", seed, p)
 			}
 			ip := clusterAddr(prng, prng.IntN(2) == 0)
-			if _, want := modelLookup(txModel, ip); tx.Contains(ip) != want {
+			if _, want := txModel.Lookup(ip); tx.Contains(ip) != want {
 				t.Fatalf("seed %d: tx.Contains(%v) wrong", seed, ip)
 			}
 		}
@@ -155,13 +151,13 @@ func TestLiteRandom(t *testing.T) {
 
 		// union, overlaps, equal
 		other := new(Lite)
-		otherModel := map[netip.Prefix]int{}
+		otherModel := golden.Table[int]{}
 		for range 50 {
 			p := clusterPfx(prng)
 			other.Insert(p)
 			otherModel[p] = 0
 		}
-		if got, want := lite.Overlaps(other), modelOverlaps(model, otherModel); got != want {
+		if got, want := lite.Overlaps(other), model.Overlaps(otherModel); got != want {
 			t.Fatalf("seed %d: Overlaps = %v, want %v", seed, got, want)
 		}
 		u := lite.UnionPersist(other)

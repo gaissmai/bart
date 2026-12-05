@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/nodes"
+	"github.com/gaissmai/bart/internal/tests/golden"
 )
 
 func TestTableZeroValue(t *testing.T) {
@@ -280,7 +281,7 @@ func TestTableRandomAgainstModel(t *testing.T) {
 	for seed := range seeds {
 		prng := rand.New(rand.NewPCG(seed, 42))
 		tbl := new(Table[int])
-		model := map[netip.Prefix]int{}
+		model := golden.Table[int]{}
 		var inserted []netip.Prefix
 
 		for step := range steps {
@@ -308,7 +309,7 @@ func TestTableRandomAgainstModel(t *testing.T) {
 			}
 			for range 200 {
 				ip := clusterAddr(prng, prng.IntN(2) == 0)
-				wantV, wantOK := modelLookup(model, ip)
+				wantV, wantOK := model.Lookup(ip)
 				gotV, gotOK := tbl.Lookup(ip)
 				if gotOK != wantOK || gotV != wantV {
 					t.Fatalf("seed %d step %d: Lookup(%v) = %d,%v, want %d,%v", seed, step, ip, gotV, gotOK, wantV, wantOK)
@@ -319,17 +320,6 @@ func TestTableRandomAgainstModel(t *testing.T) {
 			}
 		}
 	}
-}
-
-// modelLookup is the naive longest prefix match.
-func modelLookup(model map[netip.Prefix]int, ip netip.Addr) (val int, ok bool) {
-	best := -1
-	for p, v := range model {
-		if p.Contains(ip) && p.Bits() > best {
-			best, val, ok = p.Bits(), v, true
-		}
-	}
-	return val, ok
 }
 
 // TestTableStats checks the statistics on the large datasets against the
