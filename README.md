@@ -26,7 +26,7 @@ BART offers two table variants for different use cases:
 
 Popcount-compressed sparse arrays provide **level compression**, and a **novel leaf and fringe compression** reduces the memory consumption further. Compared to classical ART, the memory consumption drops by nearly two orders of magnitude, while the lookup times remain comparable.
 
-On top of that, BART uses **internal path compression**: a node may hang directly below an ancestor several levels up, the skipped octets are stored on the edge. Long common paths, such as IPv6 host routes or IPv4-mapped IPv6 prefixes, no longer create chains of nodes. The number of nodes stays below about 2N for N prefixes, whatever the distribution of the prefixes, and the structure depends only on the stored prefixes, not on the order of the updates.
+On top of that, BART uses **internal path compression**: a node may hang directly below an ancestor several levels up, the skipped octets are stored on the edge. Long common paths, such as IPv6 host routes or IPv4-mapped IPv6 prefixes, no longer create chains of nodes. There are never more nodes than prefixes, whatever their distribution, and the structure depends only on the stored prefixes, not on the order of the updates.
 
 ## Getting Started
 

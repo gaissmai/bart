@@ -356,6 +356,9 @@ func TestTableStats(t *testing.T) {
 			if x.s.Nodes > 1 && x.s.MinEntries < 2 {
 				t.Errorf("%s %s: invariant 1 violated, min entries %d", ds.name, x.ver, x.s.MinEntries)
 			}
+			if x.s.Nodes > x.size {
+				t.Errorf("%s %s: %d nodes for %d prefixes, at most one node per prefix", ds.name, x.ver, x.s.Nodes, x.size)
+			}
 			t.Logf("%s %s:\n%s", ds.name, x.ver, x.s.String())
 		}
 	}

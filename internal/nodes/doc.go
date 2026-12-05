@@ -90,8 +90,12 @@
 // # Invariants
 //
 //  1. Every node except the root has at least two entries.
-//     Hence the number of nodes is bounded by about 2N for N prefixes,
-//     independent of the prefix distribution.
+//     Hence there are at most N nodes for N > 0 prefixes, independent of
+//     the prefix distribution: every prefix is one entry, in a prefix
+//     table or as leaf or fringe in a slot, and every node except the root
+//     is one entry in the slot of its parent, N + nodes - 1 entries in
+//     total. With at least two per node and one in the root,
+//     2(nodes - 1) + 1 <= N + nodes - 1, so nodes <= N.
 //  2. A skip is only used for real jumps (skip.depth > d+1), its base is
 //     masked to skip.depth*8 bits and lies on the path of its slot.
 //  3. A leaf is never a fringe candidate in its slot (L != 8(d+1)) and never

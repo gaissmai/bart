@@ -5,11 +5,10 @@
 - `bart.Table` is reimplemented with **internal path compression**: a node
   may hang directly below an ancestor several levels up, the skipped octets
   are stored on the edge. Long common paths, e.g. IPv6 host routes or
-  IPv4-mapped IPv6 prefixes, no longer create chains of nodes; the number
-  of nodes stays below about 2N for N prefixes. The structure is canonical,
-  independent of the order of the updates. Lookups are as fast as before or
-  faster, much faster on long paths; persistent updates allocate much
-  less.
+  IPv4-mapped IPv6 prefixes, no longer create chains of nodes; there are
+  never more nodes than prefixes. The structure is canonical, independent
+  of the order of the updates. Lookups are as fast as before or faster,
+  much faster on long paths; persistent updates allocate much less.
 - `bart.Lite` is a thin wrapper around `Table[struct{}]` now: the same trie
   with internal path compression, an API without values. On real tables it
   needs about 3% more memory and `Contains` is a few percent slower; on long

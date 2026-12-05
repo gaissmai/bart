@@ -29,10 +29,10 @@ const depthMask2 = maxDepth2 - 1
 // compression, and internal path compression: a node may hang directly
 // below an ancestor several levels up, the skipped octets are stored on
 // the edge. Long common paths, e.g. IPv6 host routes that differ only in
-// the last octets, don't create chains of nodes. The number of nodes is
-// bounded by about 2N for N prefixes, independent of the prefix
-// distribution. The structure is canonical: it depends only on the stored
-// prefixes, not on the order of inserts and deletes.
+// the last octets, don't create chains of nodes. There are never more
+// nodes than prefixes, independent of the prefix distribution. The
+// structure is canonical: it depends only on the stored prefixes, not on
+// the order of inserts and deletes.
 //
 // The methods by purpose:
 //

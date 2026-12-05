@@ -36,10 +36,11 @@ func checkInvariants[T any](t *testing.T, root *Node[T], is4 bool) int {
 	if is4 {
 		maxDepth = 3
 	}
-	count := 0
+	count, nodes := 0, 0
 
 	var walk func(n *Node[T], d int, base U128, isRoot bool)
 	walk = func(n *Node[T], d int, base U128, isRoot bool) {
+		nodes++
 		where := netip.PrefixFrom(base.addr(is4), d*8)
 		if d > maxDepth {
 			t.Fatalf("node %v deeper than max depth %d", where, maxDepth)
@@ -81,6 +82,11 @@ func checkInvariants[T any](t *testing.T, root *Node[T], is4 bool) int {
 		}
 	}
 	walk(root, 0, U128{}, true)
+
+	// the bound that follows from invariant 1, see Invariants in doc.go
+	if count > 0 && nodes > count {
+		t.Fatalf("%d nodes for %d prefixes, at most one node per prefix", nodes, count)
+	}
 	return count
 }
 
