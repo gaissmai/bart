@@ -527,12 +527,11 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 		return false // invalid ip or empty table
 	}
 
+	// No mask d &= depthMask2 as in Lookup: there it removes the bounds
+	// check on the stack array, here is none. octets has 4 or 16 bytes,
+	// the check of octets[d] stays either way (-d=ssa/check_bce).
 	d := 0
 	for {
-		// No BCE here, unlike in Lookup: octets has 4 or 16 bytes, the
-		// bounds check of octets[d] stays (-d=ssa/check_bce). The mask only
-		// limits d to the 16 levels.
-		d &= depthMask2
 		octet := octets[d]
 
 		// Any prefix in this stride that covers the octet? OctetToIdx is
