@@ -41,6 +41,14 @@ linters:
           - gosec
           - gocyclo
         path: _test\.go
+      # frozen copy of the former Table, baseline for tests and benchmarks
+      - linters:
+          - staticcheck
+          - unused
+          - gocritic
+          - unparam
+          - modernize
+        path: (internal/legacynodes/|legacytable_test\.go)
     presets:
       - comments
       - common-false-positives

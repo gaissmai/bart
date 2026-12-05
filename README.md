@@ -21,12 +21,12 @@ BART is designed for workloads where speed and memory efficiency matter most, wh
 BART is a multibit trie with a fixed stride of 8 bits. A fast mapping function, derived from Donald E. Knuth’s **Allotment Routing Table** (ART) algorithm, maps the prefixes of each trie level into a complete binary tree.
 
 BART offers two table variants for different use cases:
-- **`bart.Lite`**: a payload-free variant with a minimal memory footprint.
 - **`bart.Table[T]`**: stores a payload of type `T` with each prefix.
+- **`bart.Lite`**: a payload-free variant for ACLs and other prefix sets, a thin wrapper around `Table[struct{}]`.
 
-Both variants use popcount-compressed sparse arrays for **level compression** and a **novel leaf and fringe compression**. Compared to classical ART, the memory consumption drops by nearly two orders of magnitude, while the lookup times remain comparable.
+Popcount-compressed sparse arrays provide **level compression**, and a **novel leaf and fringe compression** reduces the memory consumption further. Compared to classical ART, the memory consumption drops by nearly two orders of magnitude, while the lookup times remain comparable.
 
-`bart.Table[T]` adds **internal path compression**: a node may hang directly below an ancestor several levels up, the skipped octets are stored on the edge. Long common paths, such as IPv6 host routes or IPv4-mapped IPv6 prefixes, no longer create chains of nodes. The number of nodes stays below about 2N for N prefixes, whatever the distribution of the prefixes, and the structure depends only on the stored prefixes, not on the order of the updates.
+On top of that, BART uses **internal path compression**: a node may hang directly below an ancestor several levels up, the skipped octets are stored on the edge. Long common paths, such as IPv6 host routes or IPv4-mapped IPv6 prefixes, no longer create chains of nodes. The number of nodes stays below about 2N for N prefixes, whatever the distribution of the prefixes, and the structure depends only on the stored prefixes, not on the order of the updates.
 
 ## Getting Started
 
@@ -77,16 +77,16 @@ BART offers a rich API for `Table[T]` and `Lite`:
 - **Prefix aggregation**: fast compaction of ACLs with `Aggregate` (`Lite` only).
 - **Containment queries**: fast membership tests for ACLs with `Contains`.
 - **Lookups**: fast longest-prefix matching for routing tables with `Lookup` and related methods.
-- **Modification**: in-place updates (`Insert`, `Delete`, `Modify`, ...), persistent copy-on-write variants (`InsertPersist`, `DeletePersist`, ...), and transactions for batches of updates (`Table.Txn`).
+- **Modification**: in-place updates (`Insert`, `Delete`, `Modify`, ...), persistent copy-on-write variants (`InsertPersist`, `DeletePersist`, ...), and transactions for batches of updates (`Table.Txn`, `Lite.Txn`).
 - **Overlap detection**: fast checks with `Overlaps` and related methods.
 - **Iteration**: iterators over all entries, sorted or unsorted (`All`, `AllSorted`, ...).
 - **Subnets and supernets**: iterators over the subnets in CIDR order (`Subnets`) and over the supernets from the most to the least specific (`Supernets`).
 - **Comparison**: `Equal` and `Union` of two tables.
-- **Serialization**: a hierarchical tree diagram (`Fprint`); a JSON dump of the ordered CIDRs for `Lite`.
+- **Serialization**: a hierarchical tree diagram (`Fprint`).
 
 ## Concurrency Model
 
-Readers can use immutable table snapshots without any locking. Writers serialize their updates with a mutex: a writer loads the current snapshot, builds a modified copy with the `Persist` methods, and publishes the returned table through an atomic pointer. For a batch of updates, a transaction (`Table.Txn`) builds the next snapshot much cheaper than one `Persist` call per update: it copies each node at most once. In-place updates such as `Insert` and `Delete` require a lock that is shared by readers and writers.
+Readers can use immutable table snapshots without any locking. Writers serialize their updates with a mutex: a writer loads the current snapshot, builds a modified copy with the `Persist` methods, and publishes the returned table through an atomic pointer. For a batch of updates, a transaction (`Table.Txn`, `Lite.Txn`) builds the next snapshot much cheaper than one `Persist` call per update: it copies each node at most once. In-place updates such as `Insert` and `Delete` require a lock that is shared by readers and writers.
 
 The snapshots of a `Table` share their values. If the value type is or contains a pointer, a slice or a map, never change a stored value in place; store a new value instead.
 

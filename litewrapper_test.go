@@ -10,9 +10,8 @@ import (
 )
 
 // The tests in this file cover the wrapper methods of Lite that adapt the
-// signatures of the generated liteTable methods: the callback of Modify and
-// ModifyPersist, and the early return of UnionPersist. The generated tests run
-// against liteTable, not against these wrappers.
+// signatures of Table[struct{}]: the callback of Modify and ModifyPersist,
+// and the early return of UnionPersist. See also lite_test.go.
 
 func TestLiteWrapperModify(t *testing.T) {
 	t.Parallel()

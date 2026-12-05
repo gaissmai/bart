@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/gaissmai/bart/internal/nodes2"
+	"github.com/gaissmai/bart/internal/nodes"
 )
 
 // Txn is a transaction on a [Table]: it batches many updates into one new
@@ -44,12 +44,12 @@ import (
 // value in a Modify callback; store a new value instead. See Persistent
 // updates in [Table].
 type Txn[T any] struct {
-	root4 *nodes2.Node[T]
-	root6 *nodes2.Node[T]
+	root4 *nodes.Node[T]
+	root6 *nodes.Node[T]
 	size4 int
 	size6 int
 
-	w *nodes2.TxnWriter[T]
+	w *nodes.TxnWriter[T]
 }
 
 // Txn starts a transaction on t, see [Txn].
@@ -59,7 +59,7 @@ func (t *Table[T]) Txn() *Txn[T] {
 		root6: t.root6,
 		size4: t.size4,
 		size6: t.size6,
-		w:     nodes2.NewTxnWriter[T](),
+		w:     nodes.NewTxnWriter[T](),
 	}
 }
 
@@ -102,7 +102,7 @@ func (tx *Txn[T]) Delete(pfx netip.Prefix) {
 	if *rp == nil {
 		return
 	}
-	var f nodes2.Found[T]
+	var f nodes.Found[T]
 	(*rp).Find(pfx, &f)
 	if !f.Exists() {
 		return
@@ -129,7 +129,7 @@ func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (
 	is4 := pfx.Addr().Is4()
 	rp := tx.rootPtr(is4)
 
-	var f nodes2.Found[T]
+	var f nodes.Found[T]
 	var old T
 	var found bool
 	if *rp != nil {
@@ -231,7 +231,7 @@ func (tx *Txn[T]) view() Table[T] {
 	return Table[T]{root4: tx.root4, root6: tx.root6, size4: tx.size4, size6: tx.size6}
 }
 
-func (tx *Txn[T]) rootPtr(is4 bool) **nodes2.Node[T] {
+func (tx *Txn[T]) rootPtr(is4 bool) **nodes.Node[T] {
 	if is4 {
 		return &tx.root4
 	}

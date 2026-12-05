@@ -46,34 +46,6 @@ func (i *MyInt) Clone() *MyInt {
 	return &a
 }
 
-func countDumpListNodes[T any](nodes []DumpListNode[T]) int {
-	count := len(nodes)
-	for _, node := range nodes {
-		count += countDumpListNodes(node.Subnets)
-	}
-	return count
-}
-
-func verifyAllIPv4Nodes[T any](t *testing.T, nodes []DumpListNode[T]) {
-	for i, node := range nodes {
-		if !node.CIDR.Addr().Is4() {
-			t.Errorf("Node %d is not IPv4 prefix: %v", i, node.CIDR)
-		}
-		// Recursively check subnets
-		verifyAllIPv4Nodes(t, node.Subnets)
-	}
-}
-
-func verifyAllIPv6Nodes[T any](t *testing.T, nodes []DumpListNode[T]) {
-	for i, node := range nodes {
-		if !node.CIDR.Addr().Is6() {
-			t.Errorf("Node %d is not IPv6 prefix: %v", i, node.CIDR)
-		}
-		// Recursively check subnets
-		verifyAllIPv6Nodes(t, node.Subnets)
-	}
-}
-
 func mustPanic(t *testing.T, name string, fn func()) {
 	t.Helper()
 	defer func() {

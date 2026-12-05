@@ -8,7 +8,7 @@ package bart
 // benchmarks of the new Table. It is not part of the public API.
 //
 // The code is a frozen copy of the generated methods of the former Table,
-// see internal/nodes for its node type BartNode.
+// see internal/legacynodes for its node type BartNode.
 
 import (
 	"bytes"
@@ -21,10 +21,22 @@ import (
 	"sync"
 
 	"github.com/gaissmai/bart/internal/art"
+	"github.com/gaissmai/bart/internal/legacynodes"
 	"github.com/gaissmai/bart/internal/lpm"
-	"github.com/gaissmai/bart/internal/nodes"
 	"github.com/gaissmai/bart/internal/value"
 )
+
+// stridePath is the octet path of the former node type.
+type stridePath = legacynodes.StridePath
+
+// DumpListNode is the element of the former DumpList4 and DumpList6, a
+// sorted recursive representation of the trie; kept for the comparison of
+// Fprint with the former implementation.
+type DumpListNode[T any] struct {
+	CIDR    netip.Prefix      `json:"cidr"`
+	Value   T                 `json:"value"`
+	Subnets []DumpListNode[T] `json:"subnets,omitempty"`
+}
 
 // The former doc of Table:
 //
@@ -54,8 +66,8 @@ type legacyTable[T any] struct {
 	_ [0]sync.Mutex
 
 	// the root nodes, implemented as popcount compressed multibit tries
-	root4 nodes.BartNode[T]
-	root6 nodes.BartNode[T]
+	root4 legacynodes.BartNode[T]
+	root6 legacynodes.BartNode[T]
 
 	// the number of prefixes in the routing table
 	size4 int
@@ -63,7 +75,7 @@ type legacyTable[T any] struct {
 }
 
 // rootNodeByVersion, root node getter for ip version.
-func (f *legacyTable[T]) rootNodeByVersion(is4 bool) *nodes.BartNode[T] {
+func (f *legacyTable[T]) rootNodeByVersion(is4 bool) *legacynodes.BartNode[T] {
 	if is4 {
 		return &f.root4
 	}
@@ -107,14 +119,14 @@ func (f *legacyTable[T]) Contains(ip netip.Addr) bool {
 
 		// kid is node or leaf or fringe at octet
 		switch kid := kid.(type) {
-		case *nodes.BartNode[T]:
+		case *legacynodes.BartNode[T]:
 			n = kid // descend down to next trie level
 
-		case *nodes.FringeNode[T]:
+		case *legacynodes.FringeNode[T]:
 			// fringe is the default-route for all possible octets below
 			return true
 
-		case *nodes.LeafNode[T]:
+		case *legacynodes.LeafNode[T]:
 			// Strip IPv6 zone before netip.Prefix.Contains to prevent false returns.
 			if !is4 {
 				// but netip.Addr.withoutZone  is not exported :-(
@@ -144,7 +156,7 @@ func (t *legacyTable[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	n := t.rootNodeByVersion(is4)
 
 	// stack of the traversed nodes for fast backtracking, if needed
-	stack := [nodes.MaxTreeDepth]*nodes.BartNode[T]{}
+	stack := [legacynodes.MaxTreeDepth]*legacynodes.BartNode[T]{}
 
 	// run variable, used after for loop
 	var depth int
@@ -153,7 +165,7 @@ func (t *legacyTable[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 LOOP:
 	// find leaf node
 	for depth, octet = range octets {
-		depth &= nodes.DepthMask // BCE, Lookup must be fast
+		depth &= legacynodes.DepthMask // BCE, Lookup must be fast
 
 		// push current node on stack for fast backtracking
 		stack[depth] = n
@@ -166,15 +178,15 @@ LOOP:
 
 		// kid is node or leaf or fringe at octet
 		switch kid := kid.(type) {
-		case *nodes.BartNode[T]:
+		case *legacynodes.BartNode[T]:
 			n = kid
 			continue LOOP // descend down to next trie level
 
-		case *nodes.FringeNode[T]:
+		case *legacynodes.FringeNode[T]:
 			// fringe is the default-route for all possible nodes below
 			return kid.Value, true
 
-		case *nodes.LeafNode[T]:
+		case *legacynodes.LeafNode[T]:
 			// Strip IPv6 zone before netip.Prefix.Contains to prevent false returns.
 			if !is4 {
 				// but netip.Addr.withoutZone  is not exported :-(
@@ -201,7 +213,7 @@ LOOP:
 
 	// start backtracking, unwind the stack, bounds check eliminated
 	for ; depth >= 0; depth-- {
-		depth &= nodes.DepthMask // BCE
+		depth &= legacynodes.DepthMask // BCE
 
 		n = stack[depth]
 
@@ -267,12 +279,12 @@ func (t *legacyTable[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx
 	pfxLen := pfx.Bits()
 	is4 := ip.Is4()
 	octets := ip.AsSlice()
-	strideCount, modBits := nodes.DivMod8(pfxLen)
+	strideCount, modBits := legacynodes.DivMod8(pfxLen)
 
 	n := t.rootNodeByVersion(is4)
 
 	// record path to leaf node
-	stack := [nodes.MaxTreeDepth]*nodes.BartNode[T]{}
+	stack := [legacynodes.MaxTreeDepth]*legacynodes.BartNode[T]{}
 
 	var depth int
 	var octet byte
@@ -280,7 +292,7 @@ func (t *legacyTable[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx
 LOOP:
 	// find the last node on the octets path in the trie,
 	for depth, octet = range octets {
-		depth &= nodes.DepthMask // BCE
+		depth &= legacynodes.DepthMask // BCE
 
 		// stepped one past the last stride of interest; back up to last and break
 		if depth > strideCount {
@@ -298,18 +310,18 @@ LOOP:
 
 		// kid is node or leaf or fringe at octet
 		switch kid := kid.(type) {
-		case *nodes.BartNode[T]:
+		case *legacynodes.BartNode[T]:
 			n = kid
 			continue LOOP // descend down to next trie level
 
-		case *nodes.LeafNode[T]:
+		case *legacynodes.LeafNode[T]:
 			// reached a path compressed prefix, stop traversing
 			if kid.Prefix.Bits() > pfxLen || !kid.Prefix.Contains(ip) {
 				break LOOP
 			}
 			return kid.Prefix, kid.Value, true
 
-		case *nodes.FringeNode[T]:
+		case *legacynodes.FringeNode[T]:
 			// the bits of the fringe are defined by the depth
 			// maybe the LPM isn't needed, saves some cycles
 			fringeBits := (depth + 1) << 3
@@ -331,7 +343,7 @@ LOOP:
 
 	// start backtracking, unwind the stack
 	for ; depth >= 0; depth-- {
-		depth &= nodes.DepthMask // BCE
+		depth &= legacynodes.DepthMask // BCE
 
 		n = stack[depth]
 
@@ -861,7 +873,7 @@ func (t *legacyTable[T]) UnionPersist(o *legacyTable[T]) *legacyTable[T] {
 
 // Equal checks whether two tables are structurally and semantically equal.
 // It ensures both trees (IPv4-based and IPv6-based) have the same sizes and
-// recursively compares their root nodes.
+// recursively compares their root legacynodes.
 //
 // If V implements an `Equal(V) bool` method, its custom equality logic is used.
 // Otherwise, values are compared directly using the == operator.
@@ -1031,7 +1043,7 @@ func (t *legacyTable[T]) fprint(w io.Writer, is4 bool) error {
 		return err
 	}
 
-	startParent := nodes.TrieItem[T]{
+	startParent := legacynodes.TrieItem[T]{
 		Node: nil,
 		Idx:  0,
 		Path: stridePath{},
@@ -1084,7 +1096,7 @@ func (t *legacyTable[T]) DumpList6() []DumpListNode[T] {
 }
 
 // dumpListRec, build the data structure rec-descent with the help of directItemsRec.
-// anyNode is nodes.BartNode or nodes.LiteNode
+// anyNode is legacynodes.BartNode or legacynodes.LiteNode
 func (t *legacyTable[T]) dumpListRec(anyNode any, parentIdx uint8, path stridePath, depth int, is4 bool) []DumpListNode[T] {
 	// recursion stop condition
 	if anyNode == nil {
@@ -1095,14 +1107,14 @@ func (t *legacyTable[T]) dumpListRec(anyNode any, parentIdx uint8, path stridePa
 	// type assert to the smallest needed interface.
 	// The panic on wrong type assertion is by intention, MUST NOT happen
 	n := anyNode.(interface {
-		DirectItemsRec(uint8, stridePath, int, bool) []nodes.TrieItem[T]
+		DirectItemsRec(uint8, stridePath, int, bool) []legacynodes.TrieItem[T]
 	})
 
 	directItems := n.DirectItemsRec(parentIdx, path, depth, is4)
 
 	// sort the items by prefix
-	slices.SortFunc(directItems, func(a, b nodes.TrieItem[T]) int {
-		return nodes.CmpPrefix(a.Cidr, b.Cidr)
+	slices.SortFunc(directItems, func(a, b legacynodes.TrieItem[T]) int {
+		return legacynodes.CmpPrefix(a.Cidr, b.Cidr)
 	})
 
 	dumpNodes := make([]DumpListNode[T], 0, len(directItems))

@@ -105,9 +105,10 @@ func ExampleLite_Aggregate() {
 	lite.Fprint(os.Stdout)
 
 	// Output:
-	// ▼
+	// IPv4 (1 prefix)
 	// └─ 192.168.0.0/16
-	// ▼
+	//
+	// IPv6 (2 prefixes)
 	// ├─ 2001:7c0:3100::/40
 	// └─ fc00::/7
 }

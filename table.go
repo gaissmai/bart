@@ -13,7 +13,7 @@ import (
 
 	"github.com/gaissmai/bart/internal/art"
 	"github.com/gaissmai/bart/internal/lpm"
-	"github.com/gaissmai/bart/internal/nodes2"
+	"github.com/gaissmai/bart/internal/nodes"
 	"github.com/gaissmai/bart/internal/value"
 )
 
@@ -95,8 +95,8 @@ type Table[T any] struct {
 	_ [0]sync.Mutex
 
 	// the root nodes, nil while empty
-	root4 *nodes2.Node[T]
-	root6 *nodes2.Node[T]
+	root4 *nodes.Node[T]
+	root6 *nodes.Node[T]
 
 	// the number of prefixes in the routing table
 	size4 int
@@ -104,7 +104,7 @@ type Table[T any] struct {
 }
 
 // rootPtr returns a pointer to the root field for the IP version.
-func (t *Table[T]) rootPtr(is4 bool) **nodes2.Node[T] {
+func (t *Table[T]) rootPtr(is4 bool) **nodes.Node[T] {
 	if is4 {
 		return &t.root4
 	}
@@ -125,7 +125,7 @@ func (t *Table[T]) Insert(pfx netip.Prefix, val T) {
 
 	rp := t.rootPtr(is4)
 	if *rp == nil {
-		*rp = new(nodes2.Node[T])
+		*rp = new(nodes.Node[T])
 	}
 
 	if (*rp).Insert(pfx, val) {
@@ -264,12 +264,12 @@ func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) 
 
 	rp := t.rootPtr(is4)
 	if *rp == nil {
-		*rp = new(nodes2.Node[T])
+		*rp = new(nodes.Node[T])
 	}
 
 	// One descent: Find records where pfx is, or where the search ended,
 	// and the path; Store and Delete continue from there.
-	var f nodes2.Found[T]
+	var f nodes.Found[T]
 	(*rp).Find(pfx, &f)
 	old, found := f.Value()
 
@@ -348,7 +348,7 @@ func (t *Table[T]) DeletePersist(pfx netip.Prefix) *Table[T] {
 	}
 
 	// read-only search first: no copies if there is nothing to delete
-	var f nodes2.Found[T]
+	var f nodes.Found[T]
 	root.Find(pfx, &f)
 	if !f.Exists() {
 		return t
@@ -397,7 +397,7 @@ func (t *Table[T]) ModifyPersist(pfx netip.Prefix, cb func(old T, found bool) (T
 	root := t.root(is4)
 
 	// read-only search, the old value for the callback
-	var f nodes2.Found[T]
+	var f nodes.Found[T]
 	var old T
 	var found bool
 	if root != nil {
@@ -412,7 +412,7 @@ func (t *Table[T]) ModifyPersist(pfx netip.Prefix, cb func(old T, found bool) (T
 
 	case OpStore:
 		pt = t.shallowCopy()
-		var newRoot *nodes2.Node[T]
+		var newRoot *nodes.Node[T]
 		var existed bool
 		if root == nil {
 			newRoot, existed = root.InsertPersist(pfx, newVal)
@@ -481,7 +481,7 @@ func (t *Table[T]) Clone() *Table[T] {
 }
 
 // root returns the root node for the IP version, nil if empty.
-func (t *Table[T]) root(is4 bool) *nodes2.Node[T] {
+func (t *Table[T]) root(is4 bool) *nodes.Node[T] {
 	if is4 {
 		return t.root4
 	}
@@ -547,14 +547,14 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 		}
 
 		switch kid := anyKid.(type) {
-		case *nodes2.Node[T]:
+		case *nodes.Node[T]:
 			n, d = kid, d+1
 
-		case *nodes2.Fringe[T]:
+		case *nodes.Fringe[T]:
 			// a fringe covers everything below its slot
 			return true
 
-		case *nodes2.Leaf[T]:
+		case *nodes.Leaf[T]:
 			// A leaf is the only entry in its slot, nothing else below.
 			//
 			// netip.Prefix.Contains is false for an address with zone,
@@ -566,14 +566,14 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 			}
 			return kid.Prefix.Contains(ip)
 
-		case *nodes2.Skip[T]:
+		case *nodes.Skip[T]:
 			// The skipped octets must match, otherwise nothing below the
 			// jump covers ip, and nothing else is in this slot.
 			// Converted on each jump, not cached in a variable live over
 			// the whole loop: jumps are rare, a cache costs registers.
 			// Converted from the octets we already hold, this saves the
 			// copy of netip.Addr.As4/As16.
-			if !kid.Covers(nodes2.OctetsToU128(octets)) {
+			if !kid.Covers(nodes.OctetsToU128(octets)) {
 				return false
 			}
 			n, d = kid.Target(), kid.Depth()
@@ -617,7 +617,7 @@ func (t *Table[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	// Stack indexed by depth as in the former table without path
 	// compression. Depths skipped by a jump simply stay nil and are
 	// ignored when backtracking.
-	var stack [maxDepth2]*nodes2.Node[T]
+	var stack [maxDepth2]*nodes.Node[T]
 
 	// ---- phase 1: descend ----
 	d := 0
@@ -632,13 +632,13 @@ LOOP:
 		}
 
 		switch kid := anyKid.(type) {
-		case *nodes2.Node[T]:
+		case *nodes.Node[T]:
 			n, d = kid, d+1
 
-		case *nodes2.Fringe[T]:
+		case *nodes.Fringe[T]:
 			return kid.Value, true
 
-		case *nodes2.Leaf[T]:
+		case *nodes.Leaf[T]:
 			// strip the zone for netip.Prefix.Contains, see Contains
 			if len(octets) == 16 {
 				ip = netip.PrefixFrom(ip, 0).Addr()
@@ -649,12 +649,12 @@ LOOP:
 			// the leaf is the only entry in this slot, nothing deeper
 			break LOOP
 
-		case *nodes2.Skip[T]:
+		case *nodes.Skip[T]:
 			// Converted on each jump, not cached in a variable live over
 			// the whole loop: jumps are rare, a cache costs registers.
 			// Converted from the octets we already hold, this saves the
 			// copy of netip.Addr.As4/As16.
-			if !kid.Covers(nodes2.OctetsToU128(octets)) {
+			if !kid.Covers(nodes.OctetsToU128(octets)) {
 				// ip is not below the jump target, nothing deeper
 				break LOOP
 			}
@@ -752,7 +752,7 @@ func (t *Table[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx netip
 	// descent ends earlier anyway, there are no nodes at that depth.
 	lastDepth, lastBits := bits>>3, uint8(bits&7)
 
-	var stack [maxDepth2]*nodes2.Node[T]
+	var stack [maxDepth2]*nodes.Node[T]
 
 	// ---- phase 1: descend, at most down to lastDepth ----
 	d := 0
@@ -770,10 +770,10 @@ LOOP:
 		}
 
 		switch kid := anyKid.(type) {
-		case *nodes2.Node[T]:
+		case *nodes.Node[T]:
 			n, d = kid, d+1
 
-		case *nodes2.Fringe[T]:
+		case *nodes.Fringe[T]:
 			// d < lastDepth, so the fringe with 8(d+1) bits is not longer
 			// than pfx, and it lies on the path of pfx: a match. Nothing
 			// else is in this slot, so it is the longest one.
@@ -783,16 +783,16 @@ LOOP:
 			}
 			return lpmPfx, kid.Value, true
 
-		case *nodes2.Leaf[T]:
+		case *nodes.Leaf[T]:
 			if kid.Prefix.Bits() <= bits && kid.Prefix.Contains(ip) {
 				return kid.Prefix, kid.Value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper
 			break LOOP
 
-		case *nodes2.Skip[T]:
+		case *nodes.Skip[T]:
 			// a target deeper than lastDepth holds only longer prefixes
-			if kid.Depth() > lastDepth || !kid.Covers(nodes2.OctetsToU128(octets)) {
+			if kid.Depth() > lastDepth || !kid.Covers(nodes.OctetsToU128(octets)) {
 				break LOOP
 			}
 			n, d = kid.Target(), kid.Depth()
@@ -1057,16 +1057,16 @@ func (t *Table[T]) Size6() int {
 
 // stats returns the structural statistics of the IPv4 and IPv6 trie, for
 // development and debugging. It walks the whole table.
-func (t *Table[T]) stats() (s4, s6 nodes2.Stats) {
+func (t *Table[T]) stats() (s4, s6 nodes.Stats) {
 	return t.root4.Stats(), t.root6.Stats()
 }
 
 // dump writes the IPv4 and IPv6 trie as a tree, for debugging, see
-// nodes2.Node.Dump for the format. An empty trie is left out.
-func (t *Table[T]) dump(w io.Writer, opts nodes2.DumpOptions[T]) {
+// nodes.Node.Dump for the format. An empty trie is left out.
+func (t *Table[T]) dump(w io.Writer, opts nodes.DumpOptions[T]) {
 	for _, x := range []struct {
 		name string
-		root *nodes2.Node[T]
+		root *nodes.Node[T]
 		is4  bool
 	}{{"IPv4", t.root4, true}, {"IPv6", t.root6, false}} {
 		if x.root == nil {
@@ -1083,6 +1083,6 @@ func (t *Table[T]) dump(w io.Writer, opts nodes2.DumpOptions[T]) {
 // dumpString returns the dump without ART indices and values.
 func (t *Table[T]) dumpString() string {
 	var sb strings.Builder
-	t.dump(&sb, nodes2.DumpOptions[T]{})
+	t.dump(&sb, nodes.DumpOptions[T]{})
 	return sb.String()
 }

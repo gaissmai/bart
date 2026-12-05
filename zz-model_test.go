@@ -7,7 +7,6 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net/netip"
-	"regexp"
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
@@ -15,11 +14,8 @@ import (
 )
 
 // #####################################################
-//  helpers and test data for the model tests in the
-//  generated tests, see the model tests in commontests_tmpl.go.
-//
-//  The helpers are not generated, the generated tests exist
-//  for every table type and must not define them again.
+//  helpers and test data for the model tests in
+//  table_model_test.go.
 // #####################################################
 
 // modelSeeds is the number of random cases per configuration.
@@ -81,15 +77,6 @@ func modelRelated(prng *rand.Rand, cfg modelConfig, a []netip.Prefix) []netip.Pr
 	}
 
 	return append(b, random.NestedPrefixes(prng, cfg.is4, cfg.pool, prng.IntN(12), false)...)
-}
-
-// payloadRe matches the payload of a leaf or a fringe in a dump,
-// the ", 100" in "10:{10.2.0.0/15, 100}".
-var payloadRe = regexp.MustCompile(`(\{[^{},]+), [^{}]*\}`)
-
-// modelStripPayload removes the payload of the leaves and fringes from a dump.
-func modelStripPayload(dump string) string {
-	return payloadRe.ReplaceAllString(dump, "${1}}")
 }
 
 // modelSpec describes a prefix by the first two bytes of the address, all other

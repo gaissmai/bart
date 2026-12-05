@@ -8,7 +8,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/gaissmai/bart/internal/nodes2"
+	"github.com/gaissmai/bart/internal/nodes"
 )
 
 func TestTableZeroValue(t *testing.T) {
@@ -401,7 +401,7 @@ func TestTableStats(t *testing.T) {
 
 		for _, x := range []struct {
 			ver  string
-			s    nodes2.Stats
+			s    nodes.Stats
 			size int
 		}{{"IPv4", s4, tbl.Size4()}, {"IPv6", s6, tbl.Size6()}} {
 			if x.size == 0 {

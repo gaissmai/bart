@@ -10,6 +10,14 @@
   independent of the order of the updates. Lookups are as fast as before or
   faster, much faster on long paths; persistent updates allocate much
   less.
+- `bart.Lite` is a thin wrapper around `Table[struct{}]` now: the same trie
+  with internal path compression, an API without values. On real tables it
+  needs about 3% more memory and `Contains` is a few percent slower; on long
+  common paths, e.g. IPv6 host routes, it needs up to 7x less memory and is
+  much faster. `Lite.Aggregate` builds the aggregated trie anew, tables
+  sharing nodes with the receiver stay unchanged.
+- `AllSorted`, `Subnets` and `Fprint` order the prefixes of a node with a
+  precomputed rank table instead of sorting, about 30% faster.
 - All tables now use a rank cache in the sparse arrays of their nodes, so that
   finding a child or a prefix in a node needs one popcount instead of four.
   This replaces the per-node cache of `bart.Fast`.
@@ -36,8 +44,14 @@
 - `Fprint` and `String` use a new format: a header per IP version with the
   prefix count, values after an arrow.
 - Removed: `MarshalText`, `MarshalJSON`, `DumpList4` and `DumpList6`. Use
-  `Fprint` for a tree diagram and `AllSorted` for an ordered list. `Lite`
-  keeps them.
+  `Fprint` for a tree diagram and `AllSorted` for an ordered list.
+
+### Breaking changes in `bart.Lite`
+
+- `Fprint` uses the new format of `Table.Fprint`.
+- Removed: `MarshalText`, `MarshalJSON`, `DumpList4`, `DumpList6` and the
+  type `DumpListNode`. Use `Fprint` for a tree diagram and `AllSorted` for
+  an ordered list.
 
 ### Added
 
@@ -50,6 +64,7 @@
   published with an `atomic.Pointer`.
 - `bart.Op` with `OpKeep`, `OpStore` and `OpDelete` for the `Modify`
   callbacks.
+- `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`, and `Lite.String`.
 
 ### Deprecated
 
@@ -59,6 +74,10 @@
   automatically, see the README section "Migrating from `bart.Fast`".
 
 ### Removed
+
+- The code generator (`scripts/gen.go`) and the templates for the table
+  and node methods: with one trie implementation there is nothing left to
+  generate. Internal, no public API is affected.
 
 - The 256-byte child rank cache of `bart.Fast` and its separate node type.
   These were internal, no public API is affected apart from the deprecation

@@ -5,6 +5,7 @@ package bart
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -13,6 +14,9 @@ import (
 
 	"github.com/gaissmai/bart/internal/value"
 )
+
+// errNilWriter is returned by Fprint for a nil writer.
+var errNilWriter = errors.New("bart: Fprint: nil writer")
 
 // Fprint writes a hierarchical tree of the prefixes to w: every prefix
 // below its closest supernet, siblings in canonical CIDR order. IPv4 and
@@ -35,8 +39,11 @@ import (
 //	├─ 2001:db8::/32 → 10
 //	└─ fe80::/10 → 11
 //
-// Fprint returns the first error of w.
+// Fprint returns the first error of w, and an error for a nil w.
 func (t *Table[T]) Fprint(w io.Writer) error {
+	if w == nil {
+		return errNilWriter
+	}
 	ew := &errWriter{w: w}
 	sep := ""
 	for _, x := range []struct {

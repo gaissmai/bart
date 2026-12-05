@@ -52,11 +52,7 @@ func TestTableNilReceiver_LiteTable(t *testing.T) {
 		mustPanic(t, "OverlapsPrefix", func() { tbl1.OverlapsPrefix(pfx4) })
 		mustPanic(t, "OverlapsPrefix", func() { tbl1.OverlapsPrefix(pfx6) })
 		mustPanic(t, "Equal", func() { tbl1.Equal(nil) })
-		mustPanic(t, "DumpList4", func() { tbl1.DumpList4() })
-		mustPanic(t, "DumpList6", func() { tbl1.DumpList6() })
 		mustPanic(t, "Fprint", func() { tbl1.Fprint(nil) })
-		mustPanic(t, "MarshalJSON", func() { _, _ = tbl1.MarshalJSON() })
-		mustPanic(t, "MarshalText", func() { _, _ = tbl1.MarshalText() })
 
 		mustPanicRangeOverFunc[any](t, "All", tbl1.All)
 		mustPanicRangeOverFunc[any](t, "All4", tbl1.All4)
@@ -88,8 +84,6 @@ func TestTableInvalid_LiteTable(t *testing.T) {
 	noPanic(t, "Contains", func() { tbl1.Contains(zeroIP) })
 	noPanic(t, "Delete", func() { tbl1.Delete(zeroPfx) })
 	noPanic(t, "DeletePersist", func() { tbl1.DeletePersist(zeroPfx) })
-	noPanic(t, "DumpList4", func() { tbl1.DumpList4() })
-	noPanic(t, "DumpList6", func() { tbl1.DumpList6() })
 	noPanic(t, "Equal", func() { tbl1.Equal(tbl2) })
 	noPanic(t, "Fprint", func() { tbl1.Fprint(nil) })
 	noPanic(t, "Get", func() { tbl1.Get(zeroPfx) })
@@ -98,8 +92,6 @@ func TestTableInvalid_LiteTable(t *testing.T) {
 	noPanic(t, "Lookup", func() { tbl1.Lookup(zeroIP) })
 	noPanic(t, "LookupPrefix", func() { tbl1.LookupPrefix(zeroPfx) })
 	noPanic(t, "LookupPrefixLPM", func() { tbl1.LookupPrefixLPM(zeroPfx) })
-	noPanic(t, "MarshalJSON", func() { _, _ = tbl1.MarshalJSON() })
-	noPanic(t, "MarshalText", func() { _, _ = tbl1.MarshalText() })
 	noPanic(t, "Modify", func() { tbl1.Modify(zeroPfx, nil) })
 	noPanic(t, "ModifyPersist", func() { tbl1.ModifyPersist(zeroPfx, nil) })
 	noPanic(t, "Overlaps", func() { tbl1.Overlaps(tbl2) })
@@ -495,7 +487,8 @@ func TestTableAggregateStructuralCompare(t *testing.T) {
 				t.Fatal("Aggregate(): the tables have different prefixes!")
 			}
 
-			if lt1.dumpString() != lt2.dumpString() {
+			// the structure is canonical: equal prefixes, equal tries
+			if !lt1.Equal(lt2) || lt1.tbl.dumpString() != lt2.tbl.dumpString() {
 				t.Fatal("Aggregate(): the tables have mismatched internal structures!")
 			}
 		})
