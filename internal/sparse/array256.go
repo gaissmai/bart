@@ -39,13 +39,13 @@ import (
 // Each occupied index i ∈ [0..255] can be tested using .Test(i).
 // The position of its item within items is the number of set bits below i.
 //
-// Invariants, maintained by InsertAt and DeleteAt:
+// Invariants, maintained by InsertAt, DeleteAt and DeleteMany:
 //   - len(items) equals the number of set bits in the BitSet256
 //   - items[k] is the item of the k-th set bit, counted in ascending index order
 //   - cum[w] equals the number of set bits in the bitset words below word w,
 //     hence cum[0] is always 0 and no cum value exceeds 192
 //
-// Direct mutation of the embedded bitsetBitSet256 (via Set, Clear) is
+// Direct mutation of the embedded BitSet256 (via Set, Clear) is
 // forbidden and will panic, because it would break the invariants above.
 //
 // This structure allows extremely fast and compact prefix-based routing,
@@ -65,8 +65,9 @@ type Array256[T any] struct {
 	items []T
 
 	// cum is the rank cache: cum[w] is the number of set bits in the words
-	// below w. It is read by rank0 and updated by InsertAt and DeleteAt.
-	// The values never exceed 192 (three full words), so uint8 is sufficient.
+	// below w. It is read by rank0 and updated by InsertAt, DeleteAt and
+	// DeleteMany. The values never exceed 192 (three full words), so uint8
+	// is sufficient.
 	cum [4]uint8
 }
 

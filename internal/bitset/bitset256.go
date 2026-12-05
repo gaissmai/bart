@@ -6,8 +6,12 @@
 //
 // This implementation is optimized for internal use in a compressed routing trie
 // and prioritizes minimal allocation, performance, and inlining. It supports
-// constant-time set/test operations, iteration over set bits, ranking, and masked
-// intersections.
+// constant-time set/test operations, iteration over the set bits (All,
+// FirstSet, NextSet, NextSetAfter), set operations (And, Or, Xor, Overlaps),
+// the highest bit of an intersection (AndTop, the longest-prefix-match
+// with lpm.LookupTbl) and the population count. The rank of a bit, the
+// position of its item in a sparse array, is computed in package sparse,
+// which keeps a cache for it.
 //
 // Internally, the bitset is represented by four uint64 words, providing
 // fast bit-level access through direct indexing and hardware-accelerated primitives.
