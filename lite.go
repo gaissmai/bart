@@ -209,17 +209,34 @@ func (l *Lite) Subnets(pfx netip.Prefix) iter.Seq[netip.Prefix] {
 // All returns an iterator over all prefixes, IPv4 first, in no particular
 // order. The table must not be modified during the iteration.
 func (l *Lite) All() iter.Seq[netip.Prefix] {
-	return dropSeq2(l.tbl.All())
+	return func(yield func(netip.Prefix) bool) {
+		y := dropValue(yield)
+		_ = l.tbl.root4.Walk(true, y) && l.tbl.root6.Walk(false, y)
+	}
 }
 
 // All4 is like [Lite.All] but only for the IPv4 prefixes.
 func (l *Lite) All4() iter.Seq[netip.Prefix] {
-	return dropSeq2(l.tbl.All4())
+	return func(yield func(netip.Prefix) bool) {
+		l.tbl.root4.Walk(true, dropValue(yield))
+	}
 }
 
 // All6 is like [Lite.All] but only for the IPv6 prefixes.
 func (l *Lite) All6() iter.Seq[netip.Prefix] {
-	return dropSeq2(l.tbl.All6())
+	return func(yield func(netip.Prefix) bool) {
+		l.tbl.root6.Walk(false, dropValue(yield))
+	}
+}
+
+// dropValue adapts the yield of a prefix iterator for nodes.Node.Walk,
+// which also passes the (empty) value. Used instead of dropSeq2 where the
+// walk is called directly: one call per prefix less, no range loop over
+// the Table iterator in between.
+func dropValue(yield func(netip.Prefix) bool) func(netip.Prefix, struct{}) bool {
+	return func(pfx netip.Prefix, _ struct{}) bool {
+		return yield(pfx)
+	}
 }
 
 // AllSorted returns an iterator over all prefixes, IPv4 first, in canonical

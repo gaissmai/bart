@@ -33,16 +33,17 @@ func (n *Node[T]) AllSorted(is4 bool) iter.Seq2[netip.Prefix, T] {
 	}
 }
 
-// All yields all prefixes below the root n, in no particular order. It is
-// faster than AllSorted: no sorting within the nodes. A nil root yields
-// nothing.
-func (n *Node[T]) All(is4 bool) iter.Seq2[netip.Prefix, T] {
-	return func(yield func(netip.Prefix, T) bool) {
-		if n == nil {
-			return
-		}
-		n.allRec(0, U128{}, is4, yield)
+// Walk calls yield for all prefixes below the root n, in no particular
+// order, and returns false if yield asked to stop. It is faster than
+// AllSorted: no sorting within the nodes. A nil root yields nothing.
+//
+// Push style, not an iterator: the callers, e.g. Table.All, pass their
+// own yield on and save the extra call per prefix of a range loop.
+func (n *Node[T]) Walk(is4 bool, yield func(netip.Prefix, T) bool) bool {
+	if n == nil {
+		return true
 	}
+	return n.allRec(0, U128{}, is4, yield)
 }
 
 // allRec yields the prefixes of n at depth d with the given base and below:

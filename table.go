@@ -992,27 +992,24 @@ func (t *Table[T]) UnionPersist(o *Table[T]) *Table[T] {
 // The table must not be modified during the iteration.
 func (t *Table[T]) All() iter.Seq2[netip.Prefix, T] {
 	return func(yield func(netip.Prefix, T) bool) {
-		for pfx, val := range t.root4.All(true) {
-			if !yield(pfx, val) {
-				return
-			}
-		}
-		for pfx, val := range t.root6.All(false) {
-			if !yield(pfx, val) {
-				return
-			}
-		}
+		// yield passed on, no range loop in between: one call less per
+		// prefix
+		_ = t.root4.Walk(true, yield) && t.root6.Walk(false, yield)
 	}
 }
 
 // All4 is like [Table.All] but only for the IPv4 prefixes.
 func (t *Table[T]) All4() iter.Seq2[netip.Prefix, T] {
-	return t.root4.All(true)
+	return func(yield func(netip.Prefix, T) bool) {
+		t.root4.Walk(true, yield)
+	}
 }
 
 // All6 is like [Table.All] but only for the IPv6 prefixes.
 func (t *Table[T]) All6() iter.Seq2[netip.Prefix, T] {
-	return t.root6.All(false)
+	return func(yield func(netip.Prefix, T) bool) {
+		t.root6.Walk(false, yield)
+	}
 }
 
 // AllSorted returns an iterator over all prefixes and values of the table,

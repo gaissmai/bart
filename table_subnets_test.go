@@ -368,4 +368,18 @@ func TestTableAllAllocs(t *testing.T) {
 	}); a != 0 {
 		t.Errorf("All/OverlapsPrefix: %v allocations, want 0", a)
 	}
+
+	// Lite.All passes an adapter closure to the walk, it must not escape
+	lite := new(Lite)
+	for _, pfx := range tier1.routes4()[:10_000] {
+		lite.Insert(pfx)
+	}
+	if a := testing.AllocsPerRun(5, func() {
+		for range lite.All() {
+		}
+		for range lite.All4() {
+		}
+	}); a != 0 {
+		t.Errorf("Lite.All: %v allocations, want 0", a)
+	}
 }

@@ -60,7 +60,7 @@ func collectPV(seq func(func(netip.Prefix, int) bool)) []pv {
 	return out
 }
 
-// TestReadAll: All yields every prefix once, AllSorted in canonical order.
+// TestReadAll: Walk yields every prefix once, AllSorted in canonical order.
 func TestReadAll(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(20) {
@@ -72,15 +72,19 @@ func TestReadAll(t *testing.T) {
 		if got := collectPV(root.AllSorted(is4)); !slices.Equal(got, want) {
 			t.Fatalf("seed %d: AllSorted differs from the model", seed)
 		}
-		got := collectPV(root.All(is4))
+		var got []pv
+		if !root.Walk(is4, func(p netip.Prefix, v int) bool { got = append(got, pv{p, v}); return true }) {
+			t.Fatalf("seed %d: Walk returned false, yield never stopped it", seed)
+		}
 		slices.SortFunc(got, func(a, b pv) int { return cmpCIDR(a.pfx, b.pfx) })
 		if !slices.Equal(got, want) {
-			t.Fatalf("seed %d: All differs from the model", seed)
+			t.Fatalf("seed %d: Walk differs from the model", seed)
 		}
 
-		// early break
-		for range root.All(is4) {
-			break
+		// early stop: Walk stops at once and reports it
+		calls := 0
+		if root.Walk(is4, func(netip.Prefix, int) bool { calls++; return false }) || calls != 1 {
+			t.Fatalf("seed %d: Walk after a stop: %d calls, want 1 and false", seed, calls)
 		}
 		for range root.AllSorted(is4) {
 			break
@@ -88,8 +92,8 @@ func TestReadAll(t *testing.T) {
 	}
 
 	var empty *Node[int]
-	for range empty.All(true) {
-		t.Fatal("nil root: All yields")
+	if !empty.Walk(true, func(netip.Prefix, int) bool { t.Fatal("nil root: Walk yields"); return true }) {
+		t.Fatal("nil root: Walk returned false")
 	}
 }
 
