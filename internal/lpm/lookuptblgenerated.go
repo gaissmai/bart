@@ -20,14 +20,12 @@ import "github.com/gaissmai/bart/internal/bitset"
 // idx must be a base index produced by art.OctetToIdx or art.PfxToIdx.
 // Index 0 is not a valid base index, its entry is empty and never matches.
 //
-// Usage:
+// Usage, for a trie node n (see package nodes) and a base index idx:
 //
-// Is the prefix idx or any of its ancestors stored in the node?
-// One bitset intersection:
+// Is the prefix idx or any of its ancestors stored in the prefix table of
+// the node? One bitset intersection:
 //
-//	func (n *BartNode[T]) Contains(idx uint8) bool {
-//		return n.Prefixes.Overlaps(&lpm.LookupTbl[idx])
-//	}
+//	found := n.Prefixes.Overlaps(&lpm.LookupTbl[idx])
 //
 // Which is the longest matching prefix? An ancestor always has a smaller
 // index than its descendants, so the highest bit of the intersection is the
@@ -37,12 +35,16 @@ import "github.com/gaissmai/bart/internal/bitset"
 //
 // Both replace a loop of single bit tests, each with a data dependent branch:
 //
+//	found := false
 //	for ; idx > 0; idx >>= 1 {
 //		if n.Prefixes.Test(idx) {
-//			return true
+//			found = true
+//			break
 //		}
 //	}
-//	return false
+//
+// The comment after each entry lists the set bits from the root to idx,
+// each arrow points from a child to its parent: [1←3←6←13].
 //
 // DO NOT MUTATE the table.
 //

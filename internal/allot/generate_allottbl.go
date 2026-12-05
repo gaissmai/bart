@@ -39,9 +39,10 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"go/format"
 	"os"
-	"os/exec"
 	"strings"
 	"text/template"
 
@@ -80,57 +81,39 @@ const (
 )
 
 func main() {
-	outFile, err := os.Create(outFname)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s %v\n", DIE, err)
-		os.Exit(1)
-	}
-
 	// Generate both lookup tables using the work list algorithm
 	prefixAllotTbl, fringeAllotTbl = genAllotTables()
 
 	// Populate template data
 	data.File = thisFname
-	data.PrefixAllotTable = asString(prefixAllotTbl)
-	data.FringeAllotTable = asString(fringeAllotTbl)
+	data.PrefixAllotTable = pfxTableString(prefixAllotTbl)
+	data.FringeAllotTable = fringeTableString(fringeAllotTbl)
 
-	// Parse the template ...
-	t := template.Must(template.New("foo").Parse(codeTemplate))
-
-	// ... and execute it with our data
-	err = t.Execute(outFile, data)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s %v\n", DIE, err)
-		_ = outFile.Close()
-		os.Exit(1)
+	// Render the template into a buffer ...
+	var buf bytes.Buffer
+	t := template.Must(template.New("code").Parse(codeTemplate))
+	if err := t.Execute(&buf, data); err != nil {
+		die(err)
 	}
 
-	// Ensure the file is properly closed before formatting
-	if err := outFile.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "%s %v\n", DIE, err)
-		os.Exit(1)
+	// ... format it like gofmt, with the standard library: no external
+	// tools needed ...
+	src, err := format.Source(buf.Bytes())
+	if err != nil {
+		die(fmt.Errorf("format %s: %w", outFname, err))
+	}
+
+	// ... and write the file.
+	if err := os.WriteFile(outFname, src, 0o644); err != nil {
+		die(err)
 	}
 	fmt.Fprintf(os.Stdout, "%s ✓ Generated %s\n", INFO, outFname)
+}
 
-	// Run goimports to organize imports and format the code
-	goimports := exec.Command("goimports", "-w", outFname)
-	fmt.Fprintf(os.Stdout, "%s Running goimports on %s\n", INFO, outFname)
-	if out, err := goimports.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "%s %s\n", DIE, string(out))
-		os.Exit(1)
-	}
-	fmt.Fprintf(os.Stdout, "%s ✓ goimports completed\n", INFO)
-
-	// Run gofumpt for additional formatting consistency
-	gofumpt := exec.Command("gofumpt", "-w", outFname)
-	fmt.Fprintf(os.Stdout, "%s Running gofumpt on %s\n", INFO, outFname)
-	if out, err := gofumpt.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "%s %s\n", DIE, string(out))
-		os.Exit(1)
-	}
-	fmt.Fprintf(os.Stdout, "%s ✓ gofumpt completed\n", INFO)
-
-	fmt.Println()
+// die reports err and exits.
+func die(err error) {
+	fmt.Fprintf(os.Stderr, "%s %v\n", DIE, err)
+	os.Exit(1)
 }
 
 // genAllotTables generates the prefix and the fringe allotment lookup tables.
@@ -183,61 +166,111 @@ func genAllotTables() (prefix, fringe [256]bitset.BitSet256) {
 	return prefix, fringe
 }
 
-// asString converts a lookup table to a formatted Go source string.
+// subtreeLevels returns the levels of the subtree rooted at idx (1..255) in
+// the complete binary tree of the stride, as ranges of indices: level k
+// holds the 2^k indices idx<<k .. (idx+1)<<k - 1. The levels below 256 are
+// prefixes, the single level in 256..511 is the /8 level, the octets. A
+// level never spans both parts: 256 is a multiple of every level size.
 //
-// Each entry of the table is written as one line:
-//
-//	/* idx: N */ bitset.BitSet256{...}, // [list of the set bits]
-//
-// The formatting step later shortens the type name in the generated file.
-// For example, idx 13 (the prefix 101/3) of the PfxRoutesLookupTbl becomes
-//
-//	/* idx:  13 */ {0xf000000c002000, 0xff0000000000, 0x0, 0xffff0000}, // [13→26→27→52→53→...]
-//
-// A list with fewer than 10 set bits is printed completely, e.g. "[0 1]".
-// A longer list is cut after the first five bits and ends with "... ]",
-// to keep the generated code readable.
-//
-// Entry 0 is empty and marked as "invalid", since no prefix maps to base
-// index 0 in the BART structure.
-//
-// The returned string is ready to be embedded into the generated Go file.
-func asString(tbl [256]bitset.BitSet256) string {
-	builder := strings.Builder{}
-
-	// Index 0 is invalid (no valid prefix maps to 0)
-	fmt.Fprintf(&builder, "  /* idx: %3d */ %#v, // %s\n", 0, tbl[0], "invalid")
-
-	// Format each valid index with its bitset and the list of set bits, e.g.
-	for idx := 1; idx < 256; idx++ {
-		fmt.Fprintf(&builder, "  /* idx: %3d */ %#v, // ", idx, tbl[idx])
-
-		bits := tbl[idx].Bits()
-		if len(bits) < 10 {
-			fmt1 := fmt.Sprintf("%v", bits)
-			fmt2 := strings.Join(strings.Split(fmt1, " "), "→") // [1←3←6←13]
-			fmt.Fprintf(&builder, "%s\n", fmt2)
-		} else {
-			fmt.Fprint(&builder, "[")
-			for _, bit := range bits[:5] {
-				fmt.Fprintf(&builder, "%d→", bit)
-			}
-			fmt.Fprintln(&builder, "...]")
-		}
+// Example for idx 13: [13 13] [26 27] [52 55] [104 111] [208 223] [416 447].
+func subtreeLevels(idx int) (levels [][2]int) {
+	for k := 0; idx<<k < 512; k++ {
+		levels = append(levels, [2]int{idx << k, (idx+1)<<k - 1})
 	}
+	return levels
+}
 
+// fmtRange formats a range as [first..last], a single index as [first].
+func fmtRange(first, last int) string {
+	if first == last {
+		return fmt.Sprintf("[%d]", first)
+	}
+	return fmt.Sprintf("[%d..%d]", first, last)
+}
+
+// pfxTableString converts the prefix table to a Go source string, one
+// line per entry with the subtree level by level in the comment, e.g. for
+// idx 13 (the prefix 101/3):
+//
+//	/* idx:  13 */ {0xf000000c002000, 0xff0000000000, 0x0, 0xffff0000}, // [13] [26..27] [52..55] [104..111] [208..223]
+//
+// The comment is built from subtreeLevels and checked against the bitset,
+// so it always shows the content of the entry.
+//
+// Entry 0 is empty and marked as "invalid", no prefix maps to base index 0.
+func pfxTableString(tbl [256]bitset.BitSet256) string {
+	builder := strings.Builder{}
+	fmt.Fprintf(&builder, "  /* idx: %3d */ %s, // %s\n", 0, fmtSet(tbl[0]), "invalid")
+
+	for idx := 1; idx < 256; idx++ {
+		var want bitset.BitSet256
+		var parts []string
+		for _, lv := range subtreeLevels(idx) {
+			if lv[0] >= 256 {
+				break // the /8 level is in the fringe table
+			}
+			for i := lv[0]; i <= lv[1]; i++ {
+				want.Set(uint8(i))
+			}
+			parts = append(parts, fmtRange(lv[0], lv[1]))
+		}
+		if want != tbl[idx] {
+			die(fmt.Errorf("prefix table, idx %d: levels %v don't match the bitset", idx, parts))
+		}
+		fmt.Fprintf(&builder, "  /* idx: %3d */ %s, // %s\n", idx, fmtSet(tbl[idx]), strings.Join(parts, " "))
+	}
 	return builder.String()
+}
+
+// fringeTableString converts the fringe table to a Go source string, one
+// line per entry with the covered octets as a range in the comment, e.g. for
+// idx 13 (the prefix 101/3):
+//
+//	/* idx:  13 */ {0x0, 0x0, 0xffffffff00000000, 0x0}, // [160..191]
+//
+// The octets are the /8 level of the subtree, without the offset of 256,
+// always one contiguous range. The comment is checked against the bitset.
+//
+// Entry 0 is empty and marked as "invalid", no prefix maps to base index 0.
+func fringeTableString(tbl [256]bitset.BitSet256) string {
+	builder := strings.Builder{}
+	fmt.Fprintf(&builder, "  /* idx: %3d */ %s, // %s\n", 0, fmtSet(tbl[0]), "invalid")
+
+	for idx := 1; idx < 256; idx++ {
+		levels := subtreeLevels(idx)
+		last := levels[len(levels)-1] // the /8 level, 256..511
+		first, end := last[0]-256, last[1]-256
+
+		var want bitset.BitSet256
+		for i := first; i <= end; i++ {
+			want.Set(uint8(i))
+		}
+		if want != tbl[idx] {
+			die(fmt.Errorf("fringe table, idx %d: octets %s don't match the bitset", idx, fmtRange(first, end)))
+		}
+		fmt.Fprintf(&builder, "  /* idx: %3d */ %s, // %s\n", idx, fmtSet(tbl[idx]), fmtRange(first, end))
+	}
+	return builder.String()
+}
+
+// fmtSet formats a bitset as composite literal without the type name, as
+// gofmt -s would simplify it inside the table: {0x204a, 0x0, 0x0, 0x0}.
+func fmtSet(s bitset.BitSet256) string {
+	return fmt.Sprintf("{%#x, %#x, %#x, %#x}", s[0], s[1], s[2], s[3])
 }
 
 // codeTemplate is the Go source template for the generated file
 // allotroutesgenerated.go. It embeds the precomputed lookup tables and
-// documents their structure and usage.
+// documents their structure and usage. The import is part of the template,
+// the file is formatted with go/format, no external tools.
 const codeTemplate = `// Code generated by {{.File}}; DO NOT EDIT.
 
 // Copyright (c) 2026 Karl Gaissmaier
 // SPDX-License-Identifier: MIT
 
 package allot
+
+import "github.com/gaissmai/bart/internal/bitset"
 
 // PfxRoutesLookupTbl is a lookup table of BitSet256 entries for the route allotment.
 //
@@ -261,13 +294,17 @@ package allot
 //
 // Index 0 is not a valid baseIndex, its entry is empty.
 //
-//nolint:gochecknoglobals // Precomputed read‑only table used in hot paths.
+// The comment after each entry lists the subtree level by level, each level
+// one bit more specific than the one before, e.g. for idx 13 (the prefix
+// 101/3): [13] [26..27] [52..55] [104..111] [208..223].
+//
+//nolint:gochecknoglobals // Precomputed read-only table used in hot paths.
 var PfxRoutesLookupTbl = [256]bitset.BitSet256{
 {{.PrefixAllotTable}} }
 
 // FringeRoutesLookupTbl is the second half of the subtree bitsets, see
 // PfxRoutesLookupTbl for the first half. The 512 bits of a subtree are split
-// into 2×256 bits to leverage the BitSet256 optimizations.
+// into two halves of 256 bits to leverage the BitSet256 optimizations.
 //
 // It maps a baseIndex idx (1..255) to a bitset that contains the /8 level of
 // the subtree of idx. The index 256+n is stored as bit n, so the bits are the
@@ -276,7 +313,10 @@ var PfxRoutesLookupTbl = [256]bitset.BitSet256{
 //
 // The idx itself is never a member of this table.
 //
-//nolint:gochecknoglobals // Precomputed read‑only table used in hot paths.
+// The comment after each entry shows the covered octets, always one
+// contiguous range, e.g. [160..191] for idx 13.
+//
+//nolint:gochecknoglobals // Precomputed read-only table used in hot paths.
 var FringeRoutesLookupTbl = [256]bitset.BitSet256{
 {{.FringeAllotTable}} }
 `
