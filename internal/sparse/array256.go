@@ -303,15 +303,12 @@ func (a *Array256[T]) DeleteMany(set *bitset.BitSet256) {
 	var zero T
 	kept := 0
 	pos := 0
-	for i, ok := a.FirstSet(); ok; i, ok = a.NextSet(i + 1) {
+	for i, ok := a.FirstSet(); ok; i, ok = a.NextSetAfter(i) {
 		if !del.Test(i) {
 			a.items[kept] = a.items[pos]
 			kept++
 		}
 		pos++
-		if i == 255 {
-			break
-		}
 	}
 
 	// clear the tail, the deleted values must not be kept alive
@@ -322,11 +319,8 @@ func (a *Array256[T]) DeleteMany(set *bitset.BitSet256) {
 
 	// clear the bits and update the rank cache, per deleted index
 	a.BitSet256 = a.Xor(&del)
-	for i, ok := del.FirstSet(); ok; i, ok = del.NextSet(i + 1) {
+	for i, ok := del.FirstSet(); ok; i, ok = del.NextSetAfter(i) {
 		a.decrCum(i)
-		if i == 255 {
-			break
-		}
 	}
 }
 

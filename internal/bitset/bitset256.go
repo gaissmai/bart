@@ -28,6 +28,7 @@ package bitset
 // can inline (*BitSet256).IsEmpty with cost 22
 // can inline (*BitSet256).LastSet with cost 75
 // can inline (*BitSet256).NextSet with cost 65
+// can inline (*BitSet256).NextSetAfter with cost 71
 // can inline (*BitSet256).OnesCount with cost 28
 // can inline (*BitSet256).Or with cost 53
 // can inline (*BitSet256).Overlaps with cost 42
@@ -138,6 +139,9 @@ func (b *BitSet256) FirstSet() (first uint8, ok bool) {
 //	b.NextSet(6)   -> 130, true
 //	b.NextSet(200) ->   0, false
 //
+// For a loop over the set bits use NextSetAfter: NextSet(i + 1) overflows
+// after bit 255.
+//
 //nolint:gosec  // G115: integer overflow conversion int -> uint8
 func (b *BitSet256) NextSet(bit uint8) (next uint8, ok bool) {
 	wIdx := int(bit >> 6)
@@ -155,6 +159,41 @@ func (b *BitSet256) NextSet(bit uint8) (next uint8, ok bool) {
 		}
 	}
 	return
+}
+
+// NextSetAfter returns the index of the next set bit strictly greater than
+// bit. If there is none, ok is false.
+//
+// It is meant for loops over the set bits in ascending order:
+//
+//	for i, ok := b.FirstSet(); ok; i, ok = b.NextSetAfter(i) {
+//		// ...
+//	}
+//
+// Unlike NextSet(i + 1), this can't overflow: after bit 255 the uint8
+// expression i+1 wraps around to 0 and such a loop would start over,
+// unless the caller stops at 255 explicitly.
+//
+//nolint:gosec  // G115: integer overflow conversion int -> uint8
+func (b *BitSet256) NextSetAfter(bit uint8) (next uint8, ok bool) {
+	wIdx := int(bit >> 6)
+
+	// The bits strictly after bit in its own word: shifted by bit&63 and
+	// one more. For bit&63 == 63 the second shift moves the last bit out,
+	// in Go a shift of an unsigned value by its full width gives 0, no
+	// special case. So bit+1 below can't wrap: for bit 255 first is 0.
+	first := b[wIdx] >> (bit & 63) >> 1
+	if first != 0 {
+		return bit + 1 + uint8(bits.TrailingZeros64(first)), true
+	}
+
+	// the following words
+	for wIdx++; wIdx < 4; wIdx++ {
+		if w := b[wIdx]; w != 0 {
+			return uint8(wIdx<<6 + bits.TrailingZeros64(w)), true
+		}
+	}
+	return 0, false
 }
 
 // LastSet returns the index of the highest (last) bit that is set in the BitSet256.

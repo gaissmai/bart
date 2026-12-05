@@ -103,11 +103,8 @@ func (n *Node[T]) sortedRec(d int, base U128, is4 bool, pfxSet, slotSet *bitset.
 	// indices in the canonical order are collected in a bitset, which
 	// yields them in rank order; idxOfRank maps them back.
 	var ranks bitset.BitSet256
-	for idx, ok := pfxSet.FirstSet(); ok; idx, ok = pfxSet.NextSet(idx + 1) {
+	for idx, ok := pfxSet.FirstSet(); ok; idx, ok = pfxSet.NextSetAfter(idx) {
 		ranks.Set(rankOfIdx[idx])
-		if idx == 255 {
-			break
-		}
 	}
 	indices := ranks.AppendBits(idxBuf[:0])
 	for i, rank := range indices {

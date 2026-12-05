@@ -825,3 +825,45 @@ func TestRefLoopReferences(t *testing.T) {
 		}
 	}
 }
+
+// TestNextSetAfter: NextSetAfter(i) equals NextSet(i+1) for i < 255 and
+// reports false for 255, for random sets, the empty and the full set, and
+// sets with bit 0 or bit 255; a loop with it visits all set bits.
+func TestNextSetAfter(t *testing.T) {
+	t.Parallel()
+	prng := rand.New(rand.NewPCG(8, 8))
+
+	var full BitSet256
+	for i := range 256 {
+		full.Set(uint8(i))
+	}
+	sets := []BitSet256{{}, full, {1}, {0, 0, 0, 1 << 63}, {1, 0, 0, 1 << 63}}
+	for range 1000 {
+		var s BitSet256
+		for range prng.IntN(257) {
+			s.Set(uint8(prng.IntN(256)))
+		}
+		sets = append(sets, s)
+	}
+
+	for _, s := range sets {
+		for i := range 255 {
+			gn, gok := s.NextSetAfter(uint8(i))
+			wn, wok := s.NextSet(uint8(i + 1))
+			if gn != wn || gok != wok {
+				t.Fatalf("%v: NextSetAfter(%d) = %d,%v, want %d,%v", s, i, gn, gok, wn, wok)
+			}
+		}
+		if _, ok := s.NextSetAfter(255); ok {
+			t.Fatalf("%v: NextSetAfter(255) = ok", s)
+		}
+
+		var got []uint8
+		for i, ok := s.FirstSet(); ok; i, ok = s.NextSetAfter(i) {
+			got = append(got, i)
+		}
+		if want := s.AppendBits(nil); !slices.Equal(got, want) {
+			t.Fatalf("%v: loop with NextSetAfter: got %v, want %v", s, got, want)
+		}
+	}
+}

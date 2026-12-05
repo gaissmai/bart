@@ -124,7 +124,7 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 	// supernets: if it is not marked redundant by then, no prefix of the
 	// table covers it, it is kept and marks its own subtree.
 	var redundant, slotCover bitset.BitSet256
-	for idx, ok := pfxSet.FirstSet(); ok; idx, ok = pfxSet.NextSet(idx + 1) {
+	for idx, ok := pfxSet.FirstSet(); ok; idx, ok = pfxSet.NextSetAfter(idx) {
 		if !redundant.Test(idx) {
 			// a kept prefix: its subtree without itself is redundant
 			sub := pfxSet.And(&allot.PfxRoutesLookupTbl[idx])
@@ -134,9 +134,6 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 			// the slots it covers, for step 2; the slots of a redundant
 			// prefix are a subset of those of its kept supernet
 			slotCover = slotCover.Or(&allot.FringeRoutesLookupTbl[idx])
-		}
-		if idx == 255 {
-			break // idx+1 would wrap around to 0, NextSet would start over
 		}
 	}
 	if !redundant.IsEmpty() {
@@ -165,7 +162,7 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 	// default route comes back as a fringe in this node, which step 4 may
 	// merge with its neighbor.
 	slots := slotSet.Xor(&covered) // the slots not covered; covered is a subset
-	for octet, ok := slots.FirstSet(); ok; octet, ok = slots.NextSet(octet + 1) {
+	for octet, ok := slots.FirstSet(); ok; octet, ok = slots.NextSetAfter(octet) {
 		switch kid := n.Children.MustGet(octet).(type) {
 		case *Node[T]:
 			// a plain edge: the kid is at depth d+1, its base is the base
@@ -179,9 +176,6 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 			if nk := w.aggregateNode(kid.node, kid.depth, kid.base, is4); nk != kid.node {
 				copyOnWrite().Children.InsertAt(octet, aggregatedSlot(nk, d, kid.depth, kid.base, is4))
 			}
-		}
-		if octet == 255 {
-			break // octet+1 would wrap around
 		}
 	}
 
@@ -205,15 +199,12 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 	// all merged pairs are deleted at once, see step 2.
 	var merged bitset.BitSet256
 	pairs := current.Children.AlignedPairs()
-	for octet, ok := pairs.FirstSet(); ok; octet, ok = pairs.NextSet(octet + 1) {
+	for octet, ok := pairs.FirstSet(); ok; octet, ok = pairs.NextSetAfter(octet) {
 		lo, loFringe := current.Children.MustGet(octet).(*Fringe[T])
 		if _, hiFringe := current.Children.MustGet(octet + 1).(*Fringe[T]); loFringe && hiFringe {
 			merged.Set(octet)
 			merged.Set(octet + 1)
 			copyOnWrite().Prefixes.InsertAt(art.PfxToIdx(octet, 7), lo.Value)
-		}
-		if octet >= 254 {
-			break // octet is even, octet+2 would wrap around
 		}
 	}
 	if !merged.IsEmpty() {
@@ -243,14 +234,11 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 			break
 		}
 		writable := copyOnWrite() // there are pairs, so n changes
-		for idx, ok := pairs.FirstSet(); ok; idx, ok = pairs.NextSet(idx + 1) {
+		for idx, ok := pairs.FirstSet(); ok; idx, ok = pairs.NextSetAfter(idx) {
 			val := writable.Prefixes.MustGet(idx) // the value of the first half
 			writable.Prefixes.DeleteAt(idx)
 			writable.Prefixes.DeleteAt(idx + 1)
 			writable.Prefixes.InsertAt(idx>>1, val)
-			if idx >= 254 {
-				break // idx is even, idx+2 would wrap around
-			}
 		}
 		current = writable
 	}
@@ -275,7 +263,7 @@ func aggregatedSlot[T any](nk *Node[T], d, kd int, kidBase U128, is4 bool) any {
 func (n *Node[T]) countPrefixes() int {
 	count := n.Prefixes.Len()
 	slots := &n.Children.BitSet256
-	for octet, ok := slots.FirstSet(); ok; octet, ok = slots.NextSet(octet + 1) {
+	for octet, ok := slots.FirstSet(); ok; octet, ok = slots.NextSetAfter(octet) {
 		switch kid := n.Children.MustGet(octet).(type) {
 		case *Node[T]:
 			count += kid.countPrefixes()
@@ -283,9 +271,6 @@ func (n *Node[T]) countPrefixes() int {
 			count += kid.node.countPrefixes()
 		default:
 			count++ // a leaf or a fringe
-		}
-		if octet == 255 {
-			break
 		}
 	}
 	return count
