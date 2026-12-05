@@ -22,6 +22,13 @@ import (
 //    case and only meant as a lower bound.
 //  - Every benchmark runs for several fill levels, from a sparse trie node
 //    to a completely full one.
+//  - Inside the body of a b.Loop loop the compiler does not inline calls
+//    (Go 1.24+), a call there would measure a function call instead of the
+//    inlined code of the trie. Each benchmark therefore calls a batch
+//    function, which runs batchSize operations; inside it the methods are
+//    inlined. The time is reported per operation as ns/op, see perOp. The
+//    batch functions combine and return the results, so the compiler can't
+//    drop the calls.
 // #####################################################
 
 const (
@@ -33,11 +40,21 @@ const (
 // fills are the numbers of occupied slots.
 var fills = []int{8, 40, 128, 256}
 
-// sinks keep the results alive, the compiler must not drop the calls.
+// batchSize is the number of operations per call of a batch function. The
+// call itself is amortized over them.
+const batchSize = 1024
+
+// sinks keep the results of the batch functions alive.
 var (
 	sinkInt  int
 	sinkBool bool
 )
+
+// perOp reports the time per single operation as ns/op, it replaces the
+// time per batch.
+func perOp(b *testing.B) {
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/batchSize, "ns/op")
+}
 
 // #####################################################
 //  helpers
@@ -119,11 +136,98 @@ func orderingsOf(random []uint8) []ordering {
 }
 
 // #####################################################
+//  batch functions
+//
+//  Each runs batchSize operations and combines the results. The functions
+//  with a counter k continue a sequence across the calls: after n
+//  operations the array is reset, the reset is part of the measured time.
+// #####################################################
+
+func batchMustGet(a *Array256[int], probes []uint8, start int) (r int) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= a.MustGet(probes[k&probeMask])
+	}
+	return r
+}
+
+func batchGet(a *Array256[int], probes []uint8, start int) (r int) {
+	for k := start; k < start+batchSize; k++ {
+		v, ok := a.Get(probes[k&probeMask])
+		if ok {
+			r ^= v
+		}
+	}
+	return r
+}
+
+func batchTestMustGet(a *Array256[int], probes []uint8, start int) (r int) {
+	for k := start; k < start+batchSize; k++ {
+		idx := probes[k&probeMask]
+		if a.Test(idx) {
+			r ^= a.MustGet(idx)
+		}
+	}
+	return r
+}
+
+// batchGrow inserts idxs[*k], idxs[*k+1], ... and starts over with an
+// empty array after n inserts. With keepCap the backing array of items is
+// reused, otherwise it is dropped and items has to grow again.
+func batchGrow(a *Array256[int], idxs []uint8, n int, k *int, keepCap bool) (r bool) {
+	for range batchSize {
+		if *k == n {
+			if keepCap {
+				*a = Array256[int]{items: a.items[:0]} // clear bitset and rank cache
+			} else {
+				*a = Array256[int]{} // drop the backing array
+			}
+			*k = 0
+		}
+		r = r != a.InsertAt(idxs[*k], *k)
+		*k++
+	}
+	return r
+}
+
+func batchOverwrite(a *Array256[int], probes []uint8, start int) (r bool) {
+	for k := start; k < start+batchSize; k++ {
+		r = r != a.InsertAt(probes[k&probeMask], k)
+	}
+	return r
+}
+
+// batchShrink deletes idxs[*k], idxs[*k+1], ... and restores the full array
+// after n deletes, reusing the backing array of items.
+func batchShrink(a, full *Array256[int], idxs []uint8, n int, k *int) (r int) {
+	for range batchSize {
+		if *k == n {
+			a.BitSet256 = full.BitSet256
+			a.cum = full.cum
+			a.items = a.items[:n]
+			copy(a.items, full.items)
+			*k = 0
+		}
+		v, _ := a.DeleteAt(idxs[*k])
+		r ^= v
+		*k++
+	}
+	return r
+}
+
+func batchDeleteAbsent(a *Array256[int], probes []uint8, start int) (r bool) {
+	for k := start; k < start+batchSize; k++ {
+		_, ok := a.DeleteAt(probes[k&probeMask])
+		r = r != ok
+	}
+	return r
+}
+
+// #####################################################
 //  reads
 // #####################################################
 
-// BenchmarkArray256Get measures the lookup of a slot, with Get and with the
-// Test+MustGet pair used by the trie traversal.
+// BenchmarkArray256Read measures the lookup of a slot, with MustGet, with
+// Get and with the Test+MustGet pair used by the trie traversal.
 func BenchmarkArray256Read(b *testing.B) {
 	for _, n := range fills {
 		prng := rand.New(rand.NewPCG(uint64(n), 1))
@@ -144,24 +248,24 @@ func BenchmarkArray256Read(b *testing.B) {
 			prefix := fmt.Sprintf("n=%d/probe=%s", n, ps.name)
 
 			b.Run(prefix+"/form=MustGet", func(b *testing.B) {
-				for i := 0; b.Loop(); i++ {
-					sinkInt = a.MustGet(probes[i&probeMask])
+				for i := 0; b.Loop(); i += batchSize {
+					sinkInt = batchMustGet(a, probes, i)
 				}
+				perOp(b)
 			})
 
 			b.Run(prefix+"/form=Get", func(b *testing.B) {
-				for i := 0; b.Loop(); i++ {
-					sinkInt, sinkBool = a.Get(probes[i&probeMask])
+				for i := 0; b.Loop(); i += batchSize {
+					sinkInt = batchGet(a, probes, i)
 				}
+				perOp(b)
 			})
 
 			b.Run(prefix+"/form=Test+MustGet", func(b *testing.B) {
-				for i := 0; b.Loop(); i++ {
-					idx := probes[i&probeMask]
-					if a.Test(idx) {
-						sinkInt = a.MustGet(idx)
-					}
+				for i := 0; b.Loop(); i += batchSize {
+					sinkInt = batchTestMustGet(a, probes, i)
 				}
+				perOp(b)
 			})
 		}
 	}
@@ -175,7 +279,7 @@ func BenchmarkArray256Read(b *testing.B) {
 // existing ones.
 //
 //   - op=grow-alloc: from empty to n items, the items slice has to grow
-//     (allocations included, see allocs/op).
+//     (allocations included, see allocs/op, per batch).
 //   - op=grow: the same, but the capacity of items is reused, so only the
 //     shifting of the items and the update of the rank cache is measured.
 //     The orders differ in the amount of shifting: ascending appends at
@@ -193,17 +297,12 @@ func BenchmarkArray256InsertAt(b *testing.B) {
 
 		b.Run(fmt.Sprintf("n=%d/op=grow-alloc/order=random", n), func(b *testing.B) {
 			b.ReportAllocs()
-
 			var a Array256[int]
 			k := 0
 			for b.Loop() {
-				if k == n {
-					a = Array256[int]{} // drop the backing array, items has to grow again
-					k = 0
-				}
-				sinkBool = a.InsertAt(order[k], k)
-				k++
+				sinkBool = batchGrow(&a, order, n, &k, false)
 			}
+			perOp(b)
 		})
 
 		for _, o := range orders {
@@ -213,24 +312,19 @@ func BenchmarkArray256InsertAt(b *testing.B) {
 				a := Array256[int]{items: make([]int, 0, n)}
 				k := 0
 				for b.Loop() {
-					if k == n {
-						// clear bitset and rank cache, keep the capacity of items
-						a = Array256[int]{items: a.items[:0]}
-						k = 0
-					}
-					sinkBool = a.InsertAt(idxs[k], k)
-					k++
+					sinkBool = batchGrow(&a, idxs, n, &k, true)
 				}
+				perOp(b)
 			})
 		}
 
 		b.Run(fmt.Sprintf("n=%d/op=overwrite", n), func(b *testing.B) {
 			a := newFilled(order)
 			probes := probesFrom(prng, order)
-
-			for i := 0; b.Loop(); i++ {
-				sinkBool = a.InsertAt(probes[i&probeMask], i)
+			for i := 0; b.Loop(); i += batchSize {
+				sinkBool = batchOverwrite(a, probes, i)
 			}
+			perOp(b)
 		})
 	}
 }
@@ -259,17 +353,9 @@ func BenchmarkArray256DeleteAt(b *testing.B) {
 				a := full.Clone(nil)
 				k := 0
 				for b.Loop() {
-					if k == n {
-						// restore the full array, reuse the backing array of items
-						a.BitSet256 = full.BitSet256
-						a.cum = full.cum
-						a.items = a.items[:n]
-						copy(a.items, full.items)
-						k = 0
-					}
-					sinkInt, sinkBool = a.DeleteAt(idxs[k])
-					k++
+					sinkInt = batchShrink(a, full, idxs, n, &k)
 				}
+				perOp(b)
 			})
 		}
 
@@ -278,9 +364,10 @@ func BenchmarkArray256DeleteAt(b *testing.B) {
 
 			b.Run(fmt.Sprintf("n=%d/op=absent", n), func(b *testing.B) {
 				a := full.Clone(nil)
-				for i := 0; b.Loop(); i++ {
-					sinkInt, sinkBool = a.DeleteAt(probes[i&probeMask])
+				for i := 0; b.Loop(); i += batchSize {
+					sinkBool = batchDeleteAbsent(a, probes, i)
 				}
+				perOp(b)
 			})
 		}
 	}

@@ -400,12 +400,17 @@ func TestIdxToRangePanics(t *testing.T) {
 //  Design notes:
 //
 //  - The functions are tiny and inlined, a single call takes well below a
-//    nanosecond. The loop overhead (index calculation, load of the probe,
-//    store of the result) is a large part of the measured time.
-//    BenchmarkLoopOverhead measures the loop alone, use it as the baseline
-//    and compare the variants with each other not the absolute values.
+//    nanosecond. BenchmarkLoopOverhead measures the loop alone, use it as
+//    the baseline and compare the variants with each other, not the
+//    absolute values.
+//  - Inside the body of a b.Loop loop the compiler does not inline calls
+//    (Go 1.24+), so a call there would measure a function call instead of
+//    the inlined code of the trie. Each benchmark therefore calls a batch
+//    function, which runs batchSize operations; inside it the function is
+//    inlined. The time is reported per operation as ns/op, see perOp.
 //  - The probes are random, so the compiler can neither fold the arguments
-//    nor the results.
+//    nor the results. The batch functions combine the results and return
+//    them, so the compiler can't drop the calls.
 // #####################################################
 
 const (
@@ -443,58 +448,112 @@ var probes = sync.OnceValue(func() *probeSet {
 	return p
 })
 
-// sinks keep the results alive, the compiler must not drop the calls.
-var (
-	sinkA uint8
-	sinkB uint8
-)
+// batchSize is the number of operations per call of a batch function. The
+// call itself is amortized over them.
+const batchSize = 1024
+
+// sink keeps the results of the batch functions alive.
+var sink uint8
+
+// perOp reports the time per single operation as ns/op, it replaces the
+// time per batch.
+func perOp(b *testing.B) {
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/batchSize, "ns/op")
+}
+
+// The batch functions run batchSize operations on the probes from start on
+// and combine the results.
+
+func batchLoopOverhead(p *probeSet, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= p.idxs[k&probeMask]
+	}
+	return r
+}
+
+func batchPfxToIdx(p *probeSet, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= PfxToIdx(p.octets[k&probeMask], p.pfxLens[k&probeMask])
+	}
+	return r
+}
+
+func batchOctetToIdx(p *probeSet, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= OctetToIdx(p.octets[k&probeMask])
+	}
+	return r
+}
+
+func batchIdxToPfx(p *probeSet, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		octet, pfxLen := IdxToPfx(p.idxs[k&probeMask])
+		r ^= octet ^ pfxLen
+	}
+	return r
+}
+
+func batchPfxBits(p *probeSet, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= PfxBits(p.depths[k&probeMask], p.idxs[k&probeMask])
+	}
+	return r
+}
+
+func batchIdxToRange(p *probeSet, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		first, last := IdxToRange(p.idxs[k&probeMask])
+		r ^= first ^ last
+	}
+	return r
+}
 
 // BenchmarkLoopOverhead measures the benchmark loop alone: load of a probe and
-// store into the sink. It is the baseline for all benchmarks below.
+// combining it into the result. It is the baseline for all benchmarks below.
 func BenchmarkLoopOverhead(b *testing.B) {
 	p := probes()
-
-	for i := 0; b.Loop(); i++ {
-		sinkA = p.idxs[i&probeMask]
+	for i := 0; b.Loop(); i += batchSize {
+		sink = batchLoopOverhead(p, i)
 	}
+	perOp(b)
 }
 
 func BenchmarkPfxToIdx(b *testing.B) {
 	p := probes()
-
-	for i := 0; b.Loop(); i++ {
-		sinkA = PfxToIdx(p.octets[i&probeMask], p.pfxLens[i&probeMask])
+	for i := 0; b.Loop(); i += batchSize {
+		sink = batchPfxToIdx(p, i)
 	}
+	perOp(b)
 }
 
 func BenchmarkOctetToIdx(b *testing.B) {
 	p := probes()
-
-	for i := 0; b.Loop(); i++ {
-		sinkA = OctetToIdx(p.octets[i&probeMask])
+	for i := 0; b.Loop(); i += batchSize {
+		sink = batchOctetToIdx(p, i)
 	}
+	perOp(b)
 }
 
 func BenchmarkIdxToPfx(b *testing.B) {
 	p := probes()
-
-	for i := 0; b.Loop(); i++ {
-		sinkA, sinkB = IdxToPfx(p.idxs[i&probeMask])
+	for i := 0; b.Loop(); i += batchSize {
+		sink = batchIdxToPfx(p, i)
 	}
+	perOp(b)
 }
 
 func BenchmarkPfxBits(b *testing.B) {
 	p := probes()
-
-	for i := 0; b.Loop(); i++ {
-		sinkA = PfxBits(p.depths[i&probeMask], p.idxs[i&probeMask])
+	for i := 0; b.Loop(); i += batchSize {
+		sink = batchPfxBits(p, i)
 	}
+	perOp(b)
 }
 
 func BenchmarkIdxToRange(b *testing.B) {
 	p := probes()
-
-	for i := 0; b.Loop(); i++ {
-		sinkA, sinkB = IdxToRange(p.idxs[i&probeMask])
+	for i := 0; b.Loop(); i += batchSize {
+		sink = batchIdxToRange(p, i)
 	}
+	perOp(b)
 }

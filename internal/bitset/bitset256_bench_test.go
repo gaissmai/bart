@@ -25,6 +25,13 @@ import (
 //  - The benchmarks run for sets with 1, 8, 16, 64, 128, 192 and 256 bits set, from a
 //    sparse node to a completely full one. The word-wise operations without
 //    branches do not depend on the density, they run only with 128 bits.
+//  - Inside the body of a b.Loop loop the compiler does not inline calls
+//    (Go 1.24+), a call there would measure a function call instead of the
+//    inlined code of the trie. Each benchmark therefore calls a batch
+//    function, which runs batchSize operations; inside it the methods are
+//    inlined. The time is reported per operation as ns/op, see perOp. The
+//    batch functions combine and return the results, so the compiler can't
+//    drop the calls.
 //  - impl=loop are loop based reference variants (see the test file), which
 //    verify the claim in the source comments that the unrolled versions are
 //    faster. impl=unrolled is the implementation in the package.
@@ -86,16 +93,38 @@ var benchData = sync.OnceValue(func() *benchInputs {
 	return d
 })
 
-// sinks keep the results alive, the compiler must not drop the calls.
+// batchSize is the number of operations per call of a batch function. The
+// call itself is amortized over them.
+const batchSize = 1024
+
+// sinks keep the results of the batch functions alive.
 var (
-	benchSinkU8   uint8
-	benchSinkBool bool
-	benchSinkInt  int
-	benchSinkSet  BitSet256
+	benchSinkU8  uint8
+	benchSinkInt int
+	benchSinkSet BitSet256
 )
 
-// eachDensity runs a sub-benchmark for every density. The loops stay in the
-// callbacks on purpose, a function value in the loop would prevent inlining.
+// perOp reports the time per single operation as ns/op, it replaces the
+// time per batch.
+func perOp(b *testing.B) {
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/batchSize, "ns/op")
+}
+
+// perBit reports the time per visited bit, for the iterations over sets
+// with n bits.
+func perBit(b *testing.B, n int) {
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/batchSize/float64(n), "ns/bit")
+}
+
+// b2u converts a bool for combining results.
+func b2u(ok bool) uint8 {
+	if ok {
+		return 1
+	}
+	return 0
+}
+
+// eachDensity runs a sub-benchmark for every density.
 func eachDensity(b *testing.B, run func(b *testing.B, n int, a, c []BitSet256)) {
 	d := benchData()
 
@@ -104,6 +133,205 @@ func eachDensity(b *testing.B, run func(b *testing.B, n int, a, c []BitSet256)) 
 			run(b, n, d.a[n], d.b[n])
 		})
 	}
+}
+
+// #####################################################
+//  batch functions
+//
+//  Each runs batchSize operations, on the sets and probes from start on,
+//  and combines the results.
+// #####################################################
+
+func batchSet(s *BitSet256, idxs []uint8, start int) {
+	for k := start; k < start+batchSize; k++ {
+		s.Set(idxs[k&probeMask])
+	}
+}
+
+func batchClear(s *BitSet256, idxs []uint8, start int) {
+	for k := start; k < start+batchSize; k++ {
+		s.Clear(idxs[k&probeMask])
+	}
+}
+
+func batchTest(sets []BitSet256, idxs []uint8, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= b2u(sets[k&setMask].Test(idxs[k&probeMask]))
+	}
+	return r
+}
+
+func batchFirstSet(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := sets[k&setMask].FirstSet()
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchFirstSetLoop(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := refFirstSetLoop(&sets[k&setMask])
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchLastSet(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := sets[k&setMask].LastSet()
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchLastSetLoop(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := refLastSetLoop(&sets[k&setMask])
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchNextSet(sets []BitSet256, idxs []uint8, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := sets[k&setMask].NextSet(idxs[k&probeMask])
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchNextSetAfter(sets []BitSet256, idxs []uint8, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := sets[k&setMask].NextSetAfter(idxs[k&probeMask])
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchAndTop(a, c []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := a[k&setMask].AndTop(&c[k&setMask])
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchAndTopLoop(a, c []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		i, ok := refAndTopLoop(&a[k&setMask], &c[k&setMask])
+		r ^= i ^ b2u(ok)
+	}
+	return r
+}
+
+func batchIterAll(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		for idx := range sets[k&setMask].All() {
+			r += idx
+		}
+	}
+	return r
+}
+
+func batchIterAllEnumerate(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		for pos, idx := range sets[k&setMask].AllEnumerate() {
+			r += pos ^ idx
+		}
+	}
+	return r
+}
+
+func batchIterAppendBits(sets []BitSet256, start int) (r uint8) {
+	var buf [256]uint8
+	for k := start; k < start+batchSize; k++ {
+		for _, idx := range sets[k&setMask].AppendBits(buf[:0]) {
+			r += idx
+		}
+	}
+	return r
+}
+
+func batchIterBits(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		for _, idx := range sets[k&setMask].Bits() {
+			r += idx
+		}
+	}
+	return r
+}
+
+// batchIterNextSetAfter is the loop form used in the trie code.
+func batchIterNextSetAfter(sets []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		s := &sets[k&setMask]
+		for i, ok := s.FirstSet(); ok; i, ok = s.NextSetAfter(i) {
+			r += i
+		}
+	}
+	return r
+}
+
+func batchAppendBits(sets []BitSet256, start int) (r int) {
+	var buf [256]uint8
+	for k := start; k < start+batchSize; k++ {
+		r += len(sets[k&setMask].AppendBits(buf[:0]))
+	}
+	return r
+}
+
+func batchAnd(a, c []BitSet256, start int) (r BitSet256) {
+	for k := start; k < start+batchSize; k++ {
+		x := a[k&setMask].And(&c[k&setMask])
+		r = r.Xor(&x)
+	}
+	return r
+}
+
+func batchOr(a, c []BitSet256, start int) (r BitSet256) {
+	for k := start; k < start+batchSize; k++ {
+		x := a[k&setMask].Or(&c[k&setMask])
+		r = r.Xor(&x)
+	}
+	return r
+}
+
+func batchXor(a, c []BitSet256, start int) (r BitSet256) {
+	for k := start; k < start+batchSize; k++ {
+		x := a[k&setMask].Xor(&c[k&setMask])
+		r = r.And(&x)
+	}
+	return r
+}
+
+func batchAlignedPairs(a []BitSet256, start int) (r BitSet256) {
+	for k := start; k < start+batchSize; k++ {
+		x := a[k&setMask].AlignedPairs()
+		r = r.Xor(&x)
+	}
+	return r
+}
+
+func batchOverlaps(a, c []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= b2u(a[k&setMask].Overlaps(&c[k&setMask]))
+	}
+	return r
+}
+
+func batchIsEmpty(a []BitSet256, start int) (r uint8) {
+	for k := start; k < start+batchSize; k++ {
+		r ^= b2u(a[k&setMask].IsEmpty())
+	}
+	return r
+}
+
+func batchOnesCount(a []BitSet256, start int) (r int) {
+	for k := start; k < start+batchSize; k++ {
+		r += a[k&setMask].OnesCount()
+	}
+	return r
 }
 
 // #####################################################
@@ -116,12 +344,11 @@ func BenchmarkBitSet256SetClearTest(b *testing.B) {
 	// Set and Clear have no branches, the cost does not depend on the content.
 	b.Run("Set", func(b *testing.B) {
 		var s BitSet256
-
-		for i := 0; b.Loop(); i++ {
-			s.Set(d.idxs[i&probeMask])
+		for i := 0; b.Loop(); i += batchSize {
+			batchSet(&s, d.idxs, i)
 		}
-
 		benchSinkSet = s
+		perOp(b)
 	})
 
 	b.Run("Clear", func(b *testing.B) {
@@ -129,39 +356,40 @@ func BenchmarkBitSet256SetClearTest(b *testing.B) {
 		for i := range s {
 			s[i] = ^uint64(0)
 		}
-
-		for i := 0; b.Loop(); i++ {
-			s.Clear(d.idxs[i&probeMask])
+		for i := 0; b.Loop(); i += batchSize {
+			batchClear(&s, d.idxs, i)
 		}
-
 		benchSinkSet = s
+		perOp(b)
 	})
 
 	b.Run("Test", func(b *testing.B) {
 		sets := d.a[128]
-
-		for i := 0; b.Loop(); i++ {
-			benchSinkBool = sets[i&setMask].Test(d.idxs[i&probeMask])
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkU8 = batchTest(sets, d.idxs, i)
 		}
+		perOp(b)
 	})
 }
 
 // #####################################################
-//  FirstSet, LastSet, NextSet, AndTop
+//  FirstSet, LastSet, NextSet, NextSetAfter, AndTop
 // #####################################################
 
 func BenchmarkBitSet256FirstSet(b *testing.B) {
 	eachDensity(b, func(b *testing.B, _ int, a, _ []BitSet256) {
 		b.Run("impl=unrolled", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				benchSinkU8, benchSinkBool = a[i&setMask].FirstSet()
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchFirstSet(a, i)
 			}
+			perOp(b)
 		})
 
 		b.Run("impl=loop", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				benchSinkU8, benchSinkBool = refFirstSetLoop(&a[i&setMask])
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchFirstSetLoop(a, i)
 			}
+			perOp(b)
 		})
 	})
 }
@@ -169,15 +397,17 @@ func BenchmarkBitSet256FirstSet(b *testing.B) {
 func BenchmarkBitSet256LastSet(b *testing.B) {
 	eachDensity(b, func(b *testing.B, _ int, a, _ []BitSet256) {
 		b.Run("impl=unrolled", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				benchSinkU8, benchSinkBool = a[i&setMask].LastSet()
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchLastSet(a, i)
 			}
+			perOp(b)
 		})
 
 		b.Run("impl=loop", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				benchSinkU8, benchSinkBool = refLastSetLoop(&a[i&setMask])
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchLastSetLoop(a, i)
 			}
+			perOp(b)
 		})
 	})
 }
@@ -186,24 +416,36 @@ func BenchmarkBitSet256NextSet(b *testing.B) {
 	idxs := benchData().idxs
 
 	eachDensity(b, func(b *testing.B, _ int, a, _ []BitSet256) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkU8, benchSinkBool = a[i&setMask].NextSet(idxs[i&probeMask])
-		}
+		b.Run("op=NextSet", func(b *testing.B) {
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchNextSet(a, idxs, i)
+			}
+			perOp(b)
+		})
+
+		b.Run("op=NextSetAfter", func(b *testing.B) {
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchNextSetAfter(a, idxs, i)
+			}
+			perOp(b)
+		})
 	})
 }
 
 func BenchmarkBitSet256AndTop(b *testing.B) {
 	eachDensity(b, func(b *testing.B, _ int, a, c []BitSet256) {
 		b.Run("impl=unrolled", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				benchSinkU8, benchSinkBool = a[i&setMask].AndTop(&c[i&setMask])
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchAndTop(a, c, i)
 			}
+			perOp(b)
 		})
 
 		b.Run("impl=loop", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				benchSinkU8, benchSinkBool = refAndTopLoop(&a[i&setMask], &c[i&setMask])
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchAndTopLoop(a, c, i)
 			}
+			perOp(b)
 		})
 	})
 }
@@ -212,65 +454,51 @@ func BenchmarkBitSet256AndTop(b *testing.B) {
 //  Iteration
 // #####################################################
 
-// BenchmarkBitSet256Iterate visits all set bits of a set in four ways. The
-// documentation of All recommends AppendBits for dense sets, this benchmark
-// shows the difference. ns/bit is the time per visited bit.
+// BenchmarkBitSet256Iterate visits all set bits of a set in five ways: the
+// two iterators, AppendBits into a buffer on the stack, Bits with an
+// allocation, and the loop with FirstSet and NextSetAfter used in the trie
+// code. ns/op is the time per set, ns/bit the time per visited bit.
 func BenchmarkBitSet256Iterate(b *testing.B) {
 	eachDensity(b, func(b *testing.B, n int, a, _ []BitSet256) {
-		perBit := func(b *testing.B) {
-			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(n), "ns/bit")
-		}
-
 		b.Run("impl=All", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				var sum uint8
-				for idx := range a[i&setMask].All() {
-					sum += idx
-				}
-				benchSinkU8 = sum
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchIterAll(a, i)
 			}
-
-			perBit(b)
+			perOp(b)
+			perBit(b, n)
 		})
 
 		b.Run("impl=AllEnumerate", func(b *testing.B) {
-			for i := 0; b.Loop(); i++ {
-				var sum uint8
-				for pos, idx := range a[i&setMask].AllEnumerate() {
-					sum += pos ^ idx
-				}
-				benchSinkU8 = sum
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchIterAllEnumerate(a, i)
 			}
-
-			perBit(b)
+			perOp(b)
+			perBit(b, n)
 		})
 
 		b.Run("impl=AppendBits", func(b *testing.B) {
-			var buf [256]uint8
-
-			for i := 0; b.Loop(); i++ {
-				var sum uint8
-				for _, idx := range a[i&setMask].AppendBits(buf[:0]) {
-					sum += idx
-				}
-				benchSinkU8 = sum
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchIterAppendBits(a, i)
 			}
-
-			perBit(b)
+			perOp(b)
+			perBit(b, n)
 		})
 
 		b.Run("impl=Bits", func(b *testing.B) {
 			b.ReportAllocs()
-
-			for i := 0; b.Loop(); i++ {
-				var sum uint8
-				for _, idx := range a[i&setMask].Bits() {
-					sum += idx
-				}
-				benchSinkU8 = sum
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchIterBits(a, i)
 			}
+			perOp(b)
+			perBit(b, n)
+		})
 
-			perBit(b)
+		b.Run("impl=NextSetAfter", func(b *testing.B) {
+			for i := 0; b.Loop(); i += batchSize {
+				benchSinkU8 = batchIterNextSetAfter(a, i)
+			}
+			perOp(b)
+			perBit(b, n)
 		})
 	})
 }
@@ -279,13 +507,11 @@ func BenchmarkBitSet256Iterate(b *testing.B) {
 // visiting the result, into a buffer on the stack.
 func BenchmarkBitSet256AppendBits(b *testing.B) {
 	eachDensity(b, func(b *testing.B, n int, a, _ []BitSet256) {
-		var buf [256]uint8
-
-		for i := 0; b.Loop(); i++ {
-			benchSinkInt = len(a[i&setMask].AppendBits(buf[:0]))
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkInt = batchAppendBits(a, i)
 		}
-
-		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(n), "ns/bit")
+		perOp(b)
+		perBit(b, n)
 	})
 }
 
@@ -300,44 +526,51 @@ func BenchmarkBitSet256WordOps(b *testing.B) {
 	a, c := d.a[128], d.b[128]
 
 	b.Run("And", func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkSet = a[i&setMask].And(&c[i&setMask])
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkSet = batchAnd(a, c, i)
 		}
+		perOp(b)
 	})
 
 	b.Run("Or", func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkSet = a[i&setMask].Or(&c[i&setMask])
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkSet = batchOr(a, c, i)
 		}
+		perOp(b)
 	})
 
 	b.Run("Xor", func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkSet = a[i&setMask].Xor(&c[i&setMask])
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkSet = batchXor(a, c, i)
 		}
+		perOp(b)
 	})
 
 	b.Run("AlignedPairs", func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkSet = a[i&setMask].AlignedPairs()
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkSet = batchAlignedPairs(a, i)
 		}
+		perOp(b)
 	})
 
 	b.Run("Overlaps", func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkBool = a[i&setMask].Overlaps(&c[i&setMask])
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkU8 = batchOverlaps(a, c, i)
 		}
+		perOp(b)
 	})
 
 	b.Run("IsEmpty", func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkBool = a[i&setMask].IsEmpty()
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkU8 = batchIsEmpty(a, i)
 		}
+		perOp(b)
 	})
 
 	b.Run("OnesCount", func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			benchSinkInt = a[i&setMask].OnesCount()
+		for i := 0; b.Loop(); i += batchSize {
+			benchSinkInt = batchOnesCount(a, i)
 		}
+		perOp(b)
 	})
 }
