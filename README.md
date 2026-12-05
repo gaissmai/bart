@@ -91,8 +91,8 @@ Readers can use immutable table snapshots without any locking. Writers serialize
 The snapshots of a `Table` share their values. If the value type is or contains a pointer, a slice or a map, never change a stored value in place; store a new value instead.
 
 See the concurrent examples:
-- [ExampleLite](example_lite_concurrent_test.go)
-- [ExampleTable](example_table_concurrent_test.go)
+- [ExampleLite](example_lite_test.go)
+- [ExampleTable](example_table_test.go)
 
 ## Bitset Efficiency
 
