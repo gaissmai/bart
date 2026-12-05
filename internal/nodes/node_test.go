@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gaissmai/bart/internal/tests/golden"
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
@@ -20,7 +21,10 @@ var (
 
 // ---- reference model, the set of prefixes ----
 
-type model map[netip.Prefix]int
+// model is the expected content of a trie. golden.Table is a map, so the
+// tests insert and delete with m[p] = v and delete(m, p) and ask golden
+// for the brute force answers.
+type model = golden.Table[int]
 
 // ---- structural invariants ----
 

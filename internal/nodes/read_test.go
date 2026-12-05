@@ -4,7 +4,6 @@
 package nodes
 
 import (
-	"cmp"
 	"maps"
 	"math/rand/v2"
 	"net/netip"
@@ -12,18 +11,16 @@ import (
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
+	"github.com/gaissmai/bart/internal/tests/oracle"
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
-// The read operations of the node, tested here against a brute force model
-// on random clustered tries with many jumps. The bart package tests them
-// again through Table and Lite, against real routes and the former table.
+// The read operations of the node, tested here on random clustered tries
+// with many jumps, against the oracle and golden in internal/tests. The
+// bart package tests them again through Table and Lite, with real routes.
 
 // pv is a prefix with its value.
-type pv struct {
-	pfx netip.Prefix
-	val int
-}
+type pv = oracle.PV
 
 // randTrie returns a trie of n random clustered prefixes and its model.
 func randTrie(r *rand.Rand, is4 bool, n int) (*Node[int], model) {
@@ -37,20 +34,10 @@ func randTrie(r *rand.Rand, is4 bool, n int) (*Node[int], model) {
 	return root, m
 }
 
-// modelSorted returns the model in canonical CIDR order.
-func modelSorted(m model) []pv {
-	out := make([]pv, 0, len(m))
-	for p, v := range m {
-		out = append(out, pv{p, v})
-	}
-	slices.SortFunc(out, func(a, b pv) int { return golden.CmpPrefix(a.pfx, b.pfx) })
-	return out
-}
-
 func collectPV(seq func(func(netip.Prefix, int) bool)) []pv {
 	var out []pv
 	for p, v := range seq {
-		out = append(out, pv{p, v})
+		out = append(out, pv{Pfx: p, Val: v})
 	}
 	return out
 }
@@ -62,16 +49,16 @@ func TestReadAll(t *testing.T) {
 		r := rand.New(rand.NewPCG(seed, 51))
 		is4 := seed%2 == 0
 		root, m := randTrie(r, is4, 300)
-		want := modelSorted(m)
+		want := oracle.New(m).All()
 
 		if got := collectPV(root.AllSorted(is4)); !slices.Equal(got, want) {
 			t.Fatalf("seed %d: AllSorted differs from the model", seed)
 		}
 		var got []pv
-		if !root.Walk(is4, func(p netip.Prefix, v int) bool { got = append(got, pv{p, v}); return true }) {
+		if !root.Walk(is4, func(p netip.Prefix, v int) bool { got = append(got, pv{Pfx: p, Val: v}); return true }) {
 			t.Fatalf("seed %d: Walk returned false, yield never stopped it", seed)
 		}
-		slices.SortFunc(got, func(a, b pv) int { return golden.CmpPrefix(a.pfx, b.pfx) })
+		slices.SortFunc(got, func(a, b pv) int { return golden.CmpPrefix(a.Pfx, b.Pfx) })
 		if !slices.Equal(got, want) {
 			t.Fatalf("seed %d: Walk differs from the model", seed)
 		}
@@ -100,25 +87,15 @@ func TestReadSupernetsSubnetsOverlapsPrefix(t *testing.T) {
 		r := rand.New(rand.NewPCG(seed, 52))
 		is4 := seed%2 == 0
 		root, m := randTrie(r, is4, 150)
+		o := oracle.New(m)
 
 		check := func(q netip.Prefix) {
 			t.Helper()
-			var wantSuper, wantSub []pv
-			wantOverlap := false
-			for _, e := range modelSorted(m) {
-				if e.pfx.Bits() <= q.Bits() && e.pfx.Contains(q.Addr()) {
-					wantSuper = append(wantSuper, e)
-				}
-				if q.Bits() <= e.pfx.Bits() && q.Contains(e.pfx.Addr()) {
-					wantSub = append(wantSub, e)
-				}
-				wantOverlap = wantOverlap || e.pfx.Overlaps(q)
-			}
-			slices.SortStableFunc(wantSuper, func(a, b pv) int { return cmp.Compare(b.pfx.Bits(), a.pfx.Bits()) })
+			wantSuper, wantSub, wantOverlap := o.Supernets(q), o.Subnets(q), o.OverlapsPrefix(q)
 
 			var gotSuper, gotSub []pv
-			root.Supernets(q, func(p netip.Prefix, v int) bool { gotSuper = append(gotSuper, pv{p, v}); return true })
-			root.Subnets(q, func(p netip.Prefix, v int) bool { gotSub = append(gotSub, pv{p, v}); return true })
+			root.Supernets(q, func(p netip.Prefix, v int) bool { gotSuper = append(gotSuper, pv{Pfx: p, Val: v}); return true })
+			root.Subnets(q, func(p netip.Prefix, v int) bool { gotSub = append(gotSub, pv{Pfx: p, Val: v}); return true })
 
 			if !slices.Equal(gotSuper, wantSuper) {
 				t.Fatalf("seed %d: Supernets(%v):\n got %v\nwant %v", seed, q, gotSuper, wantSuper)
@@ -135,10 +112,10 @@ func TestReadSupernetsSubnetsOverlapsPrefix(t *testing.T) {
 			check(random.ClusterPrefix(r, is4))
 		}
 		// every length of a few stored prefixes, the first in CIDR order
-		sorted := modelSorted(m)
+		sorted := o.All()
 		for _, e := range sorted[:min(3, len(sorted))] {
-			for bits := range e.pfx.Addr().BitLen() + 1 {
-				q, _ := e.pfx.Addr().Prefix(bits)
+			for bits := range e.Pfx.Addr().BitLen() + 1 {
+				q, _ := e.Pfx.Addr().Prefix(bits)
 				check(q)
 			}
 		}
@@ -172,12 +149,7 @@ func TestReadOverlaps(t *testing.T) {
 		a, ma := randTrie(r, is4, 1+r.IntN(6))
 		b, mb := randTrie(r, is4, 1+r.IntN(6))
 
-		want := false
-		for p := range ma {
-			for q := range mb {
-				want = want || p.Overlaps(q)
-			}
-		}
+		want := ma.Overlaps(mb)
 		if want {
 			hits++
 		}
@@ -247,42 +219,6 @@ func TestReadEqual(t *testing.T) {
 	}
 }
 
-// aggregateModel is the brute force reference for AggregatePersist: drop
-// the prefixes covered by another one, then merge sibling pairs into their
-// parent until no pair is left.
-func aggregateModel(m model) map[netip.Prefix]bool {
-	set := map[netip.Prefix]bool{}
-	for p := range m {
-		covered := false
-		for q := range m {
-			if q != p && q.Bits() < p.Bits() && q.Contains(p.Addr()) {
-				covered = true
-				break
-			}
-		}
-		if !covered {
-			set[p] = true
-		}
-	}
-	for merged := true; merged; {
-		merged = false
-		for p := range set {
-			if p.Bits() == 0 || !set[p] {
-				continue
-			}
-			parent, _ := p.Addr().Prefix(p.Bits() - 1)
-			sib := sibling(p)
-			if set[sib] {
-				delete(set, p)
-				delete(set, sib)
-				set[parent] = true
-				merged = true
-			}
-		}
-	}
-	return set
-}
-
 // sibling returns the other half of the parent of p, p.Bits() > 0.
 func sibling(p netip.Prefix) netip.Prefix {
 	a := p.Addr().AsSlice()
@@ -319,7 +255,8 @@ func TestReadAggregatePersist(t *testing.T) {
 		before, beforeContents := dump(root, is4), contents(root, is4)
 
 		agg, size := root.AggregatePersist(is4)
-		want := aggregateModel(m)
+		want := maps.Clone(m)
+		want.Aggregate()
 
 		if size != len(want) {
 			t.Fatalf("seed %d: size %d, want %d", seed, size, len(want))
