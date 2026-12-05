@@ -52,8 +52,10 @@ jobs:
       - name: Run Tests
         run: go test -v ./...
 
+      # all tests in their short variant: a filter on the test names would
+      # miss new concurrent tests, e.g. of transactions
       - name: Run -race Tests
-        run: go test -v -race -run='(Persist|Example)' ./...
+        run: go test -race -short ./...
 
   coverage:
     runs-on: ubuntu-latest
@@ -67,8 +69,12 @@ jobs:
           go-version: stable
           cache: true
 
+      # library packages only: without the frozen legacy baseline
+      # (internal/legacynodes) and the test helpers (internal/tests/...)
       - name: Test Coverage
-        run: go test -v -coverpkg=./... -coverprofile=profile.cov ./...
+        run: |
+          PKGS=$(go list ./... | grep -v -e /internal/legacynodes -e /internal/tests/ | paste -sd, -)
+          go test -coverpkg="$PKGS" -coverprofile=profile.cov ./...
 
       - uses: shogo82148/actions-goveralls@v1
         with:
