@@ -6,7 +6,7 @@ package bart
 // The model tests, formerly generated for the former Table and liteTable
 // from a template, now for Table only; the isLite branches are kept for
 // a Lite variant of the checks. The test data and helpers
-// are in zz-model_test.go.
+// are in table_model_data_test.go.
 
 import (
 	"errors"
@@ -47,7 +47,7 @@ func (t *Table[T]) flatSorted() golden.TableSlice[T] {
 //
 // The random tests use prefixes made of a small pool of byte values, so that
 // they collide, overlap and nest, see random.NestedPrefixes. The helpers and
-// the test data are in zz-model_test.go.
+// the test data are in table_model_data_test.go.
 
 // dumpStructure is dumpString for the comparison of structures. The former
 // liteTable needed a variant without payloads, the name is kept.
@@ -55,9 +55,9 @@ func (t *Table[T]) dumpStructure() string {
 	return t.dumpString()
 }
 
-// modelBuild_Model builds a table, the prefixes are inserted in the given
+// modelBuild builds a table, the prefixes are inserted in the given
 // order with the values base, base+1, ...
-func modelBuild_Model(pfxs []netip.Prefix, base int) *Table[int] {
+func modelBuild(pfxs []netip.Prefix, base int) *Table[int] {
 	tbl := new(Table[int])
 
 	for i, pfx := range pfxs {
@@ -67,9 +67,9 @@ func modelBuild_Model(pfxs []netip.Prefix, base int) *Table[int] {
 	return tbl
 }
 
-// modelFresh_Model builds a table from the golden table, the prefixes are
+// modelFresh builds a table from the golden table, the prefixes are
 // inserted in random order.
-func modelFresh_Model(gold golden.Table[int], prng *rand.Rand) *Table[int] {
+func modelFresh(gold golden.Table[int], prng *rand.Rand) *Table[int] {
 	pfxs := gold.FlatSorted().SortKeys()
 	prng.Shuffle(len(pfxs), func(i, j int) { pfxs[i], pfxs[j] = pfxs[j], pfxs[i] })
 
@@ -82,11 +82,11 @@ func modelFresh_Model(gold golden.Table[int], prng *rand.Rand) *Table[int] {
 	return tbl
 }
 
-// modelCheck_Model verifies the table against the golden table: the size,
+// modelCheck verifies the table against the golden table: the size,
 // the content in canonical order, the values (not for a table without
 // payload) and the canonical structure: the table must have the same structure
 // as a table that was freshly built from the golden table.
-func modelCheck_Model(tb testing.TB, what string, tbl *Table[int], gold golden.Table[int], isLite bool, prng *rand.Rand) {
+func modelCheck(tb testing.TB, what string, tbl *Table[int], gold golden.Table[int], isLite bool, prng *rand.Rand) {
 	tb.Helper()
 
 	if got, want := tbl.Size(), len(gold); got != want {
@@ -103,16 +103,16 @@ func modelCheck_Model(tb testing.TB, what string, tbl *Table[int], gold golden.T
 		tb.Fatalf("%s: the content differs from the golden table", what)
 	}
 
-	got, want := tbl.dumpStructure(), modelFresh_Model(gold, prng).dumpStructure()
+	got, want := tbl.dumpStructure(), modelFresh(gold, prng).dumpStructure()
 	if got != want {
 		tb.Fatalf("%s: the structure differs from a freshly built table, it is not canonical:\n%s\nwant:\n%s", what, got, want)
 	}
 }
 
-// modelUnionCheck_Model verifies Union and UnionPersist for the tables
+// modelUnionCheck verifies Union and UnionPersist for the tables
 // made of pfxsA and pfxsB: content, structure and size of the result, the other
 // table is unchanged, and for UnionPersist the receiver is unchanged too.
-func modelUnionCheck_Model(t *testing.T, what string, pfxsA, pfxsB []netip.Prefix, isLite bool, prng *rand.Rand) {
+func modelUnionCheck(t *testing.T, what string, pfxsA, pfxsB []netip.Prefix, isLite bool, prng *rand.Rand) {
 	t.Helper()
 
 	// the values of the second table differ from those of the first,
@@ -120,22 +120,22 @@ func modelUnionCheck_Model(t *testing.T, what string, pfxsA, pfxsB []netip.Prefi
 	gold := modelUnion(modelGold(pfxsA, 100), modelGold(pfxsB, 200))
 
 	// in place
-	a, b := modelBuild_Model(pfxsA, 100), modelBuild_Model(pfxsB, 200)
+	a, b := modelBuild(pfxsA, 100), modelBuild(pfxsB, 200)
 	bSnap := b.dumpStructure()
 
 	a.Union(b)
-	modelCheck_Model(t, what+": Union", a, gold, isLite, prng)
+	modelCheck(t, what+": Union", a, gold, isLite, prng)
 
 	if b.dumpStructure() != bSnap {
 		t.Fatalf("%s: Union modified the other table", what)
 	}
 
 	// persistent
-	a, b = modelBuild_Model(pfxsA, 100), modelBuild_Model(pfxsB, 200)
+	a, b = modelBuild(pfxsA, 100), modelBuild(pfxsB, 200)
 	aSnap, bSnap := a.dumpStructure(), b.dumpStructure()
 
 	p := a.UnionPersist(b)
-	modelCheck_Model(t, what+": UnionPersist", p, gold, isLite, prng)
+	modelCheck(t, what+": UnionPersist", p, gold, isLite, prng)
 
 	if a.dumpStructure() != aSnap {
 		t.Fatalf("%s: UnionPersist modified the receiver (copy-on-write violated)", what)
@@ -148,7 +148,7 @@ func modelUnionCheck_Model(t *testing.T, what string, pfxsA, pfxsB []netip.Prefi
 
 // TestTableUnionCombinations tests the 12 combinations of the children of a
 // node that Union has to handle, for IPv4 and IPv6, with and without duplicates.
-func TestTableUnionCombinations_Model(t *testing.T) {
+func TestTableUnionCombinations(t *testing.T) {
 	t.Parallel()
 
 	isLite := false // Table has values; formerly true for liteTable
@@ -167,14 +167,14 @@ func TestTableUnionCombinations_Model(t *testing.T) {
 				}
 
 				prng := rand.New(rand.NewPCG(1, 2))
-				modelUnionCheck_Model(t, "Union", pfxsA, pfxsB, isLite, prng)
+				modelUnionCheck(t, "Union", pfxsA, pfxsB, isLite, prng)
 			})
 		}
 	}
 }
 
 // TestTableUnionDense tests Union with random tables that overlap and nest.
-func TestTableUnionDense_Model(t *testing.T) {
+func TestTableUnionDense(t *testing.T) {
 	t.Parallel()
 
 	isLite := false // Table has values; formerly true for liteTable
@@ -189,7 +189,7 @@ func TestTableUnionDense_Model(t *testing.T) {
 				pfxsA := random.NestedPrefixes(prng, cfg.is4, cfg.pool, prng.IntN(cfg.maxN+1), true)
 				pfxsB := modelRelated(prng, cfg, pfxsA)
 
-				modelUnionCheck_Model(t, fmt.Sprintf("seed %d", seed), pfxsA, pfxsB, isLite, prng)
+				modelUnionCheck(t, fmt.Sprintf("seed %d", seed), pfxsA, pfxsB, isLite, prng)
 			}
 		})
 	}
@@ -198,7 +198,7 @@ func TestTableUnionDense_Model(t *testing.T) {
 // TestTablePersistIsolation tests that InsertPersist and DeletePersist return
 // the right table and leave the original table unchanged, including the
 // leaves and fringes that are shared between the tables.
-func TestTablePersistIsolation_Model(t *testing.T) {
+func TestTablePersistIsolation(t *testing.T) {
 	t.Parallel()
 
 	isLite := false // Table has values; formerly true for liteTable
@@ -214,7 +214,7 @@ func TestTablePersistIsolation_Model(t *testing.T) {
 				pfxs := random.NestedPrefixes(prng, cfg.is4, cfg.pool, prng.IntN(cfg.maxN+1), true)
 				gold := modelGold(pfxs, 100)
 
-				tbl := modelBuild_Model(pfxs, 100)
+				tbl := modelBuild(pfxs, 100)
 				snap := tbl.dumpStructure()
 
 				for range 5 {
@@ -226,7 +226,7 @@ func TestTablePersistIsolation_Model(t *testing.T) {
 					goldIns.Insert(pfx, val)
 
 					ins := tbl.InsertPersist(pfx, val)
-					modelCheck_Model(t, fmt.Sprintf("%s: InsertPersist(%s)", what, pfx), ins, goldIns, isLite, prng)
+					modelCheck(t, fmt.Sprintf("%s: InsertPersist(%s)", what, pfx), ins, goldIns, isLite, prng)
 
 					if tbl.dumpStructure() != snap {
 						t.Fatalf("%s: InsertPersist(%s) modified the original table (copy-on-write violated)", what, pfx)
@@ -244,7 +244,7 @@ func TestTablePersistIsolation_Model(t *testing.T) {
 						goldDel := maps.Clone(gold)
 						goldDel.Delete(del)
 
-						modelCheck_Model(t, fmt.Sprintf("%s: DeletePersist(%s)", what, del), deleted, goldDel, isLite, prng)
+						modelCheck(t, fmt.Sprintf("%s: DeletePersist(%s)", what, del), deleted, goldDel, isLite, prng)
 					} else if deleted != tbl {
 						t.Fatalf("%s: DeletePersist(%s) of a missing prefix must return the receiver", what, del)
 					}
@@ -261,7 +261,7 @@ func TestTablePersistIsolation_Model(t *testing.T) {
 // TestTableMixedOperations applies random sequences of inserts and deletes,
 // in place and persistent, and compares the table with the golden table now
 // and then, including the canonical structure.
-func TestTableMixedOperations_Model(t *testing.T) {
+func TestTableMixedOperations(t *testing.T) {
 	t.Parallel()
 
 	isLite := false // Table has values; formerly true for liteTable
@@ -305,7 +305,7 @@ func TestTableMixedOperations_Model(t *testing.T) {
 					}
 
 					if op%10 == 9 {
-						modelCheck_Model(t, fmt.Sprintf("seed %d, op %d", seed, op), tbl, gold, isLite, prng)
+						modelCheck(t, fmt.Sprintf("seed %d, op %d", seed, op), tbl, gold, isLite, prng)
 					}
 				}
 			}
@@ -315,7 +315,7 @@ func TestTableMixedOperations_Model(t *testing.T) {
 
 // TestTableOverlapsCombinations tests Overlaps and OverlapsPrefix for the
 // combinations of node, leaf, fringe and prefix table entries.
-func TestTableOverlapsCombinations_Model(t *testing.T) {
+func TestTableOverlapsCombinations(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range modelOverlapCases {
@@ -331,7 +331,7 @@ func TestTableOverlapsCombinations_Model(t *testing.T) {
 					t.Fatalf("error in the test table: the golden table says %v, want %v", got, tt.want)
 				}
 
-				a, b := modelBuild_Model(pfxsA, 1), modelBuild_Model(pfxsB, 1)
+				a, b := modelBuild(pfxsA, 1), modelBuild(pfxsB, 1)
 
 				if got := a.Overlaps(b); got != tt.want {
 					t.Errorf("Overlaps() = %v, want %v", got, tt.want)
@@ -363,7 +363,7 @@ func TestTableOverlapsCombinations_Model(t *testing.T) {
 // and a fringe). It is often only the containment of the prefix of one table in
 // the prefix of the other table that makes the overlap. An exhaustive test finds
 // a direction that is missing, random tables hit it rarely.
-func TestTableOverlapsSinglePrefixPairs_Model(t *testing.T) {
+func TestTableOverlapsSinglePrefixPairs(t *testing.T) {
 	t.Parallel()
 
 	inRoot, belowTen := modelStridePrefixes()
@@ -398,7 +398,7 @@ func TestTableOverlapsSinglePrefixPairs_Model(t *testing.T) {
 
 // TestTableOverlapsDense tests Overlaps and OverlapsPrefix with small random
 // tables that overlap and nest, many of them have only a few prefixes.
-func TestTableOverlapsDense_Model(t *testing.T) {
+func TestTableOverlapsDense(t *testing.T) {
 	t.Parallel()
 
 	for _, is4 := range []bool{true, false} {
@@ -417,7 +417,7 @@ func TestTableOverlapsDense_Model(t *testing.T) {
 				pfxsB := random.NestedPrefixes(prng, is4, poolB, prng.IntN(9), prng.IntN(3) == 0)
 
 				goldA, goldB := modelGold(pfxsA, 1), modelGold(pfxsB, 1)
-				a, b := modelBuild_Model(pfxsA, 1), modelBuild_Model(pfxsB, 1)
+				a, b := modelBuild(pfxsA, 1), modelBuild(pfxsB, 1)
 
 				want := goldA.Overlaps(goldB)
 				if want {
@@ -454,7 +454,7 @@ func TestTableOverlapsDense_Model(t *testing.T) {
 // TestTableSubnetsSupernetsEdgeCases tests Subnets and Supernets with explicit
 // expectations: the probe is stored or not, a host route, wider than all stored
 // prefixes, disjoint, with and without a default route.
-func TestTableSubnetsSupernetsEdgeCases_Model(t *testing.T) {
+func TestTableSubnetsSupernetsEdgeCases(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range modelEdgeCases {
@@ -464,7 +464,7 @@ func TestTableSubnetsSupernetsEdgeCases_Model(t *testing.T) {
 
 				pfxs := modelPrefixes(is4, tt.stored)
 				gold := modelGold(pfxs, 1)
-				tbl := modelBuild_Model(pfxs, 1)
+				tbl := modelBuild(pfxs, 1)
 
 				probe := tt.probe.pfx(is4)
 				wantSub, wantSuper := modelPrefixes(is4, tt.subnets), modelPrefixes(is4, tt.supernets)
@@ -503,7 +503,7 @@ func TestTableSubnetsSupernetsEdgeCases_Model(t *testing.T) {
 // TestTableSubnetsSupernetsDense tests Subnets and Supernets with random tables
 // that overlap and nest, for stored prefixes, random prefixes and the default
 // route as probe. The probes are not necessarily stored in the table.
-func TestTableSubnetsSupernetsDense_Model(t *testing.T) {
+func TestTableSubnetsSupernetsDense(t *testing.T) {
 	t.Parallel()
 
 	isLite := false // Table has values; formerly true for liteTable
@@ -517,9 +517,9 @@ func TestTableSubnetsSupernetsDense_Model(t *testing.T) {
 
 				pfxs := random.NestedPrefixes(prng, cfg.is4, cfg.pool, prng.IntN(cfg.maxN+1), true)
 				gold := modelGold(pfxs, 1)
-				tbl := modelBuild_Model(pfxs, 1)
+				tbl := modelBuild(pfxs, 1)
 
-				modelCheck_Model(t, fmt.Sprintf("seed %d", seed), tbl, gold, isLite, prng)
+				modelCheck(t, fmt.Sprintf("seed %d", seed), tbl, gold, isLite, prng)
 
 				probes := []netip.Prefix{modelPfx(cfg.is4, 0, 0, 0)}
 				probes = append(probes, pfxs[:min(15, len(pfxs))]...)
@@ -553,7 +553,7 @@ func TestTableSubnetsSupernetsDense_Model(t *testing.T) {
 // prefixes inserted in different orders are equal and have the same structure,
 // a table with one prefix less or one value different is not equal, and a clone
 // is equal and independent of the original.
-func TestTableEqualCloneDense_Model(t *testing.T) {
+func TestTableEqualCloneDense(t *testing.T) {
 	t.Parallel()
 
 	isLite := false // Table has values; formerly true for liteTable
@@ -568,7 +568,7 @@ func TestTableEqualCloneDense_Model(t *testing.T) {
 				pfxs := random.NestedPrefixes(prng, cfg.is4, cfg.pool, prng.IntN(cfg.maxN+1), true)
 				gold := modelGold(pfxs, 100)
 
-				x, y := modelFresh_Model(gold, prng), modelFresh_Model(gold, prng)
+				x, y := modelFresh(gold, prng), modelFresh(gold, prng)
 
 				if !x.Equal(y) || !y.Equal(x) {
 					t.Fatalf("seed %d: tables with the same prefixes are not equal", seed)
@@ -584,7 +584,7 @@ func TestTableEqualCloneDense_Model(t *testing.T) {
 					less := maps.Clone(gold)
 					less.Delete(pfx)
 
-					if z := modelFresh_Model(less, prng); x.Equal(z) || z.Equal(x) {
+					if z := modelFresh(less, prng); x.Equal(z) || z.Equal(x) {
 						t.Fatalf("seed %d: tables are equal, but one has the prefix %s less", seed, pfx)
 					}
 
@@ -593,7 +593,7 @@ func TestTableEqualCloneDense_Model(t *testing.T) {
 						diff := maps.Clone(gold)
 						diff.Insert(pfx, gold[pfx]+1)
 
-						if z := modelFresh_Model(diff, prng); x.Equal(z) || z.Equal(x) {
+						if z := modelFresh(diff, prng); x.Equal(z) || z.Equal(x) {
 							t.Fatalf("seed %d: tables are equal, but the value of %s differs", seed, pfx)
 						}
 					}
@@ -624,7 +624,7 @@ func TestTableEqualCloneDense_Model(t *testing.T) {
 
 // TestTableUnionSelfAndEmpty tests Union and UnionPersist with an empty table
 // and with the table itself as argument, nothing changes.
-func TestTableUnionSelfAndEmpty_Model(t *testing.T) {
+func TestTableUnionSelfAndEmpty(t *testing.T) {
 	t.Parallel()
 
 	pfxs := []netip.Prefix{
@@ -656,7 +656,7 @@ func TestTableUnionSelfAndEmpty_Model(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			tbl := modelBuild_Model(pfxs, 100)
+			tbl := modelBuild(pfxs, 100)
 			snap := tbl.dumpStructure()
 
 			got := tt.do(tbl, new(Table[int]))
@@ -676,7 +676,7 @@ func TestTableUnionSelfAndEmpty_Model(t *testing.T) {
 // the same number of prefixes in every place where the nodes are compared: the
 // prefixes of a node, the child slots, and the kind of the children, node, leaf
 // and fringe. Tables with different sizes are not compared node by node.
-func TestTableEqualDifferences_Model(t *testing.T) {
+func TestTableEqualDifferences(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range modelEqualCases {
@@ -696,7 +696,7 @@ func TestTableEqualDifferences_Model(t *testing.T) {
 					t.Fatal("error in the test table: the tables are equal")
 				}
 
-				a, b := modelBuild_Model(pfxsA, 1), modelBuild_Model(pfxsB, 1)
+				a, b := modelBuild(pfxsA, 1), modelBuild(pfxsB, 1)
 
 				// both directions, the difference of the kind of a child is
 				// found from both sides
@@ -715,7 +715,7 @@ func TestTableEqualDifferences_Model(t *testing.T) {
 // TestTableEqualValues tests that Equal compares the values of every kind of
 // entry: the prefix table of a node, a node, a leaf and a fringe. A liteTable
 // has no payload, the same prefixes with different values are equal.
-func TestTableEqualValues_Model(t *testing.T) {
+func TestTableEqualValues(t *testing.T) {
 	t.Parallel()
 
 	isLite := false // Table has values; formerly true for liteTable
@@ -727,7 +727,7 @@ func TestTableEqualValues_Model(t *testing.T) {
 
 				pfxs := modelPrefixes(is4, tt.specs)
 
-				a, b := modelBuild_Model(pfxs, 1), modelBuild_Model(pfxs, 1001)
+				a, b := modelBuild(pfxs, 1), modelBuild(pfxs, 1001)
 
 				if got := a.Equal(b); got != isLite {
 					t.Errorf("Equal() with different values = %v, want %v", got, isLite)
@@ -745,7 +745,7 @@ func TestTableEqualValues_Model(t *testing.T) {
 // InsertPersist of a prefix with its own value gives an equal table that shares
 // all untouched nodes with the original, the comparison of the shared nodes is a
 // shortcut.
-func TestTableEqualSharedNodes_Model(t *testing.T) {
+func TestTableEqualSharedNodes(t *testing.T) {
 	t.Parallel()
 
 	for _, cfg := range modelConfigs {
@@ -757,7 +757,7 @@ func TestTableEqualSharedNodes_Model(t *testing.T) {
 
 				pfxs := random.NestedPrefixes(prng, cfg.is4, cfg.pool, 1+prng.IntN(cfg.maxN), true)
 				gold := modelGold(pfxs, 100)
-				tbl := modelBuild_Model(pfxs, 100)
+				tbl := modelBuild(pfxs, 100)
 
 				pfx := pfxs[prng.IntN(len(pfxs))]
 				same := tbl.InsertPersist(pfx, gold[pfx])
@@ -773,7 +773,7 @@ func TestTableEqualSharedNodes_Model(t *testing.T) {
 // TestTableFprintErrors tests that Fprint returns the error of the writer, for
 // every position of the failure: the header and every line of the IPv4 tree and
 // of the IPv6 tree.
-func TestTableFprintErrors_Model(t *testing.T) {
+func TestTableFprintErrors(t *testing.T) {
 	t.Parallel()
 
 	tbl := new(Table[int])

@@ -4,17 +4,59 @@
 package bart_test
 
 import (
+	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 
 	"github.com/gaissmai/bart"
 )
 
-// #######################################
+func ExampleLite_Contains() {
+	lite := new(bart.Lite)
 
-// ExampleTable_concurrent demonstrates safe concurrent usage of bart.Table.
+	for _, pfx := range examplePrefixes {
+		lite.Insert(pfx)
+	}
+
+	for _, ip := range exampleIPs {
+		ok := lite.Contains(ip)
+		fmt.Printf("%-20s is contained: %t\n", ip, ok)
+	}
+
+	// Output:
+	// 192.168.1.100        is contained: true
+	// 192.168.2.1          is contained: true
+	// 2001:7c0:3100:1::1   is contained: true
+	// 2001:7c0:3100:2::1   is contained: true
+	// fc00::1              is contained: true
+	// 172.16.0.1           is contained: false
+	// 2003:dead:beef::1    is contained: false
+}
+
+func ExampleLite_AggregatePersist() {
+	lite := new(bart.Lite)
+
+	for _, pfx := range examplePrefixes {
+		lite.Insert(pfx)
+	}
+	lite = lite.AggregatePersist()
+
+	lite.Fprint(os.Stdout)
+
+	// Output:
+	// IPv4 (1 prefix)
+	// └─ 192.168.0.0/16
+	//
+	// IPv6 (2 prefixes)
+	// ├─ 2001:7c0:3100::/40
+	// └─ fc00::/7
+}
+
+// ExampleLite_concurrent demonstrates safe concurrent usage of bart.Lite.
+//
 // This example is intended to be run with the Go race detector enabled
-// (use `go test -race -run=ExampleTable_concurrent`)
+// (use `go test -race -run=ExampleLite_concurrent`)
 // to verify that concurrent access is safe and free of data races.
 //
 // This example demonstrates how multiple goroutines perform lock-free, concurrent reads
@@ -22,15 +64,12 @@ import (
 // This concurrency pattern is useful when reads are frequent and writes are rare
 // or take a long time in comparison to reads,
 // providing high performance for concurrent workloads.
-//
-// The versions share their values. If the payload V is or contains a
-// pointer, never change a stored value in place, store a new one instead.
-func ExampleTable_concurrent() {
-	var tblAtomicPtr atomic.Pointer[bart.Table[*testVal]]
-	var tblMutex sync.Mutex
+func ExampleLite_concurrent() {
+	var liteAtomicPtr atomic.Pointer[bart.Lite]
+	var liteMutex sync.Mutex
 
-	baseTbl := new(bart.Table[*testVal])
-	tblAtomicPtr.Store(baseTbl)
+	baseTbl := new(bart.Lite)
+	liteAtomicPtr.Store(baseTbl)
 
 	var readerWg sync.WaitGroup
 	var writerWg sync.WaitGroup
@@ -57,7 +96,7 @@ func ExampleTable_concurrent() {
 				return
 			default:
 				for _, ip := range exampleIPs {
-					localSink = tblAtomicPtr.Load().Contains(ip)
+					localSink = liteAtomicPtr.Load().Contains(ip)
 				}
 			}
 		}
@@ -71,17 +110,17 @@ func ExampleTable_concurrent() {
 		<-startSignal // Block until the starting gun fires
 
 		for range 1_000 {
-			tblMutex.Lock()
-			cur := tblAtomicPtr.Load()
+			liteMutex.Lock()
+			cur := liteAtomicPtr.Load()
 
 			// batch of inserts
 			next := cur
 			for _, pfx := range examplePrefixes {
-				next = next.InsertPersist(pfx, &testVal{data: 0})
+				next = next.InsertPersist(pfx)
 			}
 
-			tblAtomicPtr.Store(next)
-			tblMutex.Unlock()
+			liteAtomicPtr.Store(next)
+			liteMutex.Unlock()
 		}
 	}()
 
@@ -93,8 +132,8 @@ func ExampleTable_concurrent() {
 		<-startSignal // Block until the starting gun fires
 
 		for range 1_000 {
-			tblMutex.Lock()
-			cur := tblAtomicPtr.Load()
+			liteMutex.Lock()
+			cur := liteAtomicPtr.Load()
 
 			// batch of deletes
 			next := cur
@@ -102,8 +141,8 @@ func ExampleTable_concurrent() {
 				next = next.DeletePersist(pfx)
 			}
 
-			tblAtomicPtr.Store(next)
-			tblMutex.Unlock()
+			liteAtomicPtr.Store(next)
+			liteMutex.Unlock()
 		}
 	}()
 

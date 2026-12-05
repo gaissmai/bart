@@ -168,24 +168,6 @@ func TestTableMapped(t *testing.T) {
 	}
 }
 
-// mapRoutes4in6 maps IPv4 prefixes into IPv6: a.b.c.d/n -> ::ffff:a.b.c.d/96+n.
-func mapRoutes4in6(routes []netip.Prefix) []netip.Prefix {
-	out := make([]netip.Prefix, len(routes))
-	for i, pfx := range routes {
-		out[i] = netip.PrefixFrom(netip.AddrFrom16(pfx.Addr().As16()), pfx.Bits()+96)
-	}
-	return out
-}
-
-// mapAddrs4in6 maps IPv4 addresses into IPv6: a.b.c.d -> ::ffff:a.b.c.d.
-func mapAddrs4in6(ips []netip.Addr) []netip.Addr {
-	out := make([]netip.Addr, len(ips))
-	for i, ip := range ips {
-		out[i] = netip.AddrFrom16(ip.As16())
-	}
-	return out
-}
-
 // TestTableWorstCase checks Lookup and Contains against the oracle on the
 // motivating case: IPv6 host routes in pairs, differing only in the last
 // bit.
@@ -350,38 +332,6 @@ func modelLookup(model map[netip.Prefix]int, ip netip.Addr) (val int, ok bool) {
 	return val, ok
 }
 
-// clusterAddr draws octets from a tiny alphabet, so that paths share long
-// runs and collide often. IPv6 addresses are mostly zero after 2001:.
-func clusterAddr(prng *rand.Rand, is4 bool) netip.Addr {
-	alpha := []byte{0, 1, 2, 0x80, 0xff}
-	if is4 {
-		var a [4]byte
-		for i := range a {
-			a[i] = alpha[prng.IntN(len(alpha))]
-		}
-		return netip.AddrFrom4(a)
-	}
-	var a [16]byte
-	a[0], a[1] = 0x20, 0x01
-	for i := 2; i < 16; i++ {
-		if prng.IntN(4) == 0 {
-			a[i] = alpha[prng.IntN(len(alpha))]
-		}
-	}
-	return netip.AddrFrom16(a)
-}
-
-// clusterPfx returns a random masked prefix on a clustered address,
-// favoring stride aligned lengths and host routes.
-func clusterPfx(prng *rand.Rand) netip.Prefix {
-	a := clusterAddr(prng, prng.IntN(2) == 0)
-	bits := prng.IntN(a.BitLen() + 1)
-	if prng.IntN(3) == 0 {
-		bits = min([]int{0, 8, 16, 24, 32, 64, 120, 127, 128}[prng.IntN(9)], a.BitLen())
-	}
-	return netip.PrefixFrom(a, bits).Masked()
-}
-
 // TestTableStats checks the statistics on the large datasets against the
 // table size and invariant 1, run with -v to see them.
 func TestTableStats(t *testing.T) {
@@ -448,21 +398,21 @@ IPv6  size 2  nodes 2  skips 1  leaves 0  fringes 2
 	}
 }
 
-// randomAddrIn returns a random address in pfx.
-func randomAddrIn(prng *rand.Rand, pfx netip.Prefix) netip.Addr {
-	a := pfx.Addr().As16()
-	offset := 0
-	if pfx.Addr().Is4() {
-		offset = 96
+// TestFastAlias verifies that the deprecated Fast is identical to Table.
+func TestFastAlias(t *testing.T) {
+	t.Parallel()
+
+	fast := new(Fast[int])
+
+	// compiles only if Fast[int] and Table[int] are identical types
+
+	//nolint:staticcheck
+	var tbl *Table[int] = fast
+
+	pfx := mpp("10.0.0.0/8")
+	fast.Insert(pfx, 42)
+
+	if got, ok := tbl.Get(pfx); !ok || got != 42 {
+		t.Errorf("Get(%s) = (%d, %v), want (42, true)", pfx, got, ok)
 	}
-	for bit := offset + pfx.Bits(); bit < 128; bit++ {
-		if prng.IntN(2) == 1 {
-			a[bit/8] |= 0x80 >> (bit % 8)
-		}
-	}
-	addr := netip.AddrFrom16(a)
-	if pfx.Addr().Is4() {
-		return addr.Unmap()
-	}
-	return addr
 }

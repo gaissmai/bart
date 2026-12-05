@@ -11,29 +11,6 @@ import (
 	"testing"
 )
 
-// cmpCIDR is the canonical CIDR order of AllSorted and Subnets: IPv4
-// before IPv6, then by address, for equal addresses the shorter first.
-func cmpCIDR(a, b netip.Prefix) int {
-	if c := a.Addr().Compare(b.Addr()); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.Bits(), b.Bits())
-}
-
-// pv is a prefix with its value, for comparing iterator results.
-type pv struct {
-	pfx netip.Prefix
-	val int
-}
-
-func collect(seq func(func(netip.Prefix, int) bool)) []pv {
-	var out []pv
-	for p, v := range seq {
-		out = append(out, pv{p, v})
-	}
-	return out
-}
-
 // modelSupernets: all stored prefixes covering the query, longest first.
 func modelSupernets(model map[netip.Prefix]int, pfx netip.Prefix) []pv {
 	pfx = pfx.Masked()

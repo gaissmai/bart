@@ -4,6 +4,7 @@
 package bart
 
 import (
+	"iter"
 	"math/rand/v2"
 	"net/netip"
 	"slices"
@@ -13,148 +14,7 @@ import (
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
-func TestTableNilReceiver_LiteTable(t *testing.T) {
-	t.Parallel()
-
-	ip4 := mpa("127.0.0.1")
-	ip6 := mpa("::1")
-
-	pfx4 := mpp("127.0.0.0/8")
-	pfx6 := mpp("::1/128")
-
-	var tbl1 *Lite = nil
-
-	t.Run("mustPanic", func(t *testing.T) {
-		t.Parallel()
-
-		mustPanic(t, "Size", func() { tbl1.Size() })
-		mustPanic(t, "Size4", func() { tbl1.Size4() })
-		mustPanic(t, "Size6", func() { tbl1.Size6() })
-
-		mustPanic(t, "Get", func() { tbl1.Get(pfx4) })
-		mustPanic(t, "Insert", func() { tbl1.Insert(pfx4) })
-		mustPanic(t, "InsertPersist", func() { tbl1.InsertPersist(pfx4) })
-		mustPanic(t, "Delete", func() { tbl1.Delete(pfx4) })
-		mustPanic(t, "DeletePersist", func() { tbl1.DeletePersist(pfx4) })
-		mustPanic(t, "Modify", func() { tbl1.Modify(pfx4, nil) })
-		mustPanic(t, "ModifyPersist", func() { tbl1.ModifyPersist(pfx4, nil) })
-		mustPanic(t, "Contains", func() { tbl1.Contains(ip4) })
-		mustPanic(t, "Lookup", func() { tbl1.Lookup(ip6) })
-		mustPanic(t, "LookupPrefix", func() { tbl1.LookupPrefix(pfx4) })
-		mustPanic(t, "LookupPrefixLPM", func() { tbl1.LookupPrefixLPM(pfx4) })
-		mustPanic(t, "AggregatePersist", func() { tbl1.AggregatePersist() })
-		mustPanic(t, "Clone", func() { tbl1.Clone() })
-		mustPanic(t, "Union", func() { tbl1.Union(nil) })
-		mustPanic(t, "UnionPersist", func() { tbl1.UnionPersist(nil) })
-		mustPanic(t, "Overlaps", func() { tbl1.Overlaps(nil) })
-		mustPanic(t, "Overlaps4", func() { tbl1.Overlaps4(nil) })
-		mustPanic(t, "Overlaps6", func() { tbl1.Overlaps6(nil) })
-		mustPanic(t, "OverlapsPrefix", func() { tbl1.OverlapsPrefix(pfx4) })
-		mustPanic(t, "OverlapsPrefix", func() { tbl1.OverlapsPrefix(pfx6) })
-		mustPanic(t, "Equal", func() { tbl1.Equal(nil) })
-		mustPanic(t, "Fprint", func() { tbl1.Fprint(nil) })
-
-		mustPanicRangeOverFunc[any](t, "All", tbl1.All)
-		mustPanicRangeOverFunc[any](t, "All4", tbl1.All4)
-		mustPanicRangeOverFunc[any](t, "All6", tbl1.All6)
-		mustPanicRangeOverFunc[any](t, "AllSorted", tbl1.AllSorted)
-		mustPanicRangeOverFunc[any](t, "AllSorted4", tbl1.AllSorted4)
-		mustPanicRangeOverFunc[any](t, "AllSorted6", tbl1.AllSorted6)
-		mustPanicRangeOverFunc[any](t, "Subnets", tbl1.Subnets)
-		mustPanicRangeOverFunc[any](t, "Supernets", tbl1.Supernets)
-	})
-}
-
-func TestTableInvalid_LiteTable(t *testing.T) {
-	t.Parallel()
-
-	tbl1 := new(Lite)
-	tbl2 := new(Lite)
-
-	var zeroIP netip.Addr
-	var zeroPfx netip.Prefix
-
-	noPanic(t, "All", func() { tbl1.All() })
-	noPanic(t, "All4", func() { tbl1.All4() })
-	noPanic(t, "All6", func() { tbl1.All6() })
-	noPanic(t, "AllSorted", func() { tbl1.AllSorted() })
-	noPanic(t, "AllSorted4", func() { tbl1.AllSorted4() })
-	noPanic(t, "AllSorted6", func() { tbl1.AllSorted6() })
-	noPanic(t, "Clone", func() { tbl1.Clone() })
-	noPanic(t, "Contains", func() { tbl1.Contains(zeroIP) })
-	noPanic(t, "Delete", func() { tbl1.Delete(zeroPfx) })
-	noPanic(t, "DeletePersist", func() { tbl1.DeletePersist(zeroPfx) })
-	noPanic(t, "Equal", func() { tbl1.Equal(tbl2) })
-	noPanic(t, "Fprint", func() { tbl1.Fprint(nil) })
-	noPanic(t, "Get", func() { tbl1.Get(zeroPfx) })
-	noPanic(t, "Insert", func() { tbl1.Insert(zeroPfx) })
-	noPanic(t, "InsertPersist", func() { tbl1.InsertPersist(zeroPfx) })
-	noPanic(t, "Lookup", func() { tbl1.Lookup(zeroIP) })
-	noPanic(t, "LookupPrefix", func() { tbl1.LookupPrefix(zeroPfx) })
-	noPanic(t, "LookupPrefixLPM", func() { tbl1.LookupPrefixLPM(zeroPfx) })
-	noPanic(t, "Modify", func() { tbl1.Modify(zeroPfx, nil) })
-	noPanic(t, "ModifyPersist", func() { tbl1.ModifyPersist(zeroPfx, nil) })
-	noPanic(t, "Overlaps", func() { tbl1.Overlaps(tbl2) })
-	noPanic(t, "Overlaps4", func() { tbl1.Overlaps4(tbl2) })
-	noPanic(t, "Overlaps6", func() { tbl1.Overlaps6(tbl2) })
-	noPanic(t, "OverlapsPrefix", func() { tbl1.OverlapsPrefix(zeroPfx) })
-	noPanic(t, "Size", func() { tbl1.Size() })
-	noPanic(t, "Size4", func() { tbl1.Size4() })
-	noPanic(t, "Size6", func() { tbl1.Size6() })
-	noPanic(t, "Subnets", func() { tbl1.Subnets(zeroPfx) })
-	noPanic(t, "Supernets", func() { tbl1.Supernets(zeroPfx) })
-	noPanic(t, "Union", func() { tbl1.Union(tbl2) })
-	noPanic(t, "UnionPersist", func() { tbl1.UnionPersist(tbl2) })
-}
-
-func TestLiteIteratorsEarlyExit(t *testing.T) {
-	t.Parallel()
-
-	tbl := new(Lite)
-	tbl.Insert(mpp("10.0.0.0/8"))
-	tbl.Insert(mpp("10.20.0.0/16"))
-	tbl.Insert(mpp("2001:db8::/32"))
-
-	// Test All early exit
-	count := 0
-	for range tbl.All() {
-		count++
-		break // early exit
-	}
-	if count != 1 {
-		t.Errorf("expected 1, got %d", count)
-	}
-
-	// Test AllSorted early exit
-	count = 0
-	for range tbl.AllSorted() {
-		count++
-		break // early exit
-	}
-	if count != 1 {
-		t.Errorf("expected 1, got %d", count)
-	}
-
-	// Test Subnets early exit
-	count = 0
-	for range tbl.Subnets(mpp("10.0.0.0/8")) {
-		count++
-		break
-	}
-	if count != 1 {
-		t.Errorf("expected 1, got %d", count)
-	}
-
-	// Test Supernets early exit
-	count = 0
-	for range tbl.Supernets(mpp("10.20.0.0/16")) {
-		count++
-		break
-	}
-	if count != 1 {
-		t.Errorf("expected 1, got %d", count)
-	}
-}
+// The tests of Lite.AggregatePersist.
 
 // helper
 func parseAndCollect(pfxStrings []string) []netip.Prefix {
@@ -491,5 +351,158 @@ func TestTableAggregateStructuralCompare(t *testing.T) {
 				t.Fatal("AggregatePersist(): the tables have mismatched internal structures!")
 			}
 		})
+	}
+}
+
+// TestLiteAggregateShared: AggregatePersist leaves the receiver and the
+// tables sharing nodes with it unchanged.
+func TestLiteAggregateShared(t *testing.T) {
+	t.Parallel()
+	lite := new(Lite)
+	for _, s := range []string{"10.0.0.0/8", "10.1.0.0/16", "192.168.0.0/25", "192.168.0.128/25"} {
+		lite.Insert(mpp(s))
+	}
+	shared := lite.InsertPersist(mpp("172.16.0.0/12"))
+	agg := lite.AggregatePersist()
+
+	if got := slices.Collect(agg.AllSorted()); !slices.Equal(got, []netip.Prefix{mpp("10.0.0.0/8"), mpp("192.168.0.0/24")}) {
+		t.Fatalf("AggregatePersist: %v", got)
+	}
+	if lite.Size() != 4 || shared.Size() != 5 {
+		t.Fatalf("AggregatePersist changed the receiver or a table sharing nodes: sizes %d, %d", lite.Size(), shared.Size())
+	}
+}
+
+// aggregateReference is the reference for Lite.AggregatePersist: the aggregated
+// prefixes of tbl, computed on its prefixes in CIDR order, rebuilt as new
+// Lite table.
+func aggregateReference(lite *Lite) *Lite {
+	ref := new(Lite)
+	for _, seq := range []iter.Seq2[netip.Prefix, struct{}]{lite.tbl.AllSorted4(), lite.tbl.AllSorted6()} {
+		for _, pfx := range aggregateSorted(seq, lite.Size()) {
+			ref.Insert(pfx)
+		}
+	}
+	return ref
+}
+
+// aggregateSorted returns the aggregated prefixes of seq, which must be in
+// canonical CIDR order, see Lite.AggregatePersist. size is the number of prefixes
+// in seq, the result is often much smaller.
+//
+// One pass with a stack of disjoint prefixes in CIDR order:
+//
+//   - In CIDR order a supernet comes before its subnets, and everything
+//     between them is inside the supernet as well. So a prefix covered by
+//     any kept prefix is covered by the top of the stack: skip it.
+//   - Otherwise push it. While the two top prefixes are siblings, replace
+//     them by their parent; the parent may again be the sibling of the
+//     prefix below.
+func aggregateSorted(seq iter.Seq2[netip.Prefix, struct{}], size int) []netip.Prefix {
+	// Not the full size: real tables aggregate to a fraction, a full sized
+	// buffer would cost more to allocate and clear than growing.
+	stack := make([]netip.Prefix, 0, min(size, 4096))
+	for pfx := range seq {
+		if n := len(stack); n > 0 {
+			top := stack[n-1]
+			if top.Bits() <= pfx.Bits() && top.Contains(pfx.Addr()) {
+				continue // covered
+			}
+		}
+
+		stack = append(stack, pfx)
+		for n := len(stack); n >= 2; n = len(stack) {
+			parent, ok := siblingsParent(stack[n-2], stack[n-1])
+			if !ok {
+				break
+			}
+			stack[n-2] = parent
+			stack = stack[:n-1]
+		}
+	}
+	return stack
+}
+
+// siblingsParent returns the parent of a and b if they are the two halves
+// of it: same length > 0, same parent, different prefixes.
+func siblingsParent(a, b netip.Prefix) (netip.Prefix, bool) {
+	bits := a.Bits()
+	if bits == 0 || bits != b.Bits() || a == b {
+		return netip.Prefix{}, false
+	}
+	// equal length and different: siblings if b lies in the parent of a
+	parent, _ := a.Addr().Prefix(bits - 1)
+	return parent, parent.Contains(b.Addr())
+}
+
+// TestLiteAggregateAgainstReference: the structural Aggregate against the
+// reference on the sorted prefixes, for clustered tables with many jumps,
+// nested prefixes and sibling pairs: same prefixes, same canonical trie,
+// correct size, shared tables unchanged.
+func TestLiteAggregateAgainstReference(t *testing.T) {
+	t.Parallel()
+	seeds := 3000
+	if testing.Short() {
+		seeds = 500
+	}
+	for seed := range seeds {
+		prng := rand.New(rand.NewPCG(uint64(seed), 141))
+		lite := new(Lite)
+		n := 1 + prng.IntN(60)
+		for range n {
+			// mostly long prefixes from a tiny alphabet: many siblings
+			a := clusterAddr(prng, prng.IntN(2) == 0)
+			bits := a.BitLen() - prng.IntN(a.BitLen()/4+1)
+			if prng.IntN(10) == 0 {
+				bits = prng.IntN(a.BitLen() + 1)
+			}
+			pfx, _ := a.Prefix(bits)
+			lite.Insert(pfx)
+			// often add the sibling as well
+			if bits > 0 && prng.IntN(2) == 0 {
+				sib, _ := a.Prefix(bits)
+				addr := sib.Addr().AsSlice()
+				addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
+				s, _ := netip.AddrFromSlice(addr)
+				lite.Insert(netip.PrefixFrom(s, bits))
+			}
+		}
+
+		want := aggregateReference(lite)
+		liteDump := lite.tbl.dumpString()
+
+		agg := lite.AggregatePersist()
+
+		if !agg.Equal(want) {
+			t.Fatalf("seed %d: AggregatePersist differs from the reference:\n got %v\nwant %v",
+				seed, slices.Collect(agg.AllSorted()), slices.Collect(want.AllSorted()))
+		}
+		if agg.tbl.dumpString() != want.tbl.dumpString() {
+			t.Fatalf("seed %d: AggregatePersist: structure not canonical", seed)
+		}
+		if agg.Size() != want.Size() || agg.Size4() != want.Size4() {
+			t.Fatalf("seed %d: AggregatePersist: size %d, want %d", seed, agg.Size(), want.Size())
+		}
+		if lite.tbl.dumpString() != liteDump {
+			t.Fatalf("seed %d: AggregatePersist changed the receiver", seed)
+		}
+
+		// idempotent: nothing left to aggregate returns the receiver
+		if agg.AggregatePersist() != agg {
+			t.Fatalf("seed %d: second AggregatePersist made a new table", seed)
+		}
+	}
+}
+
+func TestLiteAggregateTier1(t *testing.T) {
+	t.Parallel()
+	lite := new(Lite)
+	for _, pfx := range append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...) {
+		lite.Insert(pfx)
+	}
+	want := aggregateReference(lite)
+	agg := lite.AggregatePersist()
+	if !agg.Equal(want) || agg.Size() != want.Size() {
+		t.Fatalf("AggregatePersist on tier1: %d prefixes, reference %d", agg.Size(), want.Size())
 	}
 }
