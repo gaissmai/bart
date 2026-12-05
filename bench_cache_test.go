@@ -73,9 +73,10 @@ func BenchmarkCacheSweep(b *testing.B) {
 
 // BenchmarkCacheSweepSize does it the other way round: the probe set stays
 // large, 1M addresses, and the table grows, from 8k to 4M synthetic IPv6
-// prefixes (random lengths /16 to /56 in 2000::/3), from about 0.7 MB to
-// more than 300 MB. The largest tables exceed every L3, so the DRAM step
-// shows up as well. The metric MB is the heap of the table.
+// prefixes (random lengths /16 to /56 in 2000::/3), from about 0.8 MiB to
+// more than 300 MiB. The largest tables exceed every L3, so the DRAM step
+// shows up as well. The metric B is the heap of the table in bytes,
+// benchstat scales it to KiB and MiB.
 //
 // Both variants use Lookup, which always descends to the longest match.
 // Contains would stop at the first covering prefix, and in a synthetic
@@ -115,7 +116,7 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 		}
 		runtime.GC()
 		runtime.ReadMemStats(&ms)
-		mb := float64(ms.HeapAlloc-heapBefore) / (1 << 20)
+		tableBytes := float64(ms.HeapAlloc - heapBefore)
 
 		// random addresses in random prefixes of this table, all hits
 		for i := range ips {
@@ -129,7 +130,7 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 				cacheSweepSink = sweepLookup(tbl, ips, i, mask)
 			}
 			perOp(b)
-			b.ReportMetric(mb, "MB")
+			b.ReportMetric(tableBytes, "B")
 		})
 
 		b.Run(name+"/op=chase", func(b *testing.B) {
@@ -139,7 +140,7 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 			}
 			cacheSweepSink = k
 			perOp(b)
-			b.ReportMetric(mb, "MB")
+			b.ReportMetric(tableBytes, "B")
 		})
 	}
 }
