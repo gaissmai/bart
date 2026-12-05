@@ -26,13 +26,35 @@ func TestPersist(t *testing.T) {
 		inPlace := new(Node[int])
 		m := model{}
 
+		// Older versions with their dump and contents at the time they were
+		// current.
+		// All of them must stay unchanged by every later operation: they
+		// share most of their nodes with the newer versions. Checking all
+		// of them every 250 steps is far cheaper than dumping the previous
+		// version after every step, and also catches a later operation
+		// that changes an older version.
+		type snapshot struct {
+			step     int
+			root     *Node[int]
+			dump     string // the structure
+			contents string // the prefixes with their values
+		}
+		var history []snapshot
+		checkHistory := func(step int) {
+			t.Helper()
+			for _, h := range history {
+				if dump(h.root, is4) != h.dump || contents(h.root, is4) != h.contents {
+					t.Fatalf("seed %d step %d: the version of step %d changed", seed, step, h.step)
+				}
+			}
+		}
+
 		for step := range steps {
 			pfx := randPfx(r, is4)
-			oldDump := ""
-			if root != nil {
-				oldDump = dump(root, is4)
-			}
 			old := root
+			if old != nil && step%25 == 0 {
+				history = append(history, snapshot{step, old, dump(old, is4), contents(old, is4)})
+			}
 
 			switch {
 			case r.IntN(3) == 0 && root != nil:
@@ -67,10 +89,6 @@ func TestPersist(t *testing.T) {
 				m[pfx] = step
 			}
 
-			// the old version must be unchanged
-			if old != nil && dump(old, is4) != oldDump {
-				t.Fatalf("seed %d step %d: persistent op changed the old version", seed, step)
-			}
 			if root == old {
 				t.Fatalf("seed %d step %d: persistent op returned the old root", seed, step)
 			}
@@ -84,7 +102,11 @@ func TestPersist(t *testing.T) {
 			if got, want := dump(root, is4), dump(inPlace, is4); got != want {
 				t.Fatalf("seed %d step %d: persistent differs from in place\ngot:\n%s\nwant:\n%s", seed, step, got, want)
 			}
+			if step%250 == 0 {
+				checkHistory(step)
+			}
 		}
+		checkHistory(steps)
 	}
 }
 
@@ -107,7 +129,7 @@ func TestTxnWriter(t *testing.T) {
 			inPlace.Insert(p, i)
 			m[p] = i
 		}
-		baseDump := dump(base, is4)
+		baseDump, baseContents := dump(base, is4), contents(base, is4)
 
 		tw := NewTxnWriter[int]()
 		root := base
@@ -131,7 +153,7 @@ func TestTxnWriter(t *testing.T) {
 			}
 		}
 
-		if dump(base, is4) != baseDump {
+		if dump(base, is4) != baseDump || contents(base, is4) != baseContents {
 			t.Fatalf("seed %d: transaction changed the base", seed)
 		}
 		if got, want := dump(root, is4), dump(inPlace, is4); got != want {

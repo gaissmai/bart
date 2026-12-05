@@ -595,30 +595,26 @@ func (f *Found[T]) makeWritable(w *writer[T]) (root *Node[T]) {
 // package documentation.
 //
 // Only f.node can violate the invariant now, its ancestors are unchanged.
-// The root is never merged, so the loop ends when the path is used up.
+// The root is never merged. Any other node had two or more entries before
+// the delete (invariant 1), so it has at least one left: with one entry it
+// is replaced in its parent slot by that entry, which keeps the number of
+// entries of the parent, and the merge ends there. With two or more, there
+// is nothing to do.
 func (f *Found[T]) merge() {
+	if f.sp == 0 {
+		return // f.node is the root
+	}
 	n, d := f.node, f.depth
-	for sp := f.sp; sp > 0; {
-		sp--
-		parent := f.path[sp&depthMask]
+	parent := f.path[(f.sp-1)&depthMask]
 
-		switch n.entries() {
-		case 0:
-			// n is empty: remove it from the parent slot. The parent lost an
-			// entry, so it may violate the invariant now: check it next.
-			parent.node.Children.DeleteAt(parent.octet)
-			n, d = parent.node, parent.depth
-			continue
-
-		case 1:
-			// n has a single entry left: replace n in the parent slot by
-			// that entry. The parent keeps its number of entries (one slot
-			// before, one slot after), so the merge ends here.
-			parent.node.Children.InsertAt(parent.octet, n.lastEntry(d, f.a, f.is4, parent.depth))
-		}
-
-		// two or more entries: n is fine, and so are all ancestors
-		return
+	switch n.entries() {
+	case 0:
+		// impossible by invariant 1, see above; removing the empty node
+		// would cascade up to the ancestors
+		panic("logic error, merge of an empty node, invariant 1 violated")
+	case 1:
+		// one slot before, one slot after: the parent keeps its count
+		parent.node.Children.InsertAt(parent.octet, n.lastEntry(d, f.a, f.is4, parent.depth))
 	}
 }
 

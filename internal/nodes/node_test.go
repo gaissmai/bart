@@ -107,6 +107,17 @@ func dump[T any](root *Node[T], is4 bool) string {
 	return sb.String()
 }
 
+// contents renders all prefixes with their values in canonical order. dump
+// shows only the structure, contents also the values: a persistent update
+// must not change a value shared with an older version.
+func contents[T any](root *Node[T], is4 bool) string {
+	var sb strings.Builder
+	for pfx, val := range root.AllSorted(is4) {
+		fmt.Fprintf(&sb, "%v=%v\n", pfx, val)
+	}
+	return sb.String()
+}
+
 // ---- random generators, clustered to provoke splits and merges ----
 
 func clusterAddr(r *rand.Rand, is4 bool) netip.Addr {

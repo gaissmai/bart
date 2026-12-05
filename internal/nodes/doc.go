@@ -154,10 +154,11 @@
 //
 // # Merge
 //
-// A merge restores invariant 1 during Delete, bottom up along the path of the
-// deleted prefix. A node left with no entries is removed from its parent
-// slot, then the parent is checked. A node left with exactly one entry is
-// replaced in its parent slot by that entry:
+// A merge restores invariant 1 during Delete. Only the node that lost the
+// prefix can violate it. By invariant 1 it had two or more entries before,
+// so it is never left empty (the root is never merged; an empty root is
+// released by the table). A node left with exactly one entry is replaced in
+// its parent slot by that entry:
 //
 //	last entry      replacement in the parent slot
 //	----------      ------------------------------
