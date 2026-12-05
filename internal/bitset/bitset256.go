@@ -178,10 +178,27 @@ func (b *BitSet256) NextSet(bit uint8) (next uint8, ok bool) {
 func (b *BitSet256) NextSetAfter(bit uint8) (next uint8, ok bool) {
 	wIdx := int(bit >> 6)
 
-	// The bits strictly after bit in its own word: shifted by bit&63 and
-	// one more. For bit&63 == 63 the second shift moves the last bit out,
-	// in Go a shift of an unsigned value by its full width gives 0, no
-	// special case. So bit+1 below can't wrap: for bit 255 first is 0.
+	// first holds the bits strictly after bit in its own word, moved down
+	// so that bit+1 is at position 0. Example with bit 5 and the bits 2, 5
+	// and 6 set in the word (lowest 8 bits shown):
+	//
+	//	word            0110_0100   bits 6, 5, 2
+	//	word >> 5       0000_0011   bit 5 now at position 0, bit 6 at 1
+	//	word >> 5 >> 1  0000_0001   bit 5 dropped, bit 6 at position 0
+	//
+	// The first shift alone would keep bit itself, the second one drops
+	// it. TrailingZeros64 of the result is 0, so the next set bit is
+	// bit + 1 + 0 = 6.
+	//
+	// For bit&63 == 63 (bits 63, 127, 191, 255) the first shift leaves only
+	// bit itself at position 0 and the second shift drops it: first is 0,
+	// the search goes on in the next word. So bit + 1 below can't wrap
+	// around for bit 255.
+	//
+	// Why not one shift by (bit&63)+1: that can be 64, and the CPU takes a
+	// shift count modulo 64, so x >> 64 would be x. Go defines the result
+	// as 0 and adds a compare and a mask for that case. With two shifts
+	// both counts are below 64, the compiler emits two plain shifts.
 	first := b[wIdx] >> (bit & 63) >> 1
 	if first != 0 {
 		return bit + 1 + uint8(bits.TrailingZeros64(first)), true
