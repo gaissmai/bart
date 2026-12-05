@@ -19,7 +19,7 @@ import (
 //
 //  The sub-benchmark names use the key=value form, e.g.
 //
-//    BenchmarkLookup/ip=4/data=tier1/probe=match/op=Contains/impl=Lite
+//    BenchmarkLookup/ip=v4/data=tier1/probe=match/op=Contains/impl=Lite
 //
 //  so that benchstat can put the implementations or any other key into
 //  columns:
@@ -411,19 +411,19 @@ func lookupSets() []struct {
 		routes []netip.Prefix
 		ips    []netip.Addr
 	}{
-		{"ip=4/data=tier1/probe=match", tier1.routes4(), tier1.matchIP4()},
-		{"ip=4/data=tier1/probe=miss", tier1.routes4(), tier1.missIP4()},
-		{"ip=6/data=tier1/probe=match", tier1.routes6(), tier1.matchIP6()},
-		{"ip=6/data=tier1/probe=miss", tier1.routes6(), tier1.missIP6()},
+		{"ip=v4/data=tier1/probe=match", tier1.routes4(), tier1.matchIP4()},
+		{"ip=v4/data=tier1/probe=miss", tier1.routes4(), tier1.missIP4()},
+		{"ip=v6/data=tier1/probe=match", tier1.routes6(), tier1.matchIP6()},
+		{"ip=v6/data=tier1/probe=miss", tier1.routes6(), tier1.missIP6()},
 		// the IPv4 routes mapped into IPv6: every query passes the common
 		// path ::ffff: of 12 octets, in the trie a single jump
-		{"ip=4in6/data=tier1/probe=match", mapRoutes4in6(tier1.routes4()), mapAddrs4in6(tier1.matchIP4())},
-		{"ip=4in6/data=tier1/probe=miss", mapRoutes4in6(tier1.routes4()), mapAddrs4in6(tier1.missIP4())},
-		{"ip=6/data=hostpairs/probe=near", hp, hpIPs},
-		{"ip=4/data=chain/probe=match", chain4m, repeat(probe4)},
-		{"ip=4/data=chain/probe=miss", chain4x, repeat(probe4)},
-		{"ip=6/data=chain/probe=match", chain6m, repeat(probe6)},
-		{"ip=6/data=chain/probe=miss", chain6x, repeat(probe6)},
+		{"ip=v4in6/data=tier1/probe=match", mapRoutes4in6(tier1.routes4()), mapAddrs4in6(tier1.matchIP4())},
+		{"ip=v4in6/data=tier1/probe=miss", mapRoutes4in6(tier1.routes4()), mapAddrs4in6(tier1.missIP4())},
+		{"ip=v6/data=hostpairs/probe=near", hp, hpIPs},
+		{"ip=v4/data=chain/probe=match", chain4m, repeat(probe4)},
+		{"ip=v4/data=chain/probe=miss", chain4x, repeat(probe4)},
+		{"ip=v6/data=chain/probe=match", chain6m, repeat(probe6)},
+		{"ip=v6/data=chain/probe=miss", chain6x, repeat(probe6)},
 	}
 }
 
@@ -433,7 +433,8 @@ func lookupSets() []struct {
 
 // BenchmarkLookup: Contains and Lookup of addresses. The README shows
 //
-//	go test -run='^$' -bench='^BenchmarkLookup$/^ip=[46]$/data=tier1/.*/op=Contains/impl=Table$' .
+//	go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/data=tier1/.*/.*/impl=Table$' .
+//	benchstat -row /ip,/probe -col /op
 func BenchmarkLookup(b *testing.B) {
 	for _, ds := range lookupSets() {
 		for _, impl := range benchImpls {
@@ -463,9 +464,9 @@ func BenchmarkLookupPrefix(b *testing.B) {
 		routes    []netip.Prefix
 		randomLen bool
 	}{
-		{"ip=4/data=tier1", tier1.routes4(), true},
-		{"ip=6/data=tier1", tier1.routes6(), true},
-		{"ip=6/data=hostpairs", hostPairs6(), false},
+		{"ip=v4/data=tier1", tier1.routes4(), true},
+		{"ip=v6/data=tier1", tier1.routes6(), true},
+		{"ip=v6/data=hostpairs", hostPairs6(), false},
 	} {
 		prng := rand.New(rand.NewPCG(8, 8))
 		queries := make([]netip.Prefix, n)
@@ -503,9 +504,9 @@ func BenchmarkOverlapsPrefix(b *testing.B) {
 		name   string
 		routes []netip.Prefix
 	}{
-		{"ip=4/data=tier1", tier1.routes4()},
-		{"ip=6/data=tier1", tier1.routes6()},
-		{"ip=6/data=hostpairs", hostPairs6()},
+		{"ip=v4/data=tier1", tier1.routes4()},
+		{"ip=v6/data=tier1", tier1.routes6()},
+		{"ip=v6/data=hostpairs", hostPairs6()},
 	} {
 		prng := rand.New(rand.NewPCG(12, 12))
 		queries := make([]netip.Prefix, n)
@@ -608,8 +609,8 @@ func BenchmarkPersist(b *testing.B) {
 		name   string
 		routes []netip.Prefix
 	}{
-		{"ip=4", tier1.routes4()},
-		{"ip=6", tier1.routes6()},
+		{"ip=v4", tier1.routes4()},
+		{"ip=v6", tier1.routes6()},
 	} {
 		prng := rand.New(rand.NewPCG(4, 4))
 		pfxs := make([]netip.Prefix, n)
@@ -643,8 +644,8 @@ func BenchmarkTxn(b *testing.B) {
 		name   string
 		routes []netip.Prefix
 	}{
-		{"ip=4", tier1.routes4()},
-		{"ip=6", tier1.routes6()},
+		{"ip=v4", tier1.routes4()},
+		{"ip=v6", tier1.routes6()},
 	} {
 		prng := rand.New(rand.NewPCG(5, 5))
 		randomBatch := make([]netip.Prefix, 1000)
@@ -730,9 +731,9 @@ func BenchmarkSuperSub(b *testing.B) {
 		name   string
 		routes []netip.Prefix
 	}{
-		{"ip=4/data=tier1", tier1.routes4()},
-		{"ip=6/data=tier1", tier1.routes6()},
-		{"ip=6/data=hostpairs", hostPairs6()},
+		{"ip=v4/data=tier1", tier1.routes4()},
+		{"ip=v6/data=tier1", tier1.routes6()},
+		{"ip=v6/data=hostpairs", hostPairs6()},
 	} {
 		prng := rand.New(rand.NewPCG(10, 10))
 		supers := make([]netip.Prefix, n)
@@ -838,8 +839,8 @@ func BenchmarkOverlaps(b *testing.B) {
 		random   func(*rand.Rand, int) []netip.Prefix
 		overlaps func(a, b benchTable) bool
 	}{
-		{"ip=4", tier1.routes4(), random.RealWorldPrefixes4, func(a, b benchTable) bool { return a.overlaps4(b) }},
-		{"ip=6", tier1.routes6(), random.RealWorldPrefixes6, func(a, b benchTable) bool { return a.overlaps6(b) }},
+		{"ip=v4", tier1.routes4(), random.RealWorldPrefixes4, func(a, b benchTable) bool { return a.overlaps4(b) }},
+		{"ip=v6", tier1.routes6(), random.RealWorldPrefixes6, func(a, b benchTable) bool { return a.overlaps6(b) }},
 	} {
 		for _, impl := range benchImpls {
 			big := load(impl.mk(), ip.routes)
