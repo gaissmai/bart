@@ -10,8 +10,8 @@ import (
 )
 
 // AggregatePersist returns the root of the aggregated trie below the root
-// n and its number of prefixes, see Lite.AggregatePersist in package bart: covered
-// prefixes are removed, sibling pairs are merged into their parent,
+// n and its number of prefixes, see Lite.AggregatePersist in package bart:
+// covered prefixes are removed, sibling pairs are merged into their parent,
 // repeatedly. n may be nil.
 //
 // The trie below n is not changed: nodes that change are copied, subtrees
@@ -61,12 +61,32 @@ func (n *Node[T]) AggregatePersist(is4 bool) (newRoot *Node[T], size int) {
 // detects a change below by the returned pointer, and only then repairs the
 // slot of the kid. In place the pointer never changes, a kid that shrank to
 // a single entry would stay in the trie and break the canonical structure.
+//
+// The steps rely on the ART index arithmetic of a stride, see package art:
+//
+//   - The prefix with the first bits b (0..7) of octet o has the index
+//     2^b + o>>(8-b). The two halves of the prefix with index k are the
+//     prefixes with the indices 2k and 2k+1, its parent has index k/2.
+//     Example: 10.0.0.0/7 relative to the stride is index 128+5 = 133,
+//     its halves 10.0.0.0/8 and 11.0.0.0/8 would be 266 and 267.
+//   - The indices 256..511 are the full octets, i.e. the slots: slot o is
+//     index 256+o. So the slots 2k and 2k+1 are the halves of the table
+//     prefix with index 128+k, a prefix of the octet with 7 bits.
+//
+// A fringe is a prefix that ends exactly with its slot octet, so it covers
+// the whole slot: two fringes in the slots 2k and 2k+1 are the halves of
+// the table prefix 128+k (step 4). Leaves are never merged: a leaf is
+// longer than its slot octet, its sibling lies in the same slot, and a slot
+// holds only one entry. Two siblings longer than a slot octet are always
+// prefixes of a node further down, merged there by step 5.
 func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[T] {
 	if !w.persist {
 		panic("logic error, aggregateNode needs a persistent writer")
 	}
 
-	// wn is the writable copy of n, made at the first change
+	// wn is the writable copy of n, made by mut() at the first change. As
+	// long as nothing changes, n is not copied and the caller gets n back,
+	// so unchanged subtrees are shared with the original trie.
 	var wn *Node[T]
 	mut := func() *Node[T] {
 		if wn == nil {
@@ -75,27 +95,32 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 		return wn
 	}
 
-	// ---- 1. prefixes covered by another prefix of the table ----
-	//
-	// In index order a prefix comes before all prefixes of its ART subtree
-	// (the index of a parent is half the index of its children). So a
-	// prefix not yet marked redundant is a kept one, and marks its subtree.
-	// Copies of the bitsets before any change, the loops below iterate
-	// them while wn changes.
+	// Copies of the bitsets of n before any change: the loops of steps 1 to
+	// 3 iterate them while the prefixes and slots of wn change.
 	pfxSet, slotSet := n.Prefixes.BitSet256, n.Children.BitSet256
 
+	// ---- 1. prefixes covered by another prefix of the table ----
+	//
+	// A prefix covers exactly the prefixes of its ART subtree, given by
+	// allot.PfxRoutesLookupTbl. In index order a prefix comes before all
+	// prefixes of its subtree, since the index of a parent is half the
+	// index of its children. So the loop meets every prefix after all its
+	// supernets: if it is not marked redundant by then, no prefix of the
+	// table covers it, it is kept and marks its own subtree.
 	var redundant, slotCover bitset.BitSet256
 	for idx, ok := pfxSet.FirstSet(); ok; idx, ok = pfxSet.NextSet(idx + 1) {
 		if !redundant.Test(idx) {
+			// a kept prefix: its subtree without itself is redundant
 			sub := pfxSet.And(&allot.PfxRoutesLookupTbl[idx])
 			sub.Clear(idx)
 			redundant = redundant.Or(&sub)
 
-			// the slots of a kept prefix, for step 2
+			// the slots it covers, for step 2; the slots of a redundant
+			// prefix are a subset of those of its kept supernet
 			slotCover = slotCover.Or(&allot.FringeRoutesLookupTbl[idx])
 		}
 		if idx == 255 {
-			break
+			break // idx+1 would wrap around to 0, NextSet would start over
 		}
 	}
 	if !redundant.IsEmpty() {
@@ -104,9 +129,10 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 
 	// ---- 2. slots covered by a prefix of the table ----
 	//
-	// All in one pass with DeleteMany: a prefix near the top of a dense
-	// node covers many slots, deleting them one by one would shift the
-	// remaining slots each time.
+	// A slot covered by a table prefix is removed with everything below it,
+	// whatever it holds: node, jump, leaf or fringe. All in one pass with
+	// DeleteMany: a prefix near the top of a dense node covers many slots,
+	// deleting them one by one would shift the remaining slots each time.
 	covered := slotSet.And(&slotCover)
 	if !covered.IsEmpty() {
 		mut().Children.DeleteMany(&covered)
@@ -114,42 +140,57 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 
 	// ---- 3. aggregate the nodes below, repair the slots ----
 	//
-	// The remaining slots are those of n not covered; iterate a copy of the
-	// bitset, the slots of wn change in the loop.
-	slots := slotSet.Xor(&covered) // covered is a subset of the slots
+	// Only nodes and jump targets have something to aggregate; leaves and
+	// fringes stay as they are (fringes are merged in step 4). A kid that
+	// comes back as a new node has changed: its slot gets an edge to the
+	// new node, or its last entry if it shrank to one, see aggregatedSlot.
+	//
+	// This runs before steps 4 and 5 on purpose: a kid that shrinks to its
+	// default route comes back as a fringe in this node, which step 4 may
+	// merge with its neighbor.
+	slots := slotSet.Xor(&covered) // the slots not covered; covered is a subset
 	for octet, ok := slots.FirstSet(); ok; octet, ok = slots.NextSet(octet + 1) {
 		switch kid := n.Children.MustGet(octet).(type) {
 		case *Node[T]:
+			// a plain edge: the kid is at depth d+1, its base is the base
+			// of n plus the slot octet
 			kidBase := base.withOctet(d, octet).mask(d + 1)
 			if nk := w.aggregateNode(kid, d+1, kidBase, is4); nk != kid {
 				mut().Children.InsertAt(octet, aggregatedSlot(nk, d, d+1, kidBase, is4))
 			}
 		case *Skip[T]:
+			// a jump: depth and base of the target are stored in the skip
 			if nk := w.aggregateNode(kid.node, kid.depth, kid.base, is4); nk != kid.node {
 				mut().Children.InsertAt(octet, aggregatedSlot(nk, d, kid.depth, kid.base, is4))
 			}
 		}
 		if octet == 255 {
-			break
+			break // octet+1 would wrap around
 		}
 	}
 
+	// From here on the steps work on the current state of the node: wn if
+	// something changed so far, otherwise still the unchanged n.
 	cur := n
 	if wn != nil {
 		cur = wn
 	}
 
-	// ---- 4. aligned pairs of fringes, octets 2k and 2k+1 ----
+	// ---- 4. aligned pairs of fringes, slots 2k and 2k+1 ----
 	//
-	// Their prefixes have length 8(d+1) and differ in the last bit of the
-	// slot octet, together they form the table prefix of the octet with 7
-	// bits.
-	// The slots of all merged pairs are deleted at once, see step 2.
+	// AlignedPairs marks the even slots 2k whose odd neighbor 2k+1 is
+	// occupied too. If both hold fringes, they are the halves of the table
+	// prefix 128+k, i.e. art.PfxToIdx(2k, 7): the octet with 7 bits.
+	// Example at depth 2: the fringes 10.1.4.0/24 and 10.1.5.0/24 in the
+	// slots 4 and 5 become the table prefix 10.1.4.0/23 of this node.
+	//
+	// The merged prefix takes the value of the first fringe. The slots of
+	// all merged pairs are deleted at once, see step 2.
 	var merged bitset.BitSet256
 	pairs := cur.Children.AlignedPairs()
 	for octet, ok := pairs.FirstSet(); ok; octet, ok = pairs.NextSet(octet + 1) {
-		lo, isFringe := cur.Children.MustGet(octet).(*Fringe[T])
-		if _, hiFringe := cur.Children.MustGet(octet + 1).(*Fringe[T]); isFringe && hiFringe {
+		lo, loFringe := cur.Children.MustGet(octet).(*Fringe[T])
+		if _, hiFringe := cur.Children.MustGet(octet + 1).(*Fringe[T]); loFringe && hiFringe {
 			merged.Set(octet)
 			merged.Set(octet + 1)
 			mut().Prefixes.InsertAt(art.PfxToIdx(octet, 7), lo.Value)
@@ -162,13 +203,23 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 		mut().Children.DeleteMany(&merged)
 	}
 	if wn != nil {
-		cur = wn
+		cur = wn // step 4 may have made the first change
 	}
 
 	// ---- 5. aligned pairs of table prefixes, indices 2k and 2k+1 ----
 	//
-	// Merging may create new pairs one level up, repeat until none is
-	// left. Index 1 has no sibling, and bit 0 is never set.
+	// AlignedPairs marks the even indices 2k whose sibling 2k+1 is set too:
+	// both halves of the prefix k, replaced by k. Example in the root
+	// stride: 8.0.0.0/7 (index 128 + 8>>1 = 132) and 10.0.0.0/7 (index 133)
+	// merge into 8.0.0.0/6 (index 66 = 64 + 8>>2).
+	//
+	// All pairs of one level are merged in one round. A merged prefix may
+	// form a new pair one level up, with a prefix that was already there or
+	// one merged in the same round, so repeat until no pair is left. Index
+	// 1, the default route of the node, has no sibling; bit 0 is never set.
+	//
+	// The merged prefix k can't be in the table already: it would cover
+	// 2k and 2k+1, which step 1 would have removed.
 	for {
 		pairs := cur.Prefixes.AlignedPairs()
 		if pairs.IsEmpty() {
@@ -176,12 +227,12 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 		}
 		m := mut()
 		for idx, ok := pairs.FirstSet(); ok; idx, ok = pairs.NextSet(idx + 1) {
-			val := m.Prefixes.MustGet(idx)
+			val := m.Prefixes.MustGet(idx) // the value of the first half
 			m.Prefixes.DeleteAt(idx)
 			m.Prefixes.DeleteAt(idx + 1)
 			m.Prefixes.InsertAt(idx>>1, val)
 			if idx >= 254 {
-				break
+				break // idx is even, idx+2 would wrap around
 			}
 		}
 		cur = m
