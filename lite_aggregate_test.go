@@ -4,7 +4,7 @@
 package bart
 
 import (
-	"iter"
+	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"slices"
@@ -14,9 +14,10 @@ import (
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
-// The tests of Lite.AggregatePersist.
+// The tests of Lite.AggregatePersist. The reference is golden.Aggregate,
+// the brute-force aggregation on the sorted prefixes.
 
-// helper
+// parseAndCollect parses the prefixes, they must be canonical.
 func parseAndCollect(pfxStrings []string) []netip.Prefix {
 	pfxs := make([]netip.Prefix, len(pfxStrings))
 	for i, value := range pfxStrings {
@@ -25,7 +26,10 @@ func parseAndCollect(pfxStrings []string) []netip.Prefix {
 	return pfxs
 }
 
+// TestLiteAggregate: explicit cases with the expected result, the sizes
+// and that a second aggregation changes nothing.
 func TestLiteAggregate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input []string
@@ -190,6 +194,7 @@ func TestLiteAggregate(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			table := new(Lite)
 			for _, prefix := range parseAndCollect(test.input) {
 				table.Insert(prefix)
@@ -226,7 +231,10 @@ func TestLiteAggregate(t *testing.T) {
 	}
 }
 
+// TestLiteAggregatePreservesMembership: the addresses at the borders of
+// merged prefixes are contained before and after.
 func TestLiteAggregatePreservesMembership(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		input  []string
@@ -258,6 +266,7 @@ func TestLiteAggregatePreservesMembership(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			before := new(Lite)
 			for _, prefix := range parseAndCollect(test.input) {
 				before.Insert(prefix)
@@ -274,81 +283,6 @@ func TestLiteAggregatePreservesMembership(t *testing.T) {
 				if afterContains != beforeContains {
 					t.Errorf("Contains(%s) changed from %v to %v", address, beforeContains, afterContains)
 				}
-			}
-		})
-	}
-}
-
-func TestTableAggregateCompare(t *testing.T) {
-	t.Parallel()
-	n := workLoadN()
-
-	for i := range 50 {
-		t.Run("subtest", func(t *testing.T) {
-			t.Parallel()
-
-			prng := rand.New(rand.NewPCG(uint64(n), uint64(i)))
-			pfxs := random.RealWorldPrefixes(prng, n)
-
-			gold := new(golden.Table[any])
-			lite := new(Lite)
-
-			for _, pfx := range pfxs {
-				gold.Insert(pfx, nil)
-				lite.Insert(pfx)
-			}
-
-			gold.Aggregate()
-			lite = lite.AggregatePersist()
-
-			goldSorted := gold.FlatSorted().SortKeys()
-			liteSorted := slices.Collect(lite.AllSorted())
-
-			if !slices.Equal(goldSorted, liteSorted) {
-				t.Fatal("AggregatePersist(): tables are different!")
-			}
-		})
-	}
-}
-
-func TestTableAggregateStructuralCompare(t *testing.T) {
-	t.Parallel()
-	n := workLoadN()
-
-	for i := range 50 {
-		t.Run("subtest", func(t *testing.T) {
-			t.Parallel()
-
-			prng := rand.New(rand.NewPCG(uint64(n), uint64(i)))
-			pfxs := random.RealWorldPrefixes(prng, n)
-
-			gold := new(golden.Table[any])
-			lt1 := new(Lite)
-			lt2 := new(Lite)
-
-			for _, pfx := range pfxs {
-				gold.Insert(pfx, nil)
-				lt1.Insert(pfx)
-			}
-
-			gold.Aggregate()
-			lt1 = lt1.AggregatePersist()
-
-			// build lt2 with aggregated prefixes
-			for pfx := range gold.All() {
-				lt2.Insert(pfx)
-			}
-
-			lt1Sorted := slices.Collect(lt1.AllSorted())
-			lt2Sorted := slices.Collect(lt2.AllSorted())
-
-			if !slices.Equal(lt1Sorted, lt2Sorted) {
-				t.Fatal("AggregatePersist(): the tables have different prefixes!")
-			}
-
-			// the structure is canonical: equal prefixes, equal tries
-			if !lt1.Equal(lt2) || lt1.tbl.dumpString() != lt2.tbl.dumpString() {
-				t.Fatal("AggregatePersist(): the tables have mismatched internal structures!")
 			}
 		})
 	}
@@ -373,136 +307,115 @@ func TestLiteAggregateShared(t *testing.T) {
 	}
 }
 
-// aggregateReference is the reference for Lite.AggregatePersist: the aggregated
-// prefixes of tbl, computed on its prefixes in CIDR order, rebuilt as new
-// Lite table.
-func aggregateReference(lite *Lite) *Lite {
-	ref := new(Lite)
-	for _, seq := range []iter.Seq2[netip.Prefix, struct{}]{lite.tbl.AllSorted4(), lite.tbl.AllSorted6()} {
-		for _, pfx := range aggregateSorted(seq, lite.Size()) {
-			ref.Insert(pfx)
-		}
+// goldenAggregate is the reference: the prefixes of lite aggregated by
+// golden.Aggregate, rebuilt as a new Lite.
+func goldenAggregate(lite *Lite) *Lite {
+	gold := golden.Table[struct{}]{}
+	for pfx := range lite.All() {
+		gold.Insert(pfx, struct{}{})
 	}
-	return ref
+	gold.Aggregate()
+
+	want := new(Lite)
+	for pfx := range gold.AllKeys() {
+		want.Insert(pfx)
+	}
+	return want
 }
 
-// aggregateSorted returns the aggregated prefixes of seq, which must be in
-// canonical CIDR order, see Lite.AggregatePersist. size is the number of prefixes
-// in seq, the result is often much smaller.
+// checkAggregate compares lite.AggregatePersist with the reference: the
+// same prefixes, the same canonical trie, the sizes per IP version. The
+// receiver stays unchanged, and a second aggregation has nothing left to
+// do and returns its receiver.
+func checkAggregate(t *testing.T, what string, lite *Lite) {
+	t.Helper()
+	want := goldenAggregate(lite)
+	before := lite.tbl.dumpString()
+
+	agg := lite.AggregatePersist()
+
+	if !agg.Equal(want) {
+		t.Fatalf("%s: AggregatePersist differs from the reference:\n got %v\nwant %v",
+			what, slices.Collect(agg.AllSorted()), slices.Collect(want.AllSorted()))
+	}
+	if agg.tbl.dumpString() != want.tbl.dumpString() {
+		t.Fatalf("%s: AggregatePersist: the structure is not canonical", what)
+	}
+	if agg.Size4() != want.Size4() || agg.Size6() != want.Size6() {
+		t.Fatalf("%s: AggregatePersist: sizes (%d, %d), want (%d, %d)",
+			what, agg.Size4(), agg.Size6(), want.Size4(), want.Size6())
+	}
+	if lite.tbl.dumpString() != before {
+		t.Fatalf("%s: AggregatePersist changed the receiver", what)
+	}
+	if agg.AggregatePersist() != agg {
+		t.Fatalf("%s: second AggregatePersist made a new table", what)
+	}
+}
+
+// TestLiteAggregateRandom: random tables of two kinds against the
+// reference.
 //
-// One pass with a stack of disjoint prefixes in CIDR order:
-//
-//   - In CIDR order a supernet comes before its subnets, and everything
-//     between them is inside the supernet as well. So a prefix covered by
-//     any kept prefix is covered by the top of the stack: skip it.
-//   - Otherwise push it. While the two top prefixes are siblings, replace
-//     them by their parent; the parent may again be the sibling of the
-//     prefix below.
-func aggregateSorted(seq iter.Seq2[netip.Prefix, struct{}], size int) []netip.Prefix {
-	// Not the full size: real tables aggregate to a fraction, a full sized
-	// buffer would cost more to allocate and clear than growing.
-	stack := make([]netip.Prefix, 0, min(size, 4096))
-	for pfx := range seq {
-		if n := len(stack); n > 0 {
-			top := stack[n-1]
-			if top.Bits() <= pfx.Bits() && top.Contains(pfx.Addr()) {
-				continue // covered
-			}
-		}
-
-		stack = append(stack, pfx)
-		for n := len(stack); n >= 2; n = len(stack) {
-			parent, ok := siblingsParent(stack[n-2], stack[n-1])
-			if !ok {
-				break
-			}
-			stack[n-2] = parent
-			stack = stack[:n-1]
-		}
-	}
-	return stack
-}
-
-// siblingsParent returns the parent of a and b if they are the two halves
-// of it: same length > 0, same parent, different prefixes.
-func siblingsParent(a, b netip.Prefix) (netip.Prefix, bool) {
-	bits := a.Bits()
-	if bits == 0 || bits != b.Bits() || a == b {
-		return netip.Prefix{}, false
-	}
-	// equal length and different: siblings if b lies in the parent of a
-	parent, _ := a.Addr().Prefix(bits - 1)
-	return parent, parent.Contains(b.Addr())
-}
-
-// TestLiteAggregateAgainstReference: the structural Aggregate against the
-// reference on the sorted prefixes, for clustered tables with many jumps,
-// nested prefixes and sibling pairs: same prefixes, same canonical trie,
-// correct size, shared tables unchanged.
-func TestLiteAggregateAgainstReference(t *testing.T) {
+//   - clustered: mostly long prefixes from a tiny alphabet, often with
+//     their sibling, so many merges, nested prefixes and jumps
+//   - real world: random.RealWorldPrefixes, the length distribution of
+//     real routing tables
+func TestLiteAggregateRandom(t *testing.T) {
 	t.Parallel()
 	seeds := 3000
 	if testing.Short() {
 		seeds = 500
 	}
-	for seed := range seeds {
-		prng := rand.New(rand.NewPCG(uint64(seed), 141))
-		lite := new(Lite)
-		n := 1 + prng.IntN(60)
-		for range n {
-			// mostly long prefixes from a tiny alphabet: many siblings
-			a := clusterAddr(prng, prng.IntN(2) == 0)
-			bits := a.BitLen() - prng.IntN(a.BitLen()/4+1)
-			if prng.IntN(10) == 0 {
-				bits = prng.IntN(a.BitLen() + 1)
+
+	t.Run("clustered", func(t *testing.T) {
+		t.Parallel()
+		for seed := range seeds {
+			prng := rand.New(rand.NewPCG(uint64(seed), 141))
+			lite := new(Lite)
+			for range 1 + prng.IntN(60) {
+				a := clusterAddr(prng, prng.IntN(2) == 0)
+				bits := a.BitLen() - prng.IntN(a.BitLen()/4+1)
+				if prng.IntN(10) == 0 {
+					bits = prng.IntN(a.BitLen() + 1)
+				}
+				pfx, _ := a.Prefix(bits)
+				lite.Insert(pfx)
+
+				// often the sibling as well: flip the last prefix bit
+				if bits > 0 && prng.IntN(2) == 0 {
+					addr := pfx.Addr().AsSlice()
+					addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
+					sib, _ := netip.AddrFromSlice(addr)
+					lite.Insert(netip.PrefixFrom(sib, bits))
+				}
 			}
-			pfx, _ := a.Prefix(bits)
-			lite.Insert(pfx)
-			// often add the sibling as well
-			if bits > 0 && prng.IntN(2) == 0 {
-				sib, _ := a.Prefix(bits)
-				addr := sib.Addr().AsSlice()
-				addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
-				s, _ := netip.AddrFromSlice(addr)
-				lite.Insert(netip.PrefixFrom(s, bits))
+			checkAggregate(t, fmt.Sprintf("seed %d", seed), lite)
+		}
+	})
+
+	t.Run("real world", func(t *testing.T) {
+		t.Parallel()
+		n := workLoadN()
+		for seed := range 50 {
+			prng := rand.New(rand.NewPCG(uint64(n), uint64(seed)))
+			lite := new(Lite)
+			for _, pfx := range random.RealWorldPrefixes(prng, n) {
+				lite.Insert(pfx)
 			}
+			checkAggregate(t, fmt.Sprintf("seed %d", seed), lite)
 		}
-
-		want := aggregateReference(lite)
-		liteDump := lite.tbl.dumpString()
-
-		agg := lite.AggregatePersist()
-
-		if !agg.Equal(want) {
-			t.Fatalf("seed %d: AggregatePersist differs from the reference:\n got %v\nwant %v",
-				seed, slices.Collect(agg.AllSorted()), slices.Collect(want.AllSorted()))
-		}
-		if agg.tbl.dumpString() != want.tbl.dumpString() {
-			t.Fatalf("seed %d: AggregatePersist: structure not canonical", seed)
-		}
-		if agg.Size() != want.Size() || agg.Size4() != want.Size4() {
-			t.Fatalf("seed %d: AggregatePersist: size %d, want %d", seed, agg.Size(), want.Size())
-		}
-		if lite.tbl.dumpString() != liteDump {
-			t.Fatalf("seed %d: AggregatePersist changed the receiver", seed)
-		}
-
-		// idempotent: nothing left to aggregate returns the receiver
-		if agg.AggregatePersist() != agg {
-			t.Fatalf("seed %d: second AggregatePersist made a new table", seed)
-		}
-	}
+	})
 }
 
+// TestLiteAggregateTier1: the full Internet routing table.
 func TestLiteAggregateTier1(t *testing.T) {
 	t.Parallel()
 	lite := new(Lite)
-	for _, pfx := range append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...) {
+	for _, pfx := range tier1.routes4() {
 		lite.Insert(pfx)
 	}
-	want := aggregateReference(lite)
-	agg := lite.AggregatePersist()
-	if !agg.Equal(want) || agg.Size() != want.Size() {
-		t.Fatalf("AggregatePersist on tier1: %d prefixes, reference %d", agg.Size(), want.Size())
+	for _, pfx := range tier1.routes6() {
+		lite.Insert(pfx)
 	}
+	checkAggregate(t, "tier1", lite)
 }
