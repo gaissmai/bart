@@ -117,15 +117,15 @@ The [benchmarks](https://github.com/gaissmai/iprbench) compare `bart` extensivel
 Query performance of `Lite.Contains` against the Tier-1 full Internet routing table, probed with random IP addresses:
 
 ```text
-$ GOAMD64=v3 go test -run=^$ -bench=FullLite/Contains$ -cpu=1
+$ GOAMD64=v4 go test -run=^$ -bench=FullLite/Contains$ -cpu=1
 goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-BenchmarkFullLiteMatch4/Contains         134873065             8.933 ns/op
-BenchmarkFullLiteMatch6/Contains          82965392             14.14 ns/op
-BenchmarkFullLiteMiss4/Contains          120155722             9.998 ns/op
-BenchmarkFullLiteMiss6/Contains           93057260             12.56 ns/op
+BenchmarkFullLiteMatch4/Contains         100000000             10.35 ns/op
+BenchmarkFullLiteMatch6/Contains          73123147             15.75 ns/op
+BenchmarkFullLiteMiss4/Contains          100000000             11.10 ns/op
+BenchmarkFullLiteMiss6/Contains           84128475             13.80 ns/op
 ```
 
 ## Compatibility Guarantees
