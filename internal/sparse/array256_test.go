@@ -585,3 +585,36 @@ func TestDeleteMany(t *testing.T) {
 		}
 	}
 }
+
+// TestItems: the k-th item belongs to the k-th set bit in ascending order,
+// the order of AppendBits, also after deletions.
+func TestItems(t *testing.T) {
+	t.Parallel()
+	for _, tt := range indexSets {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a := newArray(tt.idxs...)
+			check := func(what string) {
+				t.Helper()
+				items, bits := a.Items(), a.Bits()
+				if len(items) != len(bits) {
+					t.Fatalf("%s: %d items for %d set bits", what, len(items), len(bits))
+				}
+				for k, idx := range bits {
+					if items[k] != valueFor(idx) {
+						t.Fatalf("%s: item %d = %d, want %d for index %d", what, k, items[k], valueFor(idx), idx)
+					}
+				}
+			}
+			check("inserted")
+
+			// delete every second index
+			for k, idx := range a.Bits() {
+				if k%2 == 0 {
+					a.DeleteAt(idx)
+				}
+			}
+			check("after deletions")
+		})
+	}
+}

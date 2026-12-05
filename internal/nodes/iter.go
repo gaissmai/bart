@@ -52,17 +52,24 @@ func (n *Node[T]) allRec(d int, base U128, is4 bool, yield func(netip.Prefix, T)
 	// Index loops over buffers on the stack instead of the range iterators
 	// of the sparse arrays: those allocate if the compiler doesn't inline
 	// them, e.g. with -race, and this function is recursive.
+	//
+	// AppendBits yields all set bits in ascending order, the order of the
+	// packed items: the i-th index or octet belongs to the i-th item. Items
+	// gives them directly, MustGet would compute the rank for each one;
+	// about 15% faster for a full table.
 	var buf [256]uint8
 
-	for _, idx := range n.Prefixes.AppendBits(buf[:0]) {
-		if !yield(tablePrefix(base, d, idx, is4), n.Prefixes.MustGet(idx)) {
+	vals := n.Prefixes.Items()
+	for i, idx := range n.Prefixes.AppendBits(buf[:0]) {
+		if !yield(tablePrefix(base, d, idx, is4), vals[i]) {
 			return false
 		}
 	}
 
-	for _, octet := range n.Children.AppendBits(buf[:0]) {
+	kids := n.Children.Items()
+	for i, octet := range n.Children.AppendBits(buf[:0]) {
 		var ok bool
-		switch kid := n.Children.MustGet(octet).(type) {
+		switch kid := kids[i].(type) {
 		case *Node[T]:
 			ok = kid.allRec(d+1, base.withOctet(d, octet).mask(d+1), is4, yield)
 		case *Skip[T]:

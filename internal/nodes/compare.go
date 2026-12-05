@@ -38,16 +38,19 @@ func (n *Node[T]) Equal(o *Node[T]) bool {
 		return false
 	}
 
-	// same bitsets, so the same indices and octets on both sides
-	var buf [256]uint8
-	for _, idx := range n.Prefixes.AppendBits(buf[:0]) {
-		if !value.Equal(n.Prefixes.MustGet(idx), o.Prefixes.MustGet(idx)) {
+	// Same bitsets, so the items of both sides are in the same order: the
+	// k-th item belongs to the same index or octet on both sides. Compare
+	// them pairwise, no index or octet needed.
+	nv, ov := n.Prefixes.Items(), o.Prefixes.Items()
+	for i := range nv {
+		if !value.Equal(nv[i], ov[i]) {
 			return false
 		}
 	}
 
-	for _, octet := range n.Children.AppendBits(buf[:0]) {
-		if !equalEntry[T](n.Children.MustGet(octet), o.Children.MustGet(octet)) {
+	nc, oc := n.Children.Items(), o.Children.Items()
+	for i := range nc {
+		if !equalEntry[T](nc[i], oc[i]) {
 			return false
 		}
 	}

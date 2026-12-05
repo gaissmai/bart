@@ -156,6 +156,13 @@ func (a *Array256[T]) MustGet(i uint8) T {
 	return a.items[a.rank0(i)]
 }
 
+// Items returns the packed items, item k belongs to the k-th set bit in
+// ascending order, the same order as AppendBits. Read only: the caller
+// must not change the slice or the array while using it.
+func (a *Array256[T]) Items() []T {
+	return a.items
+}
+
 // All returns a pair iterator (`iter.Seq2[uint8, T]`) yielding the sparse index
 // (uint8) and the corresponding value (T) for each occupied slot in strictly ascending order.
 //
