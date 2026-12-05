@@ -114,18 +114,22 @@ In hot-path operations on these fixed-size bitsets (`[4]uint64`), loops are unro
 
 The [benchmarks](https://github.com/gaissmai/iprbench) compare `bart` extensively with other IP routing table implementations.
 
-Query performance of `Lite.Contains` against the Tier-1 full Internet routing table, probed with random IP addresses:
+Query performance of `Table.Contains` against the Tier-1 full Internet routing table, probed with random IP addresses:
 
 ```text
-$ GOAMD64=v4 go test -run=^$ -bench=FullLite/Contains$ -cpu=1
+$ GOAMD64=v4 go test -run=^$ -bench=FullTable/Contains$ -cpu=1 -count=10 > table.bm
+$ benchstat table.bm
 goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-BenchmarkFullLiteMatch4/Contains         100000000             10.35 ns/op
-BenchmarkFullLiteMatch6/Contains          73123147             15.75 ns/op
-BenchmarkFullLiteMiss4/Contains          100000000             11.10 ns/op
-BenchmarkFullLiteMiss6/Contains           84128475             13.80 ns/op
+                         │  table.bm   │
+                         │   sec/op    │
+FullTableMatch4/Contains   9.316n ± 2%
+FullTableMatch6/Contains   14.88n ± 1%
+FullTableMiss4/Contains    10.42n ± 1%
+FullTableMiss6/Contains    13.12n ± 0%
+geomean                    11.73n
 ```
 
 ## Compatibility Guarantees
