@@ -4,10 +4,8 @@
 package nodes
 
 import (
-	"cmp"
 	"iter"
 	"net/netip"
-	"slices"
 
 	"github.com/gaissmai/bart/internal/allot"
 	"github.com/gaissmai/bart/internal/art"
@@ -109,14 +107,14 @@ func (n *Node[T]) sortedRec(d int, base U128, is4 bool, pfxSet, slotSet *bitset.
 	// yields them by index number, that is shorter prefixes first, which
 	// is not the address order. Instead of sorting, the ranks of the
 	// indices in the canonical order are collected in a bitset, which
-	// yields them in rank order; idxOfRank maps them back.
+	// yields them in rank order; art.IdxOfRank maps them back.
 	var ranks bitset.BitSet256
 	for idx, ok := pfxSet.FirstSet(); ok; idx, ok = pfxSet.NextSetAfter(idx) {
-		ranks.Set(rankOfIdx[idx])
+		ranks.Set(art.RankOfIdx(idx))
 	}
 	indices := ranks.AppendBits(idxBuf[:0])
 	for i, rank := range indices {
-		indices[i] = idxOfRank[rank]
+		indices[i] = art.IdxOfRank(rank)
 	}
 
 	// The occupied slots, already in octet order.
@@ -181,35 +179,6 @@ func (n *Node[T]) yieldSlotSorted(d int, base U128, is4 bool, octet uint8, yield
 	default:
 		panic("logic error, wrong node type")
 	}
-}
-
-// rankOfIdx is the position of each ART index 1..255 in the canonical
-// order of cmpIndexRank, idxOfRank the inverse. sortedRec orders the
-// indices of a node with them instead of sorting.
-//
-//nolint:gochecknoglobals // precomputed lookup tables, read only
-var rankOfIdx, idxOfRank = func() (rankOf, idxOf [256]uint8) {
-	all := make([]uint8, 0, 255)
-	for idx := 1; idx <= 255; idx++ {
-		all = append(all, uint8(idx))
-	}
-	slices.SortFunc(all, cmpIndexRank)
-	for rank, idx := range all {
-		rankOf[idx] = uint8(rank)
-		idxOf[rank] = idx
-	}
-	return rankOf, idxOf
-}()
-
-// cmpIndexRank orders ART indices by their prefix: first octet, then
-// prefix length.
-func cmpIndexRank(a, b uint8) int {
-	aOctet, aLen := art.IdxToPfx(a)
-	bOctet, bLen := art.IdxToPfx(b)
-	if c := cmp.Compare(aOctet, bOctet); c != 0 {
-		return c
-	}
-	return cmp.Compare(aLen, bLen)
 }
 
 // ---- supernets and subnets ----

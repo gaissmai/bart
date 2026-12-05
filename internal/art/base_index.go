@@ -28,6 +28,8 @@
 // can inline PfxBits with cost 21
 // can inline IdxToPfx with cost 25
 // can inline IdxToRange with cost 40
+// can inline RankOfIdx with cost 4
+// can inline IdxOfRank with cost 4
 package art
 
 import "math/bits"
