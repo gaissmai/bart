@@ -29,6 +29,12 @@ import (
 //
 //  and compare two versions of the code with benchstat old.txt new.txt.
 //
+//  -bench splits its pattern at each slash and matches every part against
+//  one level of the name, so a filter on impl needs a slash per level, an
+//  empty part matches anything:
+//
+//    go test -run='^$' -bench='^BenchmarkTxn$////impl=Table' -benchmem .
+//
 //  Design notes:
 //
 //  - Inside the body of a b.Loop loop the compiler does not inline calls
@@ -652,11 +658,13 @@ func BenchmarkTxn(b *testing.B) {
 		for i := range randomBatch {
 			randomBatch[i] = ds.routes[prng.IntN(len(ds.routes))]
 		}
-		// neighbours in sorted order, like the routes of one peer
-		sortedBatch := make([]netip.Prefix, 0, 1000)
+		// neighbors: the first 1000 routes in sorted order, like the routes
+		// of one peer. They share their paths; the order itself hardly
+		// matters, the same routes shuffled allocate exactly the same.
+		neighborBatch := make([]netip.Prefix, 0, 1000)
 		for pfx := range load(benchImpls[0].mk(), ds.routes).(tableBench).t.AllSorted() {
-			sortedBatch = append(sortedBatch, pfx)
-			if len(sortedBatch) == 1000 {
+			neighborBatch = append(neighborBatch, pfx)
+			if len(neighborBatch) == 1000 {
 				break
 			}
 		}
@@ -668,7 +676,7 @@ func BenchmarkTxn(b *testing.B) {
 				pfxs []netip.Prefix
 			}{
 				{"batch=random", randomBatch},
-				{"batch=sorted", sortedBatch},
+				{"batch=neighbors", neighborBatch},
 			} {
 				b.Run(ds.name+"/"+batch.name+"/mode=persist/impl="+impl.name, func(b *testing.B) {
 					b.ReportAllocs()
