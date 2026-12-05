@@ -17,6 +17,10 @@
   much faster.
 - `AllSorted`, `Subnets` and `Fprint` order the prefixes of a node with a
   precomputed rank table instead of sorting, about 30% faster.
+- `All` and `Equal` read the items of a node directly instead of looking up
+  each one by its index, and `All` passes the yield of the caller straight
+  to the walk: `All` about 17% faster for `Table` and 15% for `Lite`, `Equal`
+  about 15% faster, still without allocations.
 - All tables now use a rank cache in the sparse arrays of their nodes, so that
   finding a child or a prefix in a node needs one popcount instead of four.
   This replaces the per-node cache of `bart.Fast`.
