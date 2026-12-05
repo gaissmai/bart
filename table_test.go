@@ -394,12 +394,12 @@ IPv6  size 2  nodes 2  skips 1  leaves 0  fringes 2
 func TestFastAlias(t *testing.T) {
 	t.Parallel()
 
-	fast := new(Fast[int])
+	// The deprecated alias on purpose, govet's inline check would replace it.
+	fast := new(Fast[int]) //nolint:govet // the alias is the subject of this test
 
-	// compiles only if Fast[int] and Table[int] are identical types
-
-	//nolint:staticcheck
-	var tbl *Table[int] = fast
+	// Compiles only if Fast[int] and Table[int] are identical types, the
+	// explicit type is the check.
+	var tbl *Table[int] = fast //nolint:staticcheck // ST1023, see above
 
 	pfx := mpp("10.0.0.0/8")
 	fast.Insert(pfx, 42)
