@@ -84,19 +84,35 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 		panic("logic error, aggregateNode needs a persistent writer")
 	}
 
-	// wn is the writable copy of n, made by mut() at the first change. As
-	// long as nothing changes, n is not copied and the caller gets n back,
-	// so unchanged subtrees are shared with the original trie.
-	var wn *Node[T]
-	mut := func() *Node[T] {
-		if wn == nil {
-			wn = w.writable(n)
+	// Copy on first write.
+	//
+	// Most nodes of a table don't change, only those should be copied: the
+	// rest stays shared with the original trie, and the caller sees from
+	// the returned pointer whether anything changed below. But whether n
+	// changes is only known step by step, each of the steps below may or
+	// may not change something.
+	//
+	// So the copy is made at the first change, not in advance: every step
+	// that changes n calls copyOnWrite() and changes the node it returns.
+	// The first call copies n into nodeCopy, every further call returns
+	// the same copy. If no step calls it, nodeCopy stays nil, n is not
+	// copied, and n itself is returned at the end.
+	//
+	// Example: step 1 finds nothing to remove, step 2 finds a covered slot
+	// and calls copyOnWrite(): n is copied, the slot is deleted in the
+	// copy. Step 4 merges a pair of fringes and calls copyOnWrite() again:
+	// it returns the same copy. The copy is returned, the caller links it
+	// into its slot.
+	var nodeCopy *Node[T]
+	copyOnWrite := func() *Node[T] {
+		if nodeCopy == nil {
+			nodeCopy = w.writable(n)
 		}
-		return wn
+		return nodeCopy
 	}
 
 	// Copies of the bitsets of n before any change: the loops of steps 1 to
-	// 3 iterate them while the prefixes and slots of wn change.
+	// 3 iterate them while the prefixes and slots of nodeCopy change.
 	pfxSet, slotSet := n.Prefixes.BitSet256, n.Children.BitSet256
 
 	// ---- 1. prefixes covered by another prefix of the table ----
@@ -124,7 +140,7 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 		}
 	}
 	if !redundant.IsEmpty() {
-		mut().Prefixes.DeleteMany(&redundant)
+		copyOnWrite().Prefixes.DeleteMany(&redundant)
 	}
 
 	// ---- 2. slots covered by a prefix of the table ----
@@ -135,7 +151,7 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 	// deleting them one by one would shift the remaining slots each time.
 	covered := slotSet.And(&slotCover)
 	if !covered.IsEmpty() {
-		mut().Children.DeleteMany(&covered)
+		copyOnWrite().Children.DeleteMany(&covered)
 	}
 
 	// ---- 3. aggregate the nodes below, repair the slots ----
@@ -156,12 +172,12 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 			// of n plus the slot octet
 			kidBase := base.withOctet(d, octet).mask(d + 1)
 			if nk := w.aggregateNode(kid, d+1, kidBase, is4); nk != kid {
-				mut().Children.InsertAt(octet, aggregatedSlot(nk, d, d+1, kidBase, is4))
+				copyOnWrite().Children.InsertAt(octet, aggregatedSlot(nk, d, d+1, kidBase, is4))
 			}
 		case *Skip[T]:
 			// a jump: depth and base of the target are stored in the skip
 			if nk := w.aggregateNode(kid.node, kid.depth, kid.base, is4); nk != kid.node {
-				mut().Children.InsertAt(octet, aggregatedSlot(nk, d, kid.depth, kid.base, is4))
+				copyOnWrite().Children.InsertAt(octet, aggregatedSlot(nk, d, kid.depth, kid.base, is4))
 			}
 		}
 		if octet == 255 {
@@ -169,11 +185,12 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 		}
 	}
 
-	// From here on the steps work on the current state of the node: wn if
-	// something changed so far, otherwise still the unchanged n.
-	cur := n
-	if wn != nil {
-		cur = wn
+	// From here on the steps read the current state of the node: nodeCopy
+	// if something changed so far, otherwise still the unchanged n. They
+	// still write through copyOnWrite().
+	current := n
+	if nodeCopy != nil {
+		current = nodeCopy
 	}
 
 	// ---- 4. aligned pairs of fringes, slots 2k and 2k+1 ----
@@ -187,23 +204,23 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 	// The merged prefix takes the value of the first fringe. The slots of
 	// all merged pairs are deleted at once, see step 2.
 	var merged bitset.BitSet256
-	pairs := cur.Children.AlignedPairs()
+	pairs := current.Children.AlignedPairs()
 	for octet, ok := pairs.FirstSet(); ok; octet, ok = pairs.NextSet(octet + 1) {
-		lo, loFringe := cur.Children.MustGet(octet).(*Fringe[T])
-		if _, hiFringe := cur.Children.MustGet(octet + 1).(*Fringe[T]); loFringe && hiFringe {
+		lo, loFringe := current.Children.MustGet(octet).(*Fringe[T])
+		if _, hiFringe := current.Children.MustGet(octet + 1).(*Fringe[T]); loFringe && hiFringe {
 			merged.Set(octet)
 			merged.Set(octet + 1)
-			mut().Prefixes.InsertAt(art.PfxToIdx(octet, 7), lo.Value)
+			copyOnWrite().Prefixes.InsertAt(art.PfxToIdx(octet, 7), lo.Value)
 		}
 		if octet >= 254 {
 			break // octet is even, octet+2 would wrap around
 		}
 	}
 	if !merged.IsEmpty() {
-		mut().Children.DeleteMany(&merged)
+		copyOnWrite().Children.DeleteMany(&merged)
 	}
-	if wn != nil {
-		cur = wn // step 4 may have made the first change
+	if nodeCopy != nil {
+		current = nodeCopy // step 4 may have made the first change
 	}
 
 	// ---- 5. aligned pairs of table prefixes, indices 2k and 2k+1 ----
@@ -221,24 +238,25 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 	// The merged prefix k can't be in the table already: it would cover
 	// 2k and 2k+1, which step 1 would have removed.
 	for {
-		pairs := cur.Prefixes.AlignedPairs()
+		pairs := current.Prefixes.AlignedPairs()
 		if pairs.IsEmpty() {
 			break
 		}
-		m := mut()
+		writable := copyOnWrite() // there are pairs, so n changes
 		for idx, ok := pairs.FirstSet(); ok; idx, ok = pairs.NextSet(idx + 1) {
-			val := m.Prefixes.MustGet(idx) // the value of the first half
-			m.Prefixes.DeleteAt(idx)
-			m.Prefixes.DeleteAt(idx + 1)
-			m.Prefixes.InsertAt(idx>>1, val)
+			val := writable.Prefixes.MustGet(idx) // the value of the first half
+			writable.Prefixes.DeleteAt(idx)
+			writable.Prefixes.DeleteAt(idx + 1)
+			writable.Prefixes.InsertAt(idx>>1, val)
 			if idx >= 254 {
 				break // idx is even, idx+2 would wrap around
 			}
 		}
-		cur = m
+		current = writable
 	}
 
-	return cur
+	// n itself if no step changed anything, otherwise the copy
+	return current
 }
 
 // aggregatedSlot returns the content for the slot of a node at depth d,
