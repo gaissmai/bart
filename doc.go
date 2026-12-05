@@ -46,7 +46,9 @@
 package bart
 
 import (
-	// inlining hint, see also the TestInlineBitSet256Functions.
-	// without this silent import the BitSet256 functions are not inlined
+	// Inlining: the generic code of internal/nodes is compiled in this
+	// package, where Table instantiates it. Without the direct import of
+	// bitset the compiler does not inline the BitSet256 methods into it,
+	// e.g. in AggregatePersist. TestInlinedHotPath fails without it.
 	_ "github.com/gaissmai/bart/internal/bitset"
 )
