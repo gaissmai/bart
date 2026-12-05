@@ -263,8 +263,8 @@ func (l *Lite) String() string {
 	return l.tbl.String()
 }
 
-// Aggregate compresses the table in place to the minimal set of prefixes
-// that covers the same addresses:
+// AggregatePersist returns a new table with the minimal set of prefixes
+// that covers the same addresses as l; l isn't changed:
 //
 //  1. Overlapping: subnets covered by a stored supernet are removed, e.g.
 //     10.1.0.0/16 next to 10.0.0.0/8.
@@ -272,22 +272,24 @@ func (l *Lite) String() string {
 //     their parent are replaced by it, e.g. 192.168.0.0/25 and
 //     192.168.0.128/25 by 192.168.0.0/24, repeatedly.
 //
-// Aggregation keeps the results of Contains and Lookup, but not the stored
-// prefixes: Get, Size, Subnets and Supernets see the aggregated ones.
+// The aggregated table gives the same results for Contains and Lookup as
+// l, but not the same stored prefixes: Get, Size, Subnets and Supernets see
+// the aggregated ones.
 //
-// The trie is aggregated node by node, nodes that change are copied, see
-// AggregatePersist in internal/nodes. Other tables that shared nodes with l
-// stay unchanged.
-func (l *Lite) Aggregate() {
-	for _, is4 := range []bool{true, false} {
-		root, size := l.tbl.root(is4).AggregatePersist(is4)
-		*l.tbl.rootPtr(is4) = root
-		if is4 {
-			l.tbl.size4 = size
-		} else {
-			l.tbl.size6 = size
-		}
+// The new table shares all unchanged nodes with l, only the changed ones
+// are copied, see AggregatePersist in internal/nodes. If nothing can be
+// aggregated, it returns l itself.
+func (l *Lite) AggregatePersist() *Lite {
+	root4, size4 := l.tbl.root4.AggregatePersist(true)
+	root6, size6 := l.tbl.root6.AggregatePersist(false)
+	if root4 == l.tbl.root4 && root6 == l.tbl.root6 {
+		return l // nothing to aggregate
 	}
+
+	agg := new(Lite)
+	agg.tbl.root4, agg.tbl.size4 = root4, size4
+	agg.tbl.root6, agg.tbl.size6 = root6, size6
+	return agg
 }
 
 // dropSeq2 converts a Seq2[netip.Prefix, V] into a Seq[netip.Prefix] by

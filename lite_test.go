@@ -192,8 +192,8 @@ func TestLiteModifyPersistNoop(t *testing.T) {
 	}
 }
 
-// TestLiteAggregateShared: Aggregate builds a new trie, a table sharing
-// nodes with the receiver stays unchanged.
+// TestLiteAggregateShared: AggregatePersist leaves the receiver and the
+// tables sharing nodes with it unchanged.
 func TestLiteAggregateShared(t *testing.T) {
 	t.Parallel()
 	lite := new(Lite)
@@ -201,17 +201,17 @@ func TestLiteAggregateShared(t *testing.T) {
 		lite.Insert(mpp(s))
 	}
 	shared := lite.InsertPersist(mpp("172.16.0.0/12"))
-	lite.Aggregate()
+	agg := lite.AggregatePersist()
 
-	if got := slices.Collect(lite.AllSorted()); !slices.Equal(got, []netip.Prefix{mpp("10.0.0.0/8"), mpp("192.168.0.0/24")}) {
-		t.Fatalf("Aggregate: %v", got)
+	if got := slices.Collect(agg.AllSorted()); !slices.Equal(got, []netip.Prefix{mpp("10.0.0.0/8"), mpp("192.168.0.0/24")}) {
+		t.Fatalf("AggregatePersist: %v", got)
 	}
-	if shared.Size() != 5 {
-		t.Fatalf("Aggregate changed a table sharing nodes: size %d", shared.Size())
+	if lite.Size() != 4 || shared.Size() != 5 {
+		t.Fatalf("AggregatePersist changed the receiver or a table sharing nodes: sizes %d, %d", lite.Size(), shared.Size())
 	}
 }
 
-// aggregateReference is the reference for Lite.Aggregate: the aggregated
+// aggregateReference is the reference for Lite.AggregatePersist: the aggregated
 // prefixes of tbl, computed on its prefixes in CIDR order, rebuilt as new
 // Lite table.
 func aggregateReference(lite *Lite) *Lite {
@@ -225,7 +225,7 @@ func aggregateReference(lite *Lite) *Lite {
 }
 
 // aggregateSorted returns the aggregated prefixes of seq, which must be in
-// canonical CIDR order, see Lite.Aggregate. size is the number of prefixes
+// canonical CIDR order, see Lite.AggregatePersist. size is the number of prefixes
 // in seq, the result is often much smaller.
 //
 // One pass with a stack of disjoint prefixes in CIDR order:
@@ -307,30 +307,27 @@ func TestLiteAggregateAgainstReference(t *testing.T) {
 		}
 
 		want := aggregateReference(lite)
-		shared := lite.InsertPersist(mpp("0.0.0.0/32")) // shares nodes with lite
-		sharedDump := shared.tbl.dumpString()
+		liteDump := lite.tbl.dumpString()
 
-		lite.Aggregate()
+		agg := lite.AggregatePersist()
 
-		if !lite.Equal(want) {
-			t.Fatalf("seed %d: Aggregate differs from the reference:\n got %v\nwant %v",
-				seed, slices.Collect(lite.AllSorted()), slices.Collect(want.AllSorted()))
+		if !agg.Equal(want) {
+			t.Fatalf("seed %d: AggregatePersist differs from the reference:\n got %v\nwant %v",
+				seed, slices.Collect(agg.AllSorted()), slices.Collect(want.AllSorted()))
 		}
-		if lite.tbl.dumpString() != want.tbl.dumpString() {
-			t.Fatalf("seed %d: Aggregate: structure not canonical", seed)
+		if agg.tbl.dumpString() != want.tbl.dumpString() {
+			t.Fatalf("seed %d: AggregatePersist: structure not canonical", seed)
 		}
-		if lite.Size() != want.Size() || lite.Size4() != want.Size4() {
-			t.Fatalf("seed %d: Aggregate: size %d, want %d", seed, lite.Size(), want.Size())
+		if agg.Size() != want.Size() || agg.Size4() != want.Size4() {
+			t.Fatalf("seed %d: AggregatePersist: size %d, want %d", seed, agg.Size(), want.Size())
 		}
-		if shared.tbl.dumpString() != sharedDump {
-			t.Fatalf("seed %d: Aggregate changed a table sharing nodes", seed)
+		if lite.tbl.dumpString() != liteDump {
+			t.Fatalf("seed %d: AggregatePersist changed the receiver", seed)
 		}
 
-		// idempotent, and nothing to do means no copy
-		root4, root6 := lite.tbl.root4, lite.tbl.root6
-		lite.Aggregate()
-		if lite.tbl.root4 != root4 || lite.tbl.root6 != root6 {
-			t.Fatalf("seed %d: second Aggregate changed the trie", seed)
+		// idempotent: nothing left to aggregate returns the receiver
+		if agg.AggregatePersist() != agg {
+			t.Fatalf("seed %d: second AggregatePersist made a new table", seed)
 		}
 	}
 }
@@ -342,8 +339,8 @@ func TestLiteAggregateTier1(t *testing.T) {
 		lite.Insert(pfx)
 	}
 	want := aggregateReference(lite)
-	lite.Aggregate()
-	if !lite.Equal(want) || lite.Size() != want.Size() {
-		t.Fatalf("Aggregate on tier1: %d prefixes, reference %d", lite.Size(), want.Size())
+	agg := lite.AggregatePersist()
+	if !agg.Equal(want) || agg.Size() != want.Size() {
+		t.Fatalf("AggregatePersist on tier1: %d prefixes, reference %d", agg.Size(), want.Size())
 	}
 }

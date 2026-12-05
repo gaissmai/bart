@@ -94,13 +94,13 @@ var input = []struct {
 	{mpp("192.168.1.0/24"), mpa("127.0.0.1")},
 }
 
-func ExampleLite_Aggregate() {
+func ExampleLite_AggregatePersist() {
 	lite := new(bart.Lite)
 
 	for _, pfx := range examplePrefixes {
 		lite.Insert(pfx)
 	}
-	lite.Aggregate()
+	lite = lite.AggregatePersist()
 
 	lite.Fprint(os.Stdout)
 

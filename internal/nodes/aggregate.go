@@ -10,7 +10,7 @@ import (
 )
 
 // AggregatePersist returns the root of the aggregated trie below the root
-// n and its number of prefixes, see Lite.Aggregate in package bart: covered
+// n and its number of prefixes, see Lite.AggregatePersist in package bart: covered
 // prefixes are removed, sibling pairs are merged into their parent,
 // repeatedly. n may be nil.
 //

@@ -250,8 +250,8 @@
 //
 // # Aggregation
 //
-// AggregatePersist, for Lite.Aggregate, works bottom up on the node level,
-// as the aggregation of the former Lite: per node, prefixes and slots
+// AggregatePersist, for Lite.AggregatePersist, works bottom up on the node
+// level, as the aggregation of the former Lite: per node, prefixes and slots
 // covered by a prefix of the table are removed with the allot tables, and
 // aligned pairs of sibling prefixes or fringes are merged with
 // BitSet256.AlignedPairs. A node that shrinks to a single entry is replaced

@@ -42,7 +42,7 @@ func TestTableNilReceiver_LiteTable(t *testing.T) {
 		mustPanic(t, "Lookup", func() { tbl1.Lookup(ip6) })
 		mustPanic(t, "LookupPrefix", func() { tbl1.LookupPrefix(pfx4) })
 		mustPanic(t, "LookupPrefixLPM", func() { tbl1.LookupPrefixLPM(pfx4) })
-		mustPanic(t, "Aggregate", func() { tbl1.Aggregate() })
+		mustPanic(t, "AggregatePersist", func() { tbl1.AggregatePersist() })
 		mustPanic(t, "Clone", func() { tbl1.Clone() })
 		mustPanic(t, "Union", func() { tbl1.Union(nil) })
 		mustPanic(t, "UnionPersist", func() { tbl1.UnionPersist(nil) })
@@ -335,12 +335,12 @@ func TestLiteAggregate(t *testing.T) {
 				table.Insert(prefix)
 			}
 
-			table.Aggregate()
+			table = table.AggregatePersist()
 
 			want := parseAndCollect(test.want)
 			got := slices.Collect(table.AllSorted())
 			if !slices.Equal(got, want) {
-				t.Fatalf("%s: Aggregate(), got: %v, want: %v", test.name, got, want)
+				t.Fatalf("%s: AggregatePersist(), got: %v, want: %v", test.name, got, want)
 			}
 
 			want4, want6 := 0, 0
@@ -357,10 +357,10 @@ func TestLiteAggregate(t *testing.T) {
 			}
 
 			first := slices.Collect(table.AllSorted())
-			table.Aggregate()
+			table = table.AggregatePersist()
 			second := slices.Collect(table.AllSorted())
 			if !slices.Equal(second, first) {
-				t.Fatalf("%s: Aggregate() is not idempotent: first %v, second %v", test.name, first, second)
+				t.Fatalf("%s: AggregatePersist() is not idempotent: first %v, second %v", test.name, first, second)
 			}
 		})
 	}
@@ -403,8 +403,7 @@ func TestLiteAggregatePreservesMembership(t *testing.T) {
 				before.Insert(prefix)
 			}
 
-			after := before.Clone()
-			after.Aggregate()
+			after := before.AggregatePersist()
 
 			for _, address := range test.probes {
 				ip := netip.MustParseAddr(address)
@@ -440,13 +439,13 @@ func TestTableAggregateCompare(t *testing.T) {
 			}
 
 			gold.Aggregate()
-			lite.Aggregate()
+			lite = lite.AggregatePersist()
 
 			goldSorted := gold.FlatSorted().SortKeys()
 			liteSorted := slices.Collect(lite.AllSorted())
 
 			if !slices.Equal(goldSorted, liteSorted) {
-				t.Fatal("Aggregate(): tables are different!")
+				t.Fatal("AggregatePersist(): tables are different!")
 			}
 		})
 	}
@@ -473,7 +472,7 @@ func TestTableAggregateStructuralCompare(t *testing.T) {
 			}
 
 			gold.Aggregate()
-			lt1.Aggregate()
+			lt1 = lt1.AggregatePersist()
 
 			// build lt2 with aggregated prefixes
 			for pfx := range gold.All() {
@@ -484,12 +483,12 @@ func TestTableAggregateStructuralCompare(t *testing.T) {
 			lt2Sorted := slices.Collect(lt2.AllSorted())
 
 			if !slices.Equal(lt1Sorted, lt2Sorted) {
-				t.Fatal("Aggregate(): the tables have different prefixes!")
+				t.Fatal("AggregatePersist(): the tables have different prefixes!")
 			}
 
 			// the structure is canonical: equal prefixes, equal tries
 			if !lt1.Equal(lt2) || lt1.tbl.dumpString() != lt2.tbl.dumpString() {
-				t.Fatal("Aggregate(): the tables have mismatched internal structures!")
+				t.Fatal("AggregatePersist(): the tables have mismatched internal structures!")
 			}
 		})
 	}

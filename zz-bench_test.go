@@ -674,7 +674,7 @@ func BenchmarkTableWorstCaseMiss6(b *testing.B) {
 func BenchmarkAggregateTier1(b *testing.B) {
 	routes := append(tier1.routes4(), tier1.routes6()...)
 
-	b.Run("Lite.Aggregate", func(b *testing.B) {
+	b.Run("Lite.AggregatePersist", func(b *testing.B) {
 		for b.Loop() {
 			// Heavy setup phase
 			b.StopTimer()
@@ -684,7 +684,7 @@ func BenchmarkAggregateTier1(b *testing.B) {
 			}
 			b.StartTimer()
 
-			lite.Aggregate()
+			_ = lite.AggregatePersist()
 		}
 	})
 

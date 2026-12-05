@@ -74,7 +74,7 @@ func main() {
 
 BART offers a rich API for `Table[T]` and `Lite`:
 
-- **Prefix aggregation**: fast compaction of ACLs with `Aggregate` (`Lite` only).
+- **Prefix aggregation**: fast compaction of ACLs with `AggregatePersist` (`Lite` only).
 - **Containment queries**: fast membership tests for ACLs with `Contains`.
 - **Lookups**: fast longest-prefix matching for routing tables with `Lookup` and related methods.
 - **Modification**: in-place updates (`Insert`, `Delete`, `Modify`, ...), persistent copy-on-write variants (`InsertPersist`, `DeletePersist`, ...), and transactions for batches of updates (`Table.Txn`, `Lite.Txn`).

@@ -14,8 +14,7 @@
   with internal path compression, an API without values. On real tables it
   needs about 3% more memory and `Contains` is a few percent slower; on long
   common paths, e.g. IPv6 host routes, it needs up to 7x less memory and is
-  much faster. `Lite.Aggregate` copies the nodes it changes, tables sharing
-  nodes with the receiver stay unchanged.
+  much faster.
 - `AllSorted`, `Subnets` and `Fprint` order the prefixes of a node with a
   precomputed rank table instead of sorting, about 30% faster.
 - All tables now use a rank cache in the sparse arrays of their nodes, so that
@@ -47,6 +46,11 @@
   `Fprint` for a tree diagram and `AllSorted` for an ordered list.
 
 ### Breaking changes in `bart.Lite`
+
+- `Aggregate()` is replaced by `AggregatePersist() *Lite`: it returns the
+  aggregated table and leaves the receiver unchanged, sharing all unchanged
+  nodes with it; if nothing can be aggregated, it returns the receiver
+  itself. Replace `l.Aggregate()` by `l = l.AggregatePersist()`.
 
 - `Fprint` uses the new format of `Table.Fprint`.
 - Removed: `MarshalText`, `MarshalJSON`, `DumpList4`, `DumpList6` and the
