@@ -556,15 +556,12 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 
 		case *nodes.Leaf[T]:
 			// A leaf is the only entry in its slot, nothing else below.
-			//
-			// netip.Prefix.Contains is false for an address with zone,
-			// strip it. Done here and not in a helper function: that would
-			// not be inlinable. netip.Addr.WithZone("") isn't either,
-			// PrefixFrom drops the zone and is.
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr()
+			// Contains4/6 instead of netip.Prefix.Contains: inlined, and
+			// the octets have no zone, nothing to strip.
+			if len(octets) == 4 {
+				return nodes.Contains4(kid.Prefix, octets)
 			}
-			return kid.Prefix.Contains(ip)
+			return nodes.Contains6(kid.Prefix, nodes.OctetsToU128(octets))
 
 		case *nodes.Skip[T]:
 			// The skipped octets must match, otherwise nothing below the
@@ -639,11 +636,9 @@ LOOP:
 			return kid.Value, true
 
 		case *nodes.Leaf[T]:
-			// strip the zone for netip.Prefix.Contains, see Contains
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr()
-			}
-			if kid.Prefix.Contains(ip) {
+			// see Contains
+			if len(octets) == 4 && nodes.Contains4(kid.Prefix, octets) ||
+				len(octets) == 16 && nodes.Contains6(kid.Prefix, nodes.OctetsToU128(octets)) {
 				return kid.Value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper
@@ -733,7 +728,6 @@ func (t *Table[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx netip
 	}
 	pfx = pfx.Masked()
 
-	// a netip.Prefix has no zone, Leaf.Contains below needs no stripping
 	ip := pfx.Addr()
 	octets := ip.AsSlice()
 	bits := pfx.Bits()
@@ -784,7 +778,9 @@ LOOP:
 			return lpmPfx, kid.Value, true
 
 		case *nodes.Leaf[T]:
-			if kid.Prefix.Bits() <= bits && kid.Prefix.Contains(ip) {
+			// see Contains
+			if kid.Prefix.Bits() <= bits && (len(octets) == 4 && nodes.Contains4(kid.Prefix, octets) ||
+				len(octets) == 16 && nodes.Contains6(kid.Prefix, nodes.OctetsToU128(octets))) {
 				return kid.Prefix, kid.Value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper

@@ -34,8 +34,10 @@ import (
 //
 //  1. No function calls the small helper packages bitset, sparse, art,
 //     lpm and allot, except the calls in allowedCalls with their reason.
-//  2. The hot functions in hotFuncs call nothing of this module at all,
-//     the whole trie walk is inlined into them.
+//  2. The hot functions in hotFuncs call nothing but the runtime (panics,
+//     stack growth) and math/bits (the POPCNT fallback for GOAMD64=v1):
+//     the whole trie walk is inlined into them, the leaf check too, see
+//     nodes.Contains4 and nodes.Contains6.
 func TestInlinedHotPath(t *testing.T) {
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		t.Skipf("the inlining is only verified on amd64 and arm64, not on %s", runtime.GOARCH)
@@ -76,7 +78,7 @@ func TestInlinedHotPath(t *testing.T) {
 	}
 
 	// rule 2
-	module := regexp.MustCompile(`^(bart|nodes|bitset|sparse|art|lpm|allot)\.`)
+	allowed := regexp.MustCompile(`^(runtime|math/bits)\.`)
 	for _, hot := range hotFuncs {
 		callees, ok := calls[hot]
 		if !ok {
@@ -85,7 +87,7 @@ func TestInlinedHotPath(t *testing.T) {
 		}
 		for _, callee := range callees {
 			// the call of itself is the restart after the stack has grown
-			if module.MatchString(callee) && callee != hot {
+			if !allowed.MatchString(callee) && callee != hot {
 				t.Errorf("%s calls %s, it should be inlined", hot, callee)
 			}
 		}

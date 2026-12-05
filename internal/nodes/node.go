@@ -4,6 +4,7 @@
 package nodes
 
 import (
+	"encoding/binary"
 	"net/netip"
 
 	"github.com/gaissmai/bart/internal/art"
@@ -69,6 +70,53 @@ func (n *Node[T]) entries() int {
 // is below the jump target.
 func (s *Skip[T]) Covers(a U128) bool {
 	return a.equalTo(s.base, s.depth)
+}
+
+// Contains4 and Contains6 report whether the leaf prefix pfx contains an
+// address. They replace netip.Prefix.Contains on the hot path of the
+// lookups, which is too complex to inline (cost 182): it checks validity,
+// zone and IP version, all known there. A leaf prefix is valid, it has the
+// IP version of its trie, and the address comes from the octets of
+// netip.Addr.AsSlice, without zone. What remains: are the leading Bits()
+// bits of the address and of the prefix address equal?
+//
+// Two functions, one per IP version, picked by the caller with
+// len(octets): one function with a branch on the version is too expensive
+// to inline. Plain functions on netip.Prefix, not methods of the generic
+// Leaf, they don't need T.
+//
+// The prefix address is read with As16 for both versions, As4 is more
+// expensive, it may panic. For IPv4, As16 gives ::ffff:a.b.c.d, the IPv4
+// octets are the last four.
+//
+// Both are close to the inline budget of 80, TestInlinedHotPath in the
+// root package fails if they are no longer inlined.
+
+// Contains4 is the IPv4 version, octets are the 4 octets of the address.
+// Inline cost 62.
+func Contains4(pfx netip.Prefix, octets []byte) bool {
+	p := pfx.Addr().As16()
+
+	// XOR: a one at every differing bit. The shift drops the bits behind
+	// the prefix length; bits is 9..32, a leaf is never the default route.
+	x := binary.BigEndian.Uint32(octets[:4]) ^ binary.BigEndian.Uint32(p[12:])
+	return x>>(32-uint(pfx.Bits())) == 0
+}
+
+// Contains6 is the IPv6 version, a is the address, see OctetsToU128.
+// Inline cost 76.
+//
+// As in Contains4, but per half of the 128 bits: XOR and drop the bits
+// behind the prefix. In hi the prefix covers min(bits, 64) bits, in lo the
+// rest. A shift by 64 yields 0 in Go: for bits <= 64 lo drops out
+// completely, for bits >= 64 nothing of hi is dropped.
+//
+// One expression on purpose, without temporary variables: they raise the
+// inline cost above the budget (87).
+func Contains6(pfx netip.Prefix, a U128) bool {
+	p, bits := pfx.Addr().As16(), uint(pfx.Bits())
+	return (a.hi^binary.BigEndian.Uint64(p[:8]))>>(64-min(bits, 64))|
+		(a.lo^binary.BigEndian.Uint64(p[8:]))>>(128-max(bits, 64)) == 0
 }
 
 // Depth returns the depth of the jump target.
