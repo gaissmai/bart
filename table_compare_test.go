@@ -9,6 +9,8 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
 )
 
 // tableFromModel builds a table from the model, the prefixes inserted in
@@ -186,8 +188,9 @@ func TestTableOverlapsRandom(t *testing.T) {
 	}
 }
 
-// TestTableOverlapsAgainstLegacy: real routes split into two tables.
-func TestTableOverlapsAgainstLegacy(t *testing.T) {
+// TestTableOverlapsTier1: two small tables of random real routes against
+// the golden model, which compares every pair of prefixes.
+func TestTableOverlapsTier1(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:200_000]...), tier1.routes6()[:50_000]...)
 	routes = append(routes, hostPairs6()[:20_000]...)
@@ -196,34 +199,39 @@ func TestTableOverlapsAgainstLegacy(t *testing.T) {
 	for round := range 50 {
 		// two small random selections, so that the answer varies
 		size := 1 + prng.IntN(200)
-		a1, b1 := new(legacyTable[int]), new(legacyTable[int])
-		a2, b2 := new(Table[int]), new(Table[int])
-		for i := range size {
-			p, q := routes[prng.IntN(len(routes))], routes[prng.IntN(len(routes))]
-			a1.Insert(p, i)
-			a2.Insert(p, i)
-			b1.Insert(q, i)
-			b2.Insert(q, i)
+		a, b := new(Table[int]), new(Table[int])
+		// the golden model per IP version, for Overlaps4 and Overlaps6
+		var a4, a6, b4, b6 golden.Table[int]
+		add := func(tbl *Table[int], g4, g6 *golden.Table[int], pfx netip.Prefix, val int) {
+			tbl.Insert(pfx, val)
+			if pfx.Addr().Is4() {
+				g4.Insert(pfx, val)
+			} else {
+				g6.Insert(pfx, val)
+			}
 		}
+		for i := range size {
+			add(a, &a4, &a6, routes[prng.IntN(len(routes))], i)
+			add(b, &b4, &b6, routes[prng.IntN(len(routes))], i)
+		}
+		want4, want6 := a4.Overlaps(b4), a6.Overlaps(b6)
 		for _, f := range []struct {
-			name string
-			t1   bool
-			t2   bool
+			name      string
+			got, want bool
 		}{
-			{"Overlaps", a1.Overlaps(b1), a2.Overlaps(b2)},
-			{"Overlaps4", a1.Overlaps4(b1), a2.Overlaps4(b2)},
-			{"Overlaps6", a1.Overlaps6(b1), a2.Overlaps6(b2)},
+			{"Overlaps", a.Overlaps(b), want4 || want6},
+			{"Overlaps4", a.Overlaps4(b), want4},
+			{"Overlaps6", a.Overlaps6(b), want6},
 		} {
-			if f.t1 != f.t2 {
-				t.Fatalf("round %d: %s = %v, legacy %v", round, f.name, f.t2, f.t1)
+			if f.got != f.want {
+				t.Fatalf("round %d: %s = %v, want %v", round, f.name, f.got, f.want)
 			}
 		}
 	}
 
-	// the big tables against each other and against parts of themselves
-	t1, t2 := new(legacyTable[int]), new(Table[int])
+	// the big table against an unrouted prefix and against its clone
+	t2 := new(Table[int])
 	for i, p := range routes {
-		t1.Insert(p, i)
 		t2.Insert(p, i)
 	}
 	small := new(Table[int])

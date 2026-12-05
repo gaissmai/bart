@@ -155,17 +155,6 @@ func (a *Array256[T]) MustGet(i uint8) T {
 	return a.items[a.rank0(i)]
 }
 
-// MustGetFirst returns the value of the first (lowest) populated item
-// in the sparse array without checking if the array is empty.
-//
-// It directly accesses a.items[0], corresponding to the item at the lowest set bit
-// in the underlying BitSet256.
-//
-// Calling MustGetFirst on an empty Array256 will cause a runtime panic (index out of range).
-func (a *Array256[T]) MustGetFirst() T {
-	return a.items[0]
-}
-
 // All returns a pair iterator (`iter.Seq2[uint8, T]`) yielding the sparse index
 // (uint8) and the corresponding value (T) for each occupied slot in strictly ascending order.
 //

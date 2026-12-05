@@ -78,18 +78,18 @@ func TestTableBasics(t *testing.T) {
 	}
 }
 
-// TestTableAgainstTable cross-checks Table with Table on the full tier1
-// routing table, before and after deleting half of the prefixes.
-func TestTableAgainstTable(t *testing.T) {
+// TestTableTier1 checks Lookup and Contains on the full tier1 routing table
+// against the oracle, before and after deleting half of the prefixes.
+func TestTableTier1(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
 	if testing.Short() {
 		routes = routes[:len(routes)/20]
 	}
 
-	want, got := new(legacyTable[int]), new(Table[int])
+	want, got := newOracle(nil), new(Table[int])
 	for i, pfx := range routes {
-		want.Insert(pfx, i)
+		want.insert(pfx, i)
 		got.Insert(pfx, i)
 	}
 
@@ -102,17 +102,17 @@ func TestTableAgainstTable(t *testing.T) {
 
 	compare := func(phase string) {
 		t.Helper()
-		if got.Size4() != want.Size4() || got.Size6() != want.Size6() {
-			t.Fatalf("%s: size %d/%d, want %d/%d", phase, got.Size4(), got.Size6(), want.Size4(), want.Size6())
+		if n4, n6 := want.size(); got.Size4() != n4 || got.Size6() != n6 {
+			t.Fatalf("%s: size %d/%d, want %d/%d", phase, got.Size4(), got.Size6(), n4, n6)
 		}
 		for _, ip := range probes {
 			gv, gok := got.Lookup(ip)
-			wv, wok := want.Lookup(ip)
+			_, wv, wok := want.lookup(ip)
 			if gv != wv || gok != wok {
 				t.Fatalf("%s: Lookup(%v) = %d,%v, want %d,%v", phase, ip, gv, gok, wv, wok)
 			}
-			if g, w := got.Contains(ip), want.Contains(ip); g != w {
-				t.Fatalf("%s: Contains(%v) = %v, want %v", phase, ip, g, w)
+			if got.Contains(ip) != wok {
+				t.Fatalf("%s: Contains(%v) = %v, want %v", phase, ip, !wok, wok)
 			}
 		}
 	}
@@ -121,17 +121,17 @@ func TestTableAgainstTable(t *testing.T) {
 
 	for i, pfx := range routes {
 		if i%2 == 0 {
-			want.Delete(pfx)
+			want.delete(pfx)
 			got.Delete(pfx)
 		}
 	}
 	compare("half deleted")
 }
 
-// TestTableMapped cross-checks Table with Table on the tier1 IPv4 routes,
-// all mapped into IPv6 (::ffff:a.b.c.d/96+len). netip treats IPv4-mapped
-// addresses as IPv6, so both tables store them in the IPv6 trie, below
-// the common path of 12 octets ::ffff:.
+// TestTableMapped checks Lookup and Contains against the oracle on the
+// tier1 IPv4 routes, all mapped into IPv6 (::ffff:a.b.c.d/96+len). netip
+// treats IPv4-mapped addresses as IPv6, so the table stores them in the
+// IPv6 trie, below the common path of 12 octets ::ffff:.
 func TestTableMapped(t *testing.T) {
 	t.Parallel()
 	routes := mapRoutes4in6(tier1.routes4())
@@ -139,13 +139,13 @@ func TestTableMapped(t *testing.T) {
 		routes = routes[:len(routes)/20]
 	}
 
-	want, got := new(legacyTable[int]), new(Table[int])
+	want, got := newOracle(nil), new(Table[int])
 	for i, pfx := range routes {
-		want.Insert(pfx, i)
+		want.insert(pfx, i)
 		got.Insert(pfx, i)
 	}
-	if got.Size6() != want.Size6() || got.Size4() != 0 {
-		t.Fatalf("size %d/%d, want 0/%d", got.Size4(), got.Size6(), want.Size6())
+	if _, n6 := want.size(); got.Size6() != n6 || got.Size4() != 0 {
+		t.Fatalf("size %d/%d, want 0/%d", got.Size4(), got.Size6(), n6)
 	}
 
 	prng := rand.New(rand.NewPCG(3, 3))
@@ -158,12 +158,12 @@ func TestTableMapped(t *testing.T) {
 
 	for _, ip := range probes {
 		gv, gok := got.Lookup(ip)
-		wv, wok := want.Lookup(ip)
+		_, wv, wok := want.lookup(ip)
 		if gv != wv || gok != wok {
 			t.Fatalf("Lookup(%v) = %d,%v, want %d,%v", ip, gv, gok, wv, wok)
 		}
-		if g, w := got.Contains(ip), want.Contains(ip); g != w {
-			t.Fatalf("Contains(%v) = %v, want %v", ip, g, w)
+		if got.Contains(ip) != wok {
+			t.Fatalf("Contains(%v) = %v, want %v", ip, !wok, wok)
 		}
 	}
 }
@@ -186,12 +186,13 @@ func mapAddrs4in6(ips []netip.Addr) []netip.Addr {
 	return out
 }
 
-// TestTableWorstCase cross-checks Table with Table on the motivating
-// case: IPv6 host routes in pairs, differing only in the last bit.
+// TestTableWorstCase checks Lookup and Contains against the oracle on the
+// motivating case: IPv6 host routes in pairs, differing only in the last
+// bit.
 func TestTableWorstCase(t *testing.T) {
 	t.Parallel()
 	prng := rand.New(rand.NewPCG(2, 2))
-	want, got := new(legacyTable[int]), new(Table[int])
+	want, got := newOracle(nil), new(Table[int])
 
 	var routes []netip.Prefix
 	for i := range 10_000 {
@@ -204,8 +205,8 @@ func TestTableWorstCase(t *testing.T) {
 		p2 := netip.PrefixFrom(netip.AddrFrom16(a), 128)
 		routes = append(routes, p1, p2)
 
-		want.Insert(p1, i)
-		want.Insert(p2, -i)
+		want.insert(p1, i)
+		want.insert(p2, -i)
 		got.Insert(p1, i)
 		got.Insert(p2, -i)
 	}
@@ -213,8 +214,8 @@ func TestTableWorstCase(t *testing.T) {
 	for _, pfx := range routes {
 		for _, ip := range []netip.Addr{pfx.Addr(), randomAddrIn(prng, netip.PrefixFrom(pfx.Addr(), 120))} {
 			gv, gok := got.Lookup(ip)
-			wv, wok := want.Lookup(ip)
-			if gv != wv || gok != wok || got.Contains(ip) != want.Contains(ip) {
+			_, wv, wok := want.lookup(ip)
+			if gv != wv || gok != wok || got.Contains(ip) != wok {
 				t.Fatalf("mismatch at %v: got %d,%v want %d,%v", ip, gv, gok, wv, wok)
 			}
 		}

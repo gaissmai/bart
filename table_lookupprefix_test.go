@@ -77,19 +77,18 @@ func TestTableLookupPrefixRandom(t *testing.T) {
 	}
 }
 
-// TestTableLookupPrefixAgainstLegacy: real routes, Table must give the same
-// answers as legacyTable.
-func TestTableLookupPrefixAgainstLegacy(t *testing.T) {
+// TestTableLookupPrefixTier1: real routes against the oracle.
+func TestTableLookupPrefixTier1(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
 	if testing.Short() {
 		routes = append(append([]netip.Prefix{}, tier1.routes4()[:50_000]...), tier1.routes6()[:20_000]...)
 	}
 
-	t1, t2 := new(legacyTable[int]), new(Table[int])
+	want, tbl := newOracle(nil), new(Table[int])
 	for i, pfx := range routes {
-		t1.Insert(pfx, i)
-		t2.Insert(pfx, i)
+		want.insert(pfx, i)
+		tbl.Insert(pfx, i)
 	}
 
 	prng := rand.New(rand.NewPCG(6, 6))
@@ -99,12 +98,12 @@ func TestTableLookupPrefixAgainstLegacy(t *testing.T) {
 		r := routes[prng.IntN(len(routes))]
 		q, _ := randomAddrIn(prng, r).Prefix(prng.IntN(r.Addr().BitLen() + 1))
 
-		wp, wv, wok := t1.LookupPrefixLPM(q)
-		if gp, gv, gok := t2.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
-			t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, legacy: %v,%d,%v", q, gp, gv, gok, wp, wv, wok)
+		wp, wv, wok := want.lookupPrefix(q)
+		if gp, gv, gok := tbl.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
+			t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", q, gp, gv, gok, wp, wv, wok)
 		}
-		if gv, gok := t2.LookupPrefix(q); gv != wv || gok != wok {
-			t.Fatalf("LookupPrefix(%v) = %d,%v, legacy: %d,%v", q, gv, gok, wv, wok)
+		if gv, gok := tbl.LookupPrefix(q); gv != wv || gok != wok {
+			t.Fatalf("LookupPrefix(%v) = %d,%v, want %d,%v", q, gv, gok, wv, wok)
 		}
 	}
 }
@@ -120,16 +119,13 @@ func TestTableLookupPrefixMapped(t *testing.T) {
 		tbl.Insert(pfx, i)
 		model[pfx] = i
 	}
-	t1 := new(legacyTable[int])
-	for p, v := range model {
-		t1.Insert(p, v)
-	}
+	want := newOracle(model)
 
 	prng := rand.New(rand.NewPCG(7, 7))
 	for range 20_000 {
 		r := routes[prng.IntN(len(routes))]
 		q, _ := randomAddrIn(prng, r).Prefix(prng.IntN(129))
-		wp, wv, wok := t1.LookupPrefixLPM(q)
+		wp, wv, wok := want.lookupPrefix(q)
 		if gp, gv, gok := tbl.LookupPrefixLPM(q); gp != wp || gv != wv || gok != wok {
 			t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", q, gp, gv, gok, wp, wv, wok)
 		}

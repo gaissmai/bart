@@ -22,12 +22,6 @@ When reviewing any PR in this repository, ALWAYS consult the following files for
 
 These files describe the module's architecture and design intent.
 
-# Frozen legacy code
-
-- `internal/legacynodes` and `legacytable_test.go` are a frozen copy of the
-  former Table without internal path compression. They are only used as
-  baseline in comparison tests and benchmarks. NEVER suggest changes to them.
-
 # Generated code
 
 - If you are analyzing files that contain the following first line:

@@ -12,15 +12,18 @@ import (
 	"testing"
 )
 
-// tableBench is the common interface of Table and Table for the
-// side by side benchmarks.
+// tableBench is the interface of the benchmarked implementations, only
+// Table since the former table without internal path compression is gone;
+// the side by side results are in the commit history.
 //
 // The sub-benchmark names use the key=value form, e.g.
-// BenchmarkTableFullMatch/ip=4/op=Lookup/impl=Table, so that benchstat
-// can put Table and Table into columns:
+// BenchmarkTableFullMatch/ip=4/op=Lookup/impl=Table. Compare two versions
+// of the code with benchstat:
 //
-//	go test -run='^$' -bench=Table -count=10 . > bench.txt
-//	benchstat -col /impl bench.txt
+//	go test -run='^$' -bench=Table -count=10 . > old.txt
+//	(change the code)
+//	go test -run='^$' -bench=Table -count=10 . > new.txt
+//	benchstat old.txt new.txt
 type tableBench interface {
 	Insert(netip.Prefix, bool)
 	Delete(netip.Prefix)
@@ -44,13 +47,12 @@ func tableImpls() []struct {
 		name string
 		mk   func() tableBench
 	}{
-		{"legacy", func() tableBench { return new(legacyTable[bool]) }},
 		{"Table", func() tableBench { return new(Table[bool]) }},
 	}
 }
 
 // hostPairs6 returns 100_000 random IPv6 host routes, in pairs that differ
-// only in the last bit: the worst case for legacyTable without internal path
+// only in the last bit: the worst case for a trie without internal path
 // compression.
 func hostPairs6() []netip.Prefix {
 	const n = 100_000
@@ -307,9 +309,8 @@ func BenchmarkTablePersist(b *testing.B) {
 		{"ip=4", tier1.routes4()},
 		{"ip=6", tier1.routes6()},
 	} {
-		t1, t2 := new(legacyTable[bool]), new(Table[bool])
+		t2 := new(Table[bool])
 		for _, pfx := range ds.routes {
-			t1.Insert(pfx, true)
 			t2.Insert(pfx, true)
 		}
 		prng := rand.New(rand.NewPCG(4, 4))
@@ -318,22 +319,10 @@ func BenchmarkTablePersist(b *testing.B) {
 			pfxs[i] = ds.routes[prng.IntN(len(ds.routes))]
 		}
 
-		b.Run(ds.name+"/op=InsertPersist/impl=legacy", func(b *testing.B) {
-			b.ReportAllocs()
-			for i := 0; b.Loop(); i++ {
-				_ = t1.InsertPersist(pfxs[i&(1<<10-1)], false)
-			}
-		})
 		b.Run(ds.name+"/op=InsertPersist/impl=Table", func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
 				_ = t2.InsertPersist(pfxs[i&(1<<10-1)], false)
-			}
-		})
-		b.Run(ds.name+"/op=DeletePersist/impl=legacy", func(b *testing.B) {
-			b.ReportAllocs()
-			for i := 0; b.Loop(); i++ {
-				_ = t1.DeletePersist(pfxs[i&(1<<10-1)])
 			}
 		})
 		b.Run(ds.name+"/op=DeletePersist/impl=Table", func(b *testing.B) {
@@ -564,32 +553,18 @@ func BenchmarkTableAll(b *testing.B) {
 // versions of one table that differ by one update.
 func BenchmarkTableEqual(b *testing.B) {
 	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
-	t1a, t1b := new(legacyTable[int]), new(legacyTable[int])
 	t2a, t2b := new(Table[int]), new(Table[int])
 	for i, p := range routes {
-		t1a.Insert(p, i)
-		t1b.Insert(p, i)
 		t2a.Insert(p, i)
 		t2b.Insert(p, i)
 	}
-	b.Run("op=Equal/impl=legacy", func(b *testing.B) {
-		for b.Loop() {
-			_ = t1a.Equal(t1b)
-		}
-	})
 	b.Run("op=Equal/impl=Table", func(b *testing.B) {
 		for b.Loop() {
 			_ = t2a.Equal(t2b)
 		}
 	})
 
-	v1 := t1a.InsertPersist(routes[1000], -1)
 	v2 := t2a.InsertPersist(routes[1000], -1)
-	b.Run("op=EqualVersions/impl=legacy", func(b *testing.B) {
-		for b.Loop() {
-			_ = t1a.Equal(v1)
-		}
-	})
 	b.Run("op=EqualVersions/impl=Table", func(b *testing.B) {
 		for b.Loop() {
 			_ = t2a.Equal(v2)
@@ -601,36 +576,22 @@ func BenchmarkTableEqual(b *testing.B) {
 // routes, mostly overlapping, and of unrouted prefixes, not overlapping.
 func BenchmarkTableOverlaps(b *testing.B) {
 	routes := append(append([]netip.Prefix{}, tier1.routes4()...), tier1.routes6()...)
-	big1, big2 := new(legacyTable[int]), new(Table[int])
+	big2 := new(Table[int])
 	for i, p := range routes {
-		big1.Insert(p, i)
 		big2.Insert(p, i)
 	}
 	prng := rand.New(rand.NewPCG(14, 14))
-	hit1, hit2 := new(legacyTable[int]), new(Table[int])
+	hit2 := new(Table[int])
 	for i := range 20 {
-		p := routes[prng.IntN(len(routes))]
-		hit1.Insert(p, i)
-		hit2.Insert(p, i)
+		hit2.Insert(routes[prng.IntN(len(routes))], i)
 	}
-	miss1, miss2 := new(legacyTable[int]), new(Table[int])
+	miss2 := new(Table[int])
 	for i, s := range []string{"2001:db8::/32", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "fd00::/8"} {
-		miss1.Insert(mpp(s), i)
 		miss2.Insert(mpp(s), i)
 	}
-	b.Run("op=OverlapsHit/impl=legacy", func(b *testing.B) {
-		for b.Loop() {
-			_ = big1.Overlaps(hit1)
-		}
-	})
 	b.Run("op=OverlapsHit/impl=Table", func(b *testing.B) {
 		for b.Loop() {
 			_ = big2.Overlaps(hit2)
-		}
-	})
-	b.Run("op=OverlapsMiss/impl=legacy", func(b *testing.B) {
-		for b.Loop() {
-			_ = big1.Overlaps(miss1)
 		}
 	})
 	b.Run("op=OverlapsMiss/impl=Table", func(b *testing.B) {

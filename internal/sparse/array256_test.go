@@ -188,43 +188,6 @@ func TestRank0(t *testing.T) {
 	}
 }
 
-// TestMustGetFirst verifies that MustGetFirst correctly retrieves the value
-// associated with the lowest present index (the first element in items).
-func TestMustGetFirst(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		idxs []uint8
-	}{
-		{"single element at zero", []uint8{0}},
-		{"single element non-zero", []uint8{42}},
-		{"multiple sorted indices", []uint8{5, 10, 20}},
-		{"multiple unsorted indices", []uint8{50, 10, 5, 20}},
-		{"across word boundaries", []uint8{64, 128, 192}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			a := newArray(tt.idxs...)
-
-			// Determine the minimum index which corresponds to items[0]
-			minIdx := tt.idxs[0]
-			for _, idx := range tt.idxs {
-				if idx < minIdx {
-					minIdx = idx
-				}
-			}
-
-			wantVal := valueFor(minIdx)
-			if gotVal := a.MustGetFirst(); gotVal != wantVal {
-				t.Errorf("MustGetFirst() = %v, want %v", gotVal, wantVal)
-			}
-		})
-	}
-}
-
 func TestGetMustGet(t *testing.T) {
 	t.Parallel()
 

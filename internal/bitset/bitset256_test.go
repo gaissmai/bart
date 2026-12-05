@@ -131,7 +131,7 @@ var refAllCases = sync.OnceValue(func() []refCase {
 	return cases
 })
 
-// The loop based variants of FirstSet, LastSet and AndTop. The implementations
+// The loop based variants of FirstSet and AndTop. The implementations
 // in the package unroll the loops, the benchmarks compare both variants,
 // TestRefLoopReferences verifies that they are equivalent.
 
@@ -139,15 +139,6 @@ func refFirstSetLoop(b *BitSet256) (first uint8, ok bool) {
 	for wIdx, w := range b {
 		if w != 0 {
 			return uint8(wIdx<<6 + bits.TrailingZeros64(w)), true
-		}
-	}
-	return 0, false
-}
-
-func refLastSetLoop(b *BitSet256) (last uint8, ok bool) {
-	for wIdx := 3; wIdx >= 0; wIdx-- {
-		if w := b[wIdx]; w != 0 {
-			return uint8(wIdx<<6 + bits.Len64(w) - 1), true
 		}
 	}
 	return 0, false
@@ -274,10 +265,10 @@ func TestRefOnesCountIsEmpty(t *testing.T) {
 }
 
 // #####################################################
-//  FirstSet, LastSet, NextSet
+//  FirstSet, NextSet
 // #####################################################
 
-func TestRefFirstLastNextSet(t *testing.T) {
+func TestRefFirstNextSet(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range refAllCases() {
@@ -294,20 +285,6 @@ func TestRefFirstLastNextSet(t *testing.T) {
 
 			if ok && first != idxs[0] {
 				t.Errorf("FirstSet() = %d, want %d", first, idxs[0])
-			}
-
-			last, ok := b.LastSet()
-			if ok != (len(idxs) > 0) {
-				t.Fatalf("LastSet() ok = %v, want %v", ok, len(idxs) > 0)
-			}
-
-			if ok && last != idxs[len(idxs)-1] {
-				t.Errorf("LastSet() = %d, want %d", last, idxs[len(idxs)-1])
-			}
-
-			// documented: for an empty set last is 0
-			if !ok && last != 0 {
-				t.Errorf("LastSet() of the empty set = %d, want 0", last)
 			}
 
 			// NextSet from every possible start, including 255
@@ -807,11 +784,6 @@ func TestRefLoopReferences(t *testing.T) {
 		first, ok := a.FirstSet()
 		if gotFirst, gotOK := refFirstSetLoop(&a); gotOK != ok || (ok && gotFirst != first) {
 			t.Fatalf("%q: refFirstSetLoop() = (%d, %v), FirstSet() = (%d, %v)", x.name, gotFirst, gotOK, first, ok)
-		}
-
-		last, ok := a.LastSet()
-		if gotLast, gotOK := refLastSetLoop(&a); gotLast != last || gotOK != ok {
-			t.Fatalf("%q: refLastSetLoop() = (%d, %v), LastSet() = (%d, %v)", x.name, gotLast, gotOK, last, ok)
 		}
 
 		for _, y := range refAllCases() {

@@ -109,8 +109,8 @@ func TestTableSuperSubRandom(t *testing.T) {
 	}
 }
 
-// TestTableSuperSubAgainstLegacy: real routes, same results as legacyTable.
-func TestTableSuperSubAgainstLegacy(t *testing.T) {
+// TestTableSuperSubTier1: real routes against the oracle.
+func TestTableSuperSubTier1(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:100_000]...), tier1.routes6()[:50_000]...)
 	routes = append(routes, mapRoutes4in6(tier1.routes4()[:10_000])...)
@@ -118,10 +118,10 @@ func TestTableSuperSubAgainstLegacy(t *testing.T) {
 		routes = routes[:20_000]
 	}
 
-	t1, t2 := new(legacyTable[int]), new(Table[int])
+	want, tbl := newOracle(nil), new(Table[int])
 	for i, pfx := range routes {
-		t1.Insert(pfx, i)
-		t2.Insert(pfx, i)
+		want.insert(pfx, i)
+		tbl.Insert(pfx, i)
 	}
 
 	prng := rand.New(rand.NewPCG(9, 9))
@@ -134,11 +134,11 @@ func TestTableSuperSubAgainstLegacy(t *testing.T) {
 		}
 		q, _ := randomAddrIn(prng, r).Prefix(bits)
 
-		if got, want := collect(t2.Supernets(q)), collect(t1.Supernets(q)); !slices.Equal(got, want) {
-			t.Fatalf("Supernets(%v):\n got %v\nwant %v", q, got, want)
+		if got, w := collect(tbl.Supernets(q)), want.supernets(q); !slices.Equal(got, w) {
+			t.Fatalf("Supernets(%v):\n got %v\nwant %v", q, got, w)
 		}
-		if got, want := collect(t2.Subnets(q)), collect(t1.Subnets(q)); !slices.Equal(got, want) {
-			t.Fatalf("Subnets(%v): %d results, legacy %d", q, len(got), len(want))
+		if got, w := collect(tbl.Subnets(q)), want.subnets(q); !slices.Equal(got, w) {
+			t.Fatalf("Subnets(%v): %d results, want %d", q, len(got), len(w))
 		}
 	}
 }
@@ -282,14 +282,15 @@ func TestTableOverlapsPrefixRandom(t *testing.T) {
 	}
 }
 
-func TestTableOverlapsPrefixAgainstLegacy(t *testing.T) {
+// TestTableOverlapsPrefixTier1: real routes against the oracle.
+func TestTableOverlapsPrefixTier1(t *testing.T) {
 	t.Parallel()
 	routes := append(append([]netip.Prefix{}, tier1.routes4()[:100_000]...), tier1.routes6()[:50_000]...)
 	routes = append(routes, mapRoutes4in6(tier1.routes4()[:10_000])...)
-	t1, t2 := new(legacyTable[int]), new(Table[int])
+	want, tbl := newOracle(nil), new(Table[int])
 	for i, pfx := range routes {
-		t1.Insert(pfx, i)
-		t2.Insert(pfx, i)
+		want.insert(pfx, i)
+		tbl.Insert(pfx, i)
 	}
 	prng := rand.New(rand.NewPCG(11, 11))
 	for range 100_000 {
@@ -302,8 +303,8 @@ func TestTableOverlapsPrefixAgainstLegacy(t *testing.T) {
 			r := routes[prng.IntN(len(routes))]
 			q, _ = randomAddrIn(prng, r).Prefix(prng.IntN(129))
 		}
-		if got, want := t2.OverlapsPrefix(q), t1.OverlapsPrefix(q); got != want {
-			t.Fatalf("OverlapsPrefix(%v) = %v, legacy %v", q, got, want)
+		if got, w := tbl.OverlapsPrefix(q), want.overlapsPrefix(q); got != w {
+			t.Fatalf("OverlapsPrefix(%v) = %v, want %v", q, got, w)
 		}
 	}
 }

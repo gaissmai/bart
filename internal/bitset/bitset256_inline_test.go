@@ -81,7 +81,6 @@ func TestInlineBitSet256Functions(t *testing.T) {
 		"(*BitSet256).FirstSet",
 		"(*BitSet256).NextSet",
 		"(*BitSet256).NextSetAfter",
-		"(*BitSet256).LastSet",
 		"(*BitSet256).All",
 		"(*BitSet256).All.func1",
 		"(*BitSet256).AllEnumerate",

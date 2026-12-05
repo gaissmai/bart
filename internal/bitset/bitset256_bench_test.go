@@ -20,7 +20,7 @@ import (
 //    operands, store of the result) is part of the measured time, compare
 //    the variants with each other (benchstat -col /impl), not absolute values.
 //  - The operands are random sets from a large pool, so the branch predictor
-//    cannot memorize the sequence. This matters for FirstSet, LastSet, NextSet
+//    cannot memorize the sequence. This matters for FirstSet, NextSet
 //    and AndTop, whose branches depend on the data.
 //  - The benchmarks run for sets with 1, 8, 16, 64, 128, 192 and 256 bits set, from a
 //    sparse node to a completely full one. The word-wise operations without
@@ -172,22 +172,6 @@ func batchFirstSet(sets []BitSet256, start int) (r uint8) {
 func batchFirstSetLoop(sets []BitSet256, start int) (r uint8) {
 	for k := start; k < start+batchSize; k++ {
 		i, ok := refFirstSetLoop(&sets[k&setMask])
-		r ^= i ^ b2u(ok)
-	}
-	return r
-}
-
-func batchLastSet(sets []BitSet256, start int) (r uint8) {
-	for k := start; k < start+batchSize; k++ {
-		i, ok := sets[k&setMask].LastSet()
-		r ^= i ^ b2u(ok)
-	}
-	return r
-}
-
-func batchLastSetLoop(sets []BitSet256, start int) (r uint8) {
-	for k := start; k < start+batchSize; k++ {
-		i, ok := refLastSetLoop(&sets[k&setMask])
 		r ^= i ^ b2u(ok)
 	}
 	return r
@@ -373,7 +357,7 @@ func BenchmarkBitSet256SetClearTest(b *testing.B) {
 }
 
 // #####################################################
-//  FirstSet, LastSet, NextSet, NextSetAfter, AndTop
+//  FirstSet, NextSet, NextSetAfter, AndTop
 // #####################################################
 
 func BenchmarkBitSet256FirstSet(b *testing.B) {
@@ -388,24 +372,6 @@ func BenchmarkBitSet256FirstSet(b *testing.B) {
 		b.Run("impl=loop", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
 				benchSinkU8 = batchFirstSetLoop(a, i)
-			}
-			perOp(b)
-		})
-	})
-}
-
-func BenchmarkBitSet256LastSet(b *testing.B) {
-	eachDensity(b, func(b *testing.B, _ int, a, _ []BitSet256) {
-		b.Run("impl=unrolled", func(b *testing.B) {
-			for i := 0; b.Loop(); i += batchSize {
-				benchSinkU8 = batchLastSet(a, i)
-			}
-			perOp(b)
-		})
-
-		b.Run("impl=loop", func(b *testing.B) {
-			for i := 0; b.Loop(); i += batchSize {
-				benchSinkU8 = batchLastSetLoop(a, i)
 			}
 			perOp(b)
 		})

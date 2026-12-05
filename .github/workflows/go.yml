@@ -69,11 +69,10 @@ jobs:
           go-version: stable
           cache: true
 
-      # library packages only: without the frozen legacy baseline
-      # (internal/legacynodes) and the test helpers (internal/tests/...)
+      # library packages only: without the test helpers (internal/tests/...)
       - name: Test Coverage
         run: |
-          PKGS=$(go list ./... | grep -v -e /internal/legacynodes -e /internal/tests/ | paste -sd, -)
+          PKGS=$(go list ./... | grep -v /internal/tests/ | paste -sd, -)
           go test -coverpkg="$PKGS" -coverprofile=profile.cov ./...
 
       - uses: shogo82148/actions-goveralls@v1

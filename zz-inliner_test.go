@@ -34,7 +34,6 @@ func TestInlineBitSet256Functions(t *testing.T) {
 		//
 		"bitset.(*BitSet256).FirstSet",
 		"bitset.(*BitSet256).NextSet",
-		"bitset.(*BitSet256).LastSet",
 		//
 		"bitset.(*BitSet256).Or",
 		"bitset.(*BitSet256).Xor",

@@ -26,7 +26,6 @@ package bitset
 // can inline (*BitSet256).Clear with cost 12
 // can inline (*BitSet256).FirstSet with cost 79
 // can inline (*BitSet256).IsEmpty with cost 22
-// can inline (*BitSet256).LastSet with cost 75
 // can inline (*BitSet256).NextSet with cost 65
 // can inline (*BitSet256).NextSetAfter with cost 71
 // can inline (*BitSet256).OnesCount with cost 28
@@ -209,39 +208,6 @@ func (b *BitSet256) NextSetAfter(bit uint8) (next uint8, ok bool) {
 		if w := b[wIdx]; w != 0 {
 			return uint8(wIdx<<6 + bits.TrailingZeros64(w)), true
 		}
-	}
-	return 0, false
-}
-
-// LastSet returns the index of the highest (last) bit that is set in the BitSet256.
-//
-// It searches the bitset in descending order and returns the position of the
-// first bit (top bit) with value 1. If at least one bit is set, ok is true.
-// If no bits are set, ok is false and last is 0.
-//
-// Example:
-//
-//	var bs BitSet256
-//	bs.Set(2)
-//	bs.Set(130)
-//	bs.Set(214)
-//	index, ok := bs.LastSet()  // index == 214, ok == true
-//
-//nolint:gosec  // G115: integer overflow conversion int -> uint8
-func (b *BitSet256) LastSet() (last uint8, ok bool) {
-	// optimized by unrolling the loop.
-	// This enables compiler inlining and is ~20% faster.
-	if b[3] != 0 {
-		return uint8(bits.Len64(b[3]) + 191), true
-	}
-	if b[2] != 0 {
-		return uint8(bits.Len64(b[2]) + 127), true
-	}
-	if b[1] != 0 {
-		return uint8(bits.Len64(b[1]) + 63), true
-	}
-	if b[0] != 0 {
-		return uint8(bits.Len64(b[0]) - 1), true
 	}
 	return 0, false
 }

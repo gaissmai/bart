@@ -10,7 +10,8 @@ import (
 	"testing"
 )
 
-// TestTableAllSorted cross-checks the sorted iteration with Table.
+// TestTableAllSorted checks the sorted iteration against the oracle, which
+// sorts the prefixes in canonical CIDR order.
 func TestTableAllSorted(t *testing.T) {
 	t.Parallel()
 	for _, ds := range []struct {
@@ -21,23 +22,13 @@ func TestTableAllSorted(t *testing.T) {
 		{"tier1-4in6", mapRoutes4in6(tier1.routes4())},
 		{"hostpairs-6", hostPairs6()},
 	} {
-		want, got := new(legacyTable[int]), new(Table[int])
+		want, got := newOracle(nil), new(Table[int])
 		for i, pfx := range ds.routes {
-			want.Insert(pfx, i)
+			want.insert(pfx, i)
 			got.Insert(pfx, i)
 		}
 
-		type item struct {
-			pfx netip.Prefix
-			val int
-		}
-		collect := func(seq func(func(netip.Prefix, int) bool)) (items []item) {
-			for pfx, val := range seq {
-				items = append(items, item{pfx, val})
-			}
-			return items
-		}
-		wantItems, gotItems := collect(want.AllSorted()), collect(got.AllSorted())
+		wantItems, gotItems := want.all(), collect(got.AllSorted())
 		if len(gotItems) != len(wantItems) {
 			t.Fatalf("%s: %d items, want %d", ds.name, len(gotItems), len(wantItems))
 		}
@@ -132,17 +123,22 @@ func (f failWriter) Write([]byte) (int, error) { return 0, f.err }
 
 var _ io.Writer = failWriter{}
 
-// TestTableTreeLines cross-checks the hierarchy (depth and last child)
-// with Table.DumpList4 and DumpList6 on the tier1 routing table.
+// TestTableTreeLines checks the hierarchy of the tree diagram (depth and
+// last child) on the tier1 routing table against the oracle.
+//
+// In the diagram a prefix hangs below its parent, the longest stored strict
+// supernet. So its depth is the number of its stored strict supernets, they
+// form the chain of parents up to the top. It is the last child if no later
+// prefix in CIDR order has the same parent.
 func TestTableTreeLines(t *testing.T) {
 	t.Parallel()
-	ref, tbl := new(legacyTable[int]), new(Table[int])
+	ref, tbl := newOracle(nil), new(Table[int])
 	for i, pfx := range tier1.routes4() {
-		ref.Insert(pfx, i)
+		ref.insert(pfx, i)
 		tbl.Insert(pfx, i)
 	}
 	for i, pfx := range tier1.routes6() {
-		ref.Insert(pfx, i)
+		ref.insert(pfx, i)
 		tbl.Insert(pfx, i)
 	}
 
@@ -150,16 +146,24 @@ func TestTableTreeLines(t *testing.T) {
 		depth int
 		last  bool
 	}
-	flatten := func(list []DumpListNode[int]) map[netip.Prefix]pos {
+
+	// expected positions of the prefixes of one IP version
+	expect := func(is4 bool) map[netip.Prefix]pos {
 		m := map[netip.Prefix]pos{}
-		var walk func([]DumpListNode[int], int)
-		walk = func(nodes []DumpListNode[int], depth int) {
-			for i, n := range nodes {
-				m[n.CIDR] = pos{depth, i == len(nodes)-1}
-				walk(n.Subnets, depth+1)
+		lastChild := map[netip.Prefix]netip.Prefix{} // parent -> its last child so far
+		for _, pfx := range ref.sortedPrefixes() {
+			if pfx.Addr().Is4() != is4 {
+				continue
 			}
+			parent, _ := ref.parent(pfx)                     // the invalid prefix for the top level
+			lastChild[parent] = pfx                          // CIDR order: a later child overwrites
+			m[pfx] = pos{depth: len(ref.supernets(pfx)) - 1} // without pfx itself
 		}
-		walk(list, 0)
+		for _, child := range lastChild {
+			p := m[child]
+			p.last = true
+			m[child] = p
+		}
 		return m
 	}
 
@@ -168,8 +172,8 @@ func TestTableTreeLines(t *testing.T) {
 		want map[netip.Prefix]pos
 		got  []treeLine[int]
 	}{
-		{"IPv4", flatten(ref.DumpList4()), treeLines(tbl.AllSorted4(), tbl.Size4())},
-		{"IPv6", flatten(ref.DumpList6()), treeLines(tbl.AllSorted6(), tbl.Size6())},
+		{"IPv4", expect(true), treeLines(tbl.AllSorted4(), tbl.Size4())},
+		{"IPv6", expect(false), treeLines(tbl.AllSorted6(), tbl.Size6())},
 	} {
 		if len(x.got) != len(x.want) {
 			t.Fatalf("%s: %d lines, want %d", x.name, len(x.got), len(x.want))
