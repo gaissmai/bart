@@ -132,6 +132,28 @@ func TestTxnCopyPanics(t *testing.T) {
 	cp.Insert(mpp("10.1.0.0/16"), 2)
 }
 
+// TestTxnZeroValuePanics: a Txn or LiteTxn not created by Txn() panics
+// with a message that says so, not with a nil pointer dereference.
+func TestTxnZeroValuePanics(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		fn   func()
+		want string
+	}{
+		"Txn":     {func() { new(Txn[int]).Insert(mpp("10.0.0.0/8"), 1) }, "bart: Txn not created by Table.Txn, or copied by value"},
+		"LiteTxn": {func() { new(LiteTxn).Insert(mpp("10.0.0.0/8")) }, "bart: LiteTxn not created by Lite.Txn"},
+	} {
+		func() {
+			defer func() {
+				if got := recover(); got != tc.want {
+					t.Errorf("%s zero value: panic %v, want %q", name, got, tc.want)
+				}
+			}()
+			tc.fn()
+		}()
+	}
+}
+
 func TestTxnUseAfterCommit(t *testing.T) {
 	t.Parallel()
 	tx := new(Table[int]).Txn()

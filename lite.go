@@ -337,32 +337,46 @@ func (l *Lite) Txn() *LiteTxn {
 
 // Insert adds pfx, see [Lite.Insert].
 func (lt *LiteTxn) Insert(pfx netip.Prefix) {
+	lt.mustBeValid()
 	lt.tx.Insert(pfx, struct{}{})
 }
 
 // Delete removes pfx, see [Lite.Delete].
 func (lt *LiteTxn) Delete(pfx netip.Prefix) {
+	lt.mustBeValid()
 	lt.tx.Delete(pfx)
 }
 
 // Contains is [Lite.Contains] on the current state of the transaction.
 func (lt *LiteTxn) Contains(ip netip.Addr) bool {
+	lt.mustBeValid()
 	return lt.tx.Contains(ip)
 }
 
 // Get is [Lite.Get] on the current state of the transaction.
 func (lt *LiteTxn) Get(pfx netip.Prefix) bool {
+	lt.mustBeValid()
 	_, ok := lt.tx.Get(pfx)
 	return ok
 }
 
 // Size returns the prefix count in the current state of the transaction.
 func (lt *LiteTxn) Size() int {
+	lt.mustBeValid()
 	return lt.tx.Size()
+}
+
+// mustBeValid panics with a clear message for a LiteTxn that was not
+// created by Lite.Txn, e.g. the zero value; the Txn inside checks the rest.
+func (lt *LiteTxn) mustBeValid() {
+	if lt.tx == nil {
+		panic("bart: LiteTxn not created by Lite.Txn")
+	}
 }
 
 // Commit ends the transaction and returns the new table. Any further use
 // of the transaction panics.
 func (lt *LiteTxn) Commit() *Lite {
+	lt.mustBeValid()
 	return liteFrom(lt.tx.Commit())
 }

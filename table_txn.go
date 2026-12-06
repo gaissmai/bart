@@ -253,10 +253,11 @@ func (tx *Txn[T]) sizeAdd(is4 bool, delta int) {
 	}
 }
 
-// mustBeOpen panics after Commit and on a copy by value.
+// mustBeOpen panics after Commit, on a copy by value and on a Txn that
+// was not created by Table.Txn, e.g. the zero value.
 func (tx *Txn[T]) mustBeOpen() {
 	if tx.self != tx {
-		panic("bart: Txn copied by value")
+		panic("bart: Txn not created by Table.Txn, or copied by value")
 	}
 	if tx.w == nil {
 		panic("bart: Txn used after Commit")
