@@ -1,0 +1,493 @@
+// Copyright (c) 2026 Karl Gaissmaier
+// SPDX-License-Identifier: MIT
+
+package bart
+
+// Fuzz tests against the golden table. go test runs only the seed corpus
+// and the regressions in testdata/fuzz, fuzzing itself is started by hand,
+// one target at a time:
+//
+//	go test -run='^$' -fuzz='^FuzzTableOps$' -fuzztime=10m .
+//	go test -run='^$' -fuzz='^FuzzTableQueries$' -fuzztime=10m .
+//
+// The fuzz input is read as a stream of small instructions, see fuzzInput.
+// Most prefixes are made of a tiny pool of byte values, like the prefixes of
+// random.NestedPrefixes: they collide, overlap and nest, and that is where
+// splits, merges, fringes and skip edges happen. One bit of the header
+// switches to raw bytes instead.
+
+import (
+	"maps"
+	"net/netip"
+	"slices"
+	"testing"
+
+	"github.com/gaissmai/bart/internal/tests/golden"
+)
+
+// fuzzMaxOps bounds the instructions per input. The golden table scans all
+// prefixes, the checks dump the table: the inputs must stay small to keep
+// the fuzzer fast.
+const fuzzMaxOps = 64
+
+// fuzzPools are the byte values of the addresses in pool mode.
+var fuzzPools = [][]byte{
+	{0, 1, 2, 3},
+	{0, 1, 2, 3, 127, 128, 254, 255},
+	{0, 1, 0x20, 0x80, 0xfe, 0xff},
+	{0, 0x80},
+}
+
+// fuzzInput decodes the fuzz data.
+//
+//	header   1 byte: bit 0 set = raw address bytes, else pool mode;
+//	         bits 1.. select the pool
+//	prefix   1 byte flags: bit 7 = IPv6; then 1 byte length, modulo
+//	         maxBits+2, so maxBits+1 gives an invalid prefix; then the
+//	         address bytes up to one byte behind the prefix length, the
+//	         rest is zero. Host bits may be set, the table masks them.
+//	address  1 byte flags: bit 7 = IPv6, bit 6 = invalid address, bit 5 =
+//	         with zone; then all address bytes
+type fuzzInput struct {
+	data []byte
+	pos  int
+	raw  bool
+	pool []byte
+}
+
+func newFuzzInput(data []byte) *fuzzInput {
+	in := &fuzzInput{data: data, pool: fuzzPools[0]}
+	if h, ok := in.next(); ok {
+		in.raw = h&1 == 1
+		in.pool = fuzzPools[int(h>>1)%len(fuzzPools)]
+	}
+	return in
+}
+
+// next returns the next byte, false at the end of the data.
+func (in *fuzzInput) next() (byte, bool) {
+	if in.pos >= len(in.data) {
+		return 0, false
+	}
+	b := in.data[in.pos]
+	in.pos++
+	return b, true
+}
+
+// addrByte maps a data byte to an address byte.
+func (in *fuzzInput) addrByte(b byte) byte {
+	if in.raw {
+		return b
+	}
+	return in.pool[int(b)%len(in.pool)]
+}
+
+func (in *fuzzInput) prefix() (netip.Prefix, bool) {
+	flags, ok1 := in.next()
+	l, ok2 := in.next()
+	if !ok1 || !ok2 {
+		return netip.Prefix{}, false
+	}
+	is6 := flags&0x80 != 0
+	size, maxBits := 4, 32
+	if is6 {
+		size, maxBits = 16, 128
+	}
+	bits := int(l) % (maxBits + 2)
+
+	var raw [16]byte
+	for i := range min(size, bits/8+1) {
+		b, ok := in.next()
+		if !ok {
+			return netip.Prefix{}, false
+		}
+		raw[i] = in.addrByte(b)
+	}
+
+	addr := netip.AddrFrom16(raw)
+	if !is6 {
+		addr = netip.AddrFrom4([4]byte(raw[:4]))
+	}
+	if bits > maxBits {
+		bits = -1 // invalid
+	}
+	return netip.PrefixFrom(addr, bits), true
+}
+
+func (in *fuzzInput) addr() (netip.Addr, bool) {
+	flags, ok := in.next()
+	if !ok {
+		return netip.Addr{}, false
+	}
+	size := 4
+	if flags&0x80 != 0 {
+		size = 16
+	}
+	var raw [16]byte
+	for i := range size {
+		b, ok := in.next()
+		if !ok {
+			return netip.Addr{}, false
+		}
+		raw[i] = in.addrByte(b)
+	}
+	switch {
+	case flags&0x40 != 0:
+		return netip.Addr{}, true
+	case size == 4:
+		return netip.AddrFrom4([4]byte(raw[:4])), true
+	case flags&0x20 != 0:
+		return netip.AddrFrom16(raw).WithZone("eth0"), true
+	default:
+		return netip.AddrFrom16(raw), true
+	}
+}
+
+// goldInsert and goldDelete mirror the table: invalid prefixes are ignored.
+func goldInsert(gold golden.Table[int], pfx netip.Prefix, val int) {
+	if pfx.IsValid() {
+		gold.Insert(pfx, val)
+	}
+}
+
+func goldDelete(gold golden.Table[int], pfx netip.Prefix) {
+	if pfx.IsValid() {
+		gold.Delete(pfx)
+	}
+}
+
+// goldGet returns the value of pfx in gold.
+func goldGet(gold golden.Table[int], pfx netip.Prefix) (int, bool) {
+	if !pfx.IsValid() {
+		return 0, false
+	}
+	return gold.Get(pfx)
+}
+
+// fuzzCheck verifies the table against gold: sizes, content with values,
+// the invariants of every node and the canonical structure.
+func fuzzCheck(t *testing.T, what string, tbl *Table[int], gold golden.Table[int]) {
+	t.Helper()
+
+	n4, n6 := 0, 0
+	for pfx := range gold {
+		if pfx.Addr().Is4() {
+			n4++
+		} else {
+			n6++
+		}
+	}
+	if tbl.Size4() != n4 || tbl.Size6() != n6 {
+		t.Fatalf("%s: size %d/%d, want %d/%d", what, tbl.Size4(), tbl.Size6(), n4, n6)
+	}
+
+	if got, want := tbl.flatSorted(), gold.FlatSorted(); !slices.Equal(got, want) {
+		t.Fatalf("%s: content differs\n got %v\nwant %v", what, got, want)
+	}
+
+	for _, r := range []struct {
+		is4  bool
+		want int
+	}{{true, n4}, {false, n6}} {
+		got, err := (*tbl.rootPtr(r.is4)).CheckInvariants(r.is4)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", what, err, tbl.dumpString())
+		}
+		if got != r.want {
+			t.Fatalf("%s: %d prefixes in the trie, want %d", what, got, r.want)
+		}
+	}
+
+	// canonical: the same structure as a table built from scratch, here in
+	// reverse sorted order
+	fresh := new(Table[int])
+	flat := gold.FlatSorted()
+	for i := len(flat) - 1; i >= 0; i-- {
+		fresh.Insert(flat[i].Pfx, flat[i].Val)
+	}
+	if got, want := tbl.dumpString(), fresh.dumpString(); got != want {
+		t.Fatalf("%s: structure not canonical\n got:\n%s\nwant:\n%s", what, got, want)
+	}
+}
+
+// fuzzModify returns a Modify callback that checks old and found against
+// gold and applies the Op selected by sel.
+func fuzzModify(t *testing.T, gold golden.Table[int], pfx netip.Prefix, val int, sel byte) func(int, bool) (int, Op) {
+	return func(old int, found bool) (int, Op) {
+		t.Helper()
+		wantOld, wantFound := goldGet(gold, pfx)
+		if old != wantOld || found != wantFound {
+			t.Fatalf("Modify(%v): callback got %d,%v, want %d,%v", pfx, old, found, wantOld, wantFound)
+		}
+		op := Op(sel % 3)
+		switch op {
+		case OpStore:
+			goldInsert(gold, pfx, val)
+		case OpDelete:
+			goldDelete(gold, pfx)
+		}
+		return val, op
+	}
+}
+
+// fuzzSeeds are a few inputs that build nested prefixes on stride borders,
+// so the fuzzer doesn't start from nothing.
+func fuzzSeeds() [][]byte {
+	return [][]byte{
+		{},
+		// pool 0: insert 0.0.0.0/8, 0.1.0.0/16, persist 0.1.2.0/24, delete /16
+		{0, 0, 0, 8, 0, 0, 0, 16, 0, 1, 2, 0, 24, 0, 1, 2, 1, 0, 16, 0, 1},
+		// raw: IPv4 and IPv6 mixed, a transaction with three updates
+		{1, 0, 0, 16, 10, 0, 6, 0x80, 48, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 3,
+			0, 0, 24, 10, 1, 2, 1, 0, 25, 10, 1, 2, 128, 0, 0, 0x80, 64, 0x20, 0x01, 0x0d, 0xb8, 0, 1, 0, 0, 0},
+		// pool 1: deep IPv6 prefixes, clone, modify, invalid length
+		{2, 2, 0x80, 120, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 7, 0x80, 128,
+			1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 4, 0, 33, 1, 2, 3, 4, 1},
+	}
+}
+
+// FuzzTableOps applies a sequence of updates to a table and to the golden
+// table: in place, persistent, Modify, transactions and Clone. Every
+// persistent version and the base of every transaction is kept with a
+// copy of its golden table. At the end the current table is checked with
+// fuzzCheck, and every kept version must still have its structure and its
+// content: copy-on-write must never change an older version.
+//
+// In-place updates are only allowed on a table that shares no nodes with a
+// kept version, as for users; a shared table is decoupled with Clone first.
+func FuzzTableOps(f *testing.F) {
+	for _, seed := range fuzzSeeds() {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in := newFuzzInput(data)
+
+		type version struct {
+			tbl  *Table[int]
+			gold golden.Table[int]
+			dump string
+		}
+		var versions []version
+
+		tbl, gold := new(Table[int]), golden.Table[int]{}
+		shared := false
+		val := 0
+
+		keep := func() {
+			versions = append(versions, version{tbl, maps.Clone(gold), tbl.dumpString()})
+		}
+		decouple := func() {
+			if shared {
+				tbl, shared = tbl.Clone(), false
+			}
+		}
+
+	LOOP:
+		for range fuzzMaxOps {
+			op, ok := in.next()
+			if !ok {
+				break
+			}
+			pfx, ok := in.prefix()
+			if !ok {
+				break
+			}
+			val++
+
+			switch op % 8 {
+			case 0:
+				decouple()
+				tbl.Insert(pfx, val)
+				goldInsert(gold, pfx, val)
+			case 1:
+				decouple()
+				tbl.Delete(pfx)
+				goldDelete(gold, pfx)
+			case 2:
+				keep()
+				tbl, shared = tbl.InsertPersist(pfx, val), true
+				goldInsert(gold, pfx, val)
+			case 3:
+				keep()
+				tbl, shared = tbl.DeletePersist(pfx), true
+				goldDelete(gold, pfx)
+			case 4, 5:
+				sel, ok := in.next()
+				if !ok {
+					break LOOP
+				}
+				cb := fuzzModify(t, gold, pfx, val, sel)
+				if op%8 == 4 {
+					decouple()
+					tbl.Modify(pfx, cb)
+				} else {
+					keep()
+					tbl, _, _ = tbl.ModifyPersist(pfx, cb)
+					shared = true
+				}
+			case 6:
+				// a transaction of 1..8 updates, the first one with pfx
+				cnt, ok := in.next()
+				if !ok {
+					break LOOP
+				}
+				keep()
+				tx := tbl.Txn()
+				for i := range int(cnt%8) + 1 {
+					if i > 0 {
+						if pfx, ok = in.prefix(); !ok {
+							break
+						}
+						val++
+					}
+					sub, _ := in.next()
+					switch sub % 3 {
+					case 0:
+						tx.Insert(pfx, val)
+						goldInsert(gold, pfx, val)
+					case 1:
+						tx.Delete(pfx)
+						goldDelete(gold, pfx)
+					default:
+						tx.Modify(pfx, fuzzModify(t, gold, pfx, val, sub>>2))
+					}
+					// the transaction sees its own updates
+					gv, gok := tx.Get(pfx)
+					wv, wok := goldGet(gold, pfx)
+					if gv != wv || gok != wok {
+						t.Fatalf("Txn.Get(%v) = %d,%v, want %d,%v", pfx, gv, gok, wv, wok)
+					}
+					if tx.Size() != len(gold) {
+						t.Fatalf("Txn.Size() = %d, want %d", tx.Size(), len(gold))
+					}
+				}
+				tbl, shared = tx.Commit(), true
+			default:
+				// Clone, then change the clone in place
+				keep()
+				tbl, shared = tbl.Clone(), false
+				tbl.Insert(pfx, val)
+				goldInsert(gold, pfx, val)
+			}
+		}
+
+		fuzzCheck(t, "current table", tbl, gold)
+
+		for i, v := range versions {
+			if got := v.tbl.dumpString(); got != v.dump {
+				t.Fatalf("version %d: structure changed\n got:\n%s\nwant:\n%s", i, got, v.dump)
+			}
+			if got, want := v.tbl.flatSorted(), v.gold.FlatSorted(); !slices.Equal(got, want) {
+				t.Fatalf("version %d: content changed\n got %v\nwant %v", i, got, want)
+			}
+		}
+	})
+}
+
+// FuzzTableQueries builds a table from the start of the input and asks the
+// rest of it as queries: Lookup, Contains, LookupPrefix, LookupPrefixLPM,
+// Supernets, Subnets and OverlapsPrefix, the first four also through a
+// transaction. The reference is the golden table.
+func FuzzTableQueries(f *testing.F) {
+	for _, seed := range fuzzSeeds() {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in := newFuzzInput(data)
+
+		cnt, ok := in.next()
+		if !ok {
+			return
+		}
+		tbl, gold := new(Table[int]), golden.Table[int]{}
+		for i := range int(cnt % 32) {
+			pfx, ok := in.prefix()
+			if !ok {
+				return
+			}
+			tbl.Insert(pfx, i)
+			goldInsert(gold, pfx, i)
+		}
+		tx := tbl.Txn()
+
+		for range fuzzMaxOps {
+			q, ok := in.next()
+			if !ok {
+				return
+			}
+
+			if q%7 < 2 {
+				ip, more := in.addr()
+				if !more {
+					return
+				}
+				wv, wok := gold.Lookup(ip)
+				if q%7 == 0 {
+					if gv, gok := tbl.Lookup(ip); gv != wv || gok != wok {
+						t.Fatalf("Lookup(%v) = %d,%v, want %d,%v", ip, gv, gok, wv, wok)
+					}
+					if gv, gok := tx.Lookup(ip); gv != wv || gok != wok {
+						t.Fatalf("Txn.Lookup(%v) = %d,%v, want %d,%v", ip, gv, gok, wv, wok)
+					}
+				} else {
+					if got := tbl.Contains(ip); got != wok {
+						t.Fatalf("Contains(%v) = %v, want %v", ip, got, wok)
+					}
+					if got := tx.Contains(ip); got != wok {
+						t.Fatalf("Txn.Contains(%v) = %v, want %v", ip, got, wok)
+					}
+				}
+				continue
+			}
+
+			pfx, ok := in.prefix()
+			if !ok {
+				return
+			}
+
+			if !pfx.IsValid() {
+				// an invalid query finds nothing
+				_, ok1 := tbl.LookupPrefix(pfx)
+				_, _, ok2 := tbl.LookupPrefixLPM(pfx)
+				if ok1 || ok2 || tbl.OverlapsPrefix(pfx) ||
+					len(collect(tbl.Supernets(pfx))) != 0 || len(collect(tbl.Subnets(pfx))) != 0 {
+					t.Fatalf("invalid prefix %v found something", pfx)
+				}
+				continue
+			}
+
+			switch q % 7 {
+			case 2:
+				_, wv, wok := gold.LookupPrefixLPM(pfx)
+				if gv, gok := tbl.LookupPrefix(pfx); gv != wv || gok != wok {
+					t.Fatalf("LookupPrefix(%v) = %d,%v, want %d,%v", pfx, gv, gok, wv, wok)
+				}
+				if gv, gok := tx.LookupPrefix(pfx); gv != wv || gok != wok {
+					t.Fatalf("Txn.LookupPrefix(%v) = %d,%v, want %d,%v", pfx, gv, gok, wv, wok)
+				}
+			case 3:
+				wl, wv, wok := gold.LookupPrefixLPM(pfx)
+				if gl, gv, gok := tbl.LookupPrefixLPM(pfx); gl != wl || gv != wv || gok != wok {
+					t.Fatalf("LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", pfx, gl, gv, gok, wl, wv, wok)
+				}
+				if gl, gv, gok := tx.LookupPrefixLPM(pfx); gl != wl || gv != wv || gok != wok {
+					t.Fatalf("Txn.LookupPrefixLPM(%v) = %v,%d,%v, want %v,%d,%v", pfx, gl, gv, gok, wl, wv, wok)
+				}
+			case 4:
+				if got, want := collect(tbl.Supernets(pfx)), withValues(gold, gold.Supernets(pfx)); !slices.Equal(got, want) {
+					t.Fatalf("Supernets(%v):\n got %v\nwant %v", pfx, got, want)
+				}
+			case 5:
+				if got, want := collect(tbl.Subnets(pfx)), withValues(gold, gold.Subnets(pfx)); !slices.Equal(got, want) {
+					t.Fatalf("Subnets(%v):\n got %v\nwant %v", pfx, got, want)
+				}
+			default:
+				if got, want := tbl.OverlapsPrefix(pfx), gold.OverlapsPrefix(pfx); got != want {
+					t.Fatalf("OverlapsPrefix(%v) = %v, want %v", pfx, got, want)
+				}
+			}
+		}
+	})
+}

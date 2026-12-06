@@ -28,64 +28,13 @@ type model = golden.Table[int]
 
 // ---- structural invariants ----
 
-// checkInvariants verifies placement, skip edges, the node invariant and
-// returns the number of stored prefixes.
+// checkInvariants verifies the structure with CheckInvariants and returns
+// the number of stored prefixes.
 func checkInvariants[T any](t *testing.T, root *Node[T], is4 bool) int {
 	t.Helper()
-	maxDepth := 15
-	if is4 {
-		maxDepth = 3
-	}
-	count, nodes := 0, 0
-
-	var walk func(n *Node[T], d int, base U128, isRoot bool)
-	walk = func(n *Node[T], d int, base U128, isRoot bool) {
-		nodes++
-		where := netip.PrefixFrom(base.addr(is4), d*8)
-		if d > maxDepth {
-			t.Fatalf("node %v deeper than max depth %d", where, maxDepth)
-		}
-		if !isRoot && n.entries() < 2 {
-			t.Fatalf("node %v has %d entries, invariant needs >= 2", where, n.entries())
-		}
-		count += n.Prefixes.Len()
-
-		for octet, anyKid := range n.Children.All() {
-			path := base.withOctet(d, octet)
-			switch kid := anyKid.(type) {
-			case *Node[T]:
-				walk(kid, d+1, path.mask(d+1), false)
-			case *Skip[T]:
-				if kid.depth <= d+1 {
-					t.Fatalf("skip below %v at %d is no real jump, depth %d", where, octet, kid.depth)
-				}
-				if kid.base != kid.base.mask(kid.depth) || !kid.base.equalTo(path, d+1) {
-					t.Fatalf("skip base %v not on path of %v at %d",
-						netip.PrefixFrom(kid.base.addr(is4), kid.depth*8), where, octet)
-				}
-				walk(kid.node, kid.depth, kid.base, false)
-			case *Leaf[T]:
-				count++
-				pfxLen := kid.Prefix.Bits()
-				if kid.Prefix != kid.Prefix.Masked() || kid.Prefix.Addr().Is4() != is4 ||
-					!ToU128(kid.Prefix.Addr()).equalTo(path, d+1) {
-					t.Fatalf("leaf %v misplaced below %v at %d", kid.Prefix, where, octet)
-				}
-				if isFringe(d, pfxLen) || pfxLen>>3 <= d {
-					t.Fatalf("leaf %v at depth %d must be a fringe or a table entry", kid.Prefix, d)
-				}
-			case *Fringe[T]:
-				count++
-			default:
-				t.Fatalf("unknown child type %T", kid)
-			}
-		}
-	}
-	walk(root, 0, U128{}, true)
-
-	// the bound that follows from invariant 1, see Invariants in doc.go
-	if count > 0 && nodes > count {
-		t.Fatalf("%d nodes for %d prefixes, at most one node per prefix", nodes, count)
+	count, err := root.CheckInvariants(is4)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return count
 }
