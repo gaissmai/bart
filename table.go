@@ -1036,12 +1036,18 @@ func (t *Table[T]) AllSorted() iter.Seq2[netip.Prefix, T] {
 
 // AllSorted4 is like [Table.AllSorted] but only for the IPv4 prefixes.
 func (t *Table[T]) AllSorted4() iter.Seq2[netip.Prefix, T] {
-	return t.root4.AllSorted(true)
+	// the root is read when the iteration runs, not when the iterator is
+	// made, as in All and AllSorted
+	return func(yield func(netip.Prefix, T) bool) {
+		t.root4.AllSorted(true)(yield)
+	}
 }
 
 // AllSorted6 is like [Table.AllSorted] but only for the IPv6 prefixes.
 func (t *Table[T]) AllSorted6() iter.Seq2[netip.Prefix, T] {
-	return t.root6.AllSorted(false)
+	return func(yield func(netip.Prefix, T) bool) {
+		t.root6.AllSorted(false)(yield)
+	}
 }
 
 // Size returns the prefix count.

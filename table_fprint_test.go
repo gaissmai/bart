@@ -6,6 +6,7 @@ package bart
 import (
 	"errors"
 	"io"
+	"iter"
 	"net/netip"
 	"testing"
 
@@ -14,6 +15,47 @@ import (
 
 // TestTableAllSorted checks the sorted iteration against the oracle, which
 // sorts the prefixes in canonical CIDR order.
+// TestTableIteratorsReadRootLate: an iterator made before the table
+// changes yields the content at the time it runs, for all iterators of
+// Table and Lite.
+func TestTableIteratorsReadRootLate(t *testing.T) {
+	t.Parallel()
+	tbl, lite := new(Table[int]), new(Lite)
+	seqs := map[string]iter.Seq2[netip.Prefix, int]{
+		"All": tbl.All(), "All4": tbl.All4(), "All6": tbl.All6(),
+		"AllSorted": tbl.AllSorted(), "AllSorted4": tbl.AllSorted4(), "AllSorted6": tbl.AllSorted6(),
+	}
+	liteSeqs := map[string]iter.Seq[netip.Prefix]{
+		"All": lite.All(), "All4": lite.All4(), "All6": lite.All6(),
+		"AllSorted": lite.AllSorted(), "AllSorted4": lite.AllSorted4(), "AllSorted6": lite.AllSorted6(),
+	}
+
+	for _, s := range []string{"10.0.0.0/8", "2001:db8::/32"} {
+		tbl.Insert(mpp(s), 1)
+		lite.Insert(mpp(s))
+	}
+
+	want := map[string]int{"All": 2, "All4": 1, "All6": 1, "AllSorted": 2, "AllSorted4": 1, "AllSorted6": 1}
+	for name, seq := range seqs {
+		n := 0
+		for range seq {
+			n++
+		}
+		if n != want[name] {
+			t.Errorf("Table.%s made before the inserts yields %d prefixes, want %d", name, n, want[name])
+		}
+	}
+	for name, seq := range liteSeqs {
+		n := 0
+		for range seq {
+			n++
+		}
+		if n != want[name] {
+			t.Errorf("Lite.%s made before the inserts yields %d prefixes, want %d", name, n, want[name])
+		}
+	}
+}
+
 func TestTableAllSorted(t *testing.T) {
 	t.Parallel()
 	for _, ds := range []struct {
