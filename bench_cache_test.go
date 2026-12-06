@@ -22,21 +22,22 @@ var cacheSweepSink int
 // with more into L3, and once the probes cover the whole table its full
 // size counts. Plotted as ns/op over probes, the steps show the caches.
 //
-//	op=contains: Lite.Contains, independent lookups, the CPU overlaps them
-//	             (throughput, as in BenchmarkLookup).
-//	op=chase:    Table[int].Lookup, the next probe index depends on the
-//	             looked up value, so every lookup waits for the previous
-//	             one (latency). The values are 0, the compiler can't know.
+//	op=lookup: independent lookups, the CPU overlaps them (throughput)
+//	op=chase:  the next probe index depends on the looked up value, so
+//	           every lookup waits for the previous one (latency). The
+//	           values are 0, the compiler can't know.
+//
+// Both use Table[int].Lookup, so the two columns differ only in the
+// dependency, not in the work per lookup. Contains would stop at the first
+// covering prefix, Lookup always descends to the longest match.
 //
 //	go test -run='^$' -bench='^BenchmarkCacheSweep$' -cpu=1 -count=6 .
 //	benchstat -row /probes -col /op
 func BenchmarkCacheSweep(b *testing.B) {
 	routes := tier1.routes4()
 
-	lite := new(Lite)
 	tbl := new(Table[int])
 	for _, pfx := range routes {
-		lite.Insert(pfx)
 		tbl.Insert(pfx, 0)
 	}
 
@@ -53,9 +54,9 @@ func BenchmarkCacheSweep(b *testing.B) {
 		mask := p - 1
 		name := "probes=" + strconv.Itoa(p)
 
-		b.Run(name+"/op=contains", func(b *testing.B) {
+		b.Run(name+"/op=lookup", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
-				cacheSweepSink = sweepContains(lite, ips, i, mask)
+				cacheSweepSink = sweepLookup(tbl, ips, i, mask)
 			}
 			perOp(b)
 		})
@@ -149,16 +150,6 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 func sweepLookup(t *Table[int], ips []netip.Addr, start, mask int) (hits int) {
 	for k := start; k < start+batchSize; k++ {
 		if _, ok := t.Lookup(ips[k&mask]); ok {
-			hits++
-		}
-	}
-	return hits
-}
-
-// sweepContains runs batchSize independent lookups.
-func sweepContains(l *Lite, ips []netip.Addr, start, mask int) (hits int) {
-	for k := start; k < start+batchSize; k++ {
-		if l.Contains(ips[k&mask]) {
 			hits++
 		}
 	}
