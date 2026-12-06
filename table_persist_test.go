@@ -224,8 +224,9 @@ func TestTablePersistEmpty(t *testing.T) {
 	}
 }
 
-// TestTableModifyPersistClone: with a Clone method the callback gets a
-// copy and may change it without affecting the receiver.
+// TestTableModifyPersistShared: the callback gets the stored value itself,
+// not a copy, even if T has a Clone method. A change of an explicit copy
+// made in the callback leaves the receiver unchanged. An invalid Op panics.
 func TestTableModifyPersistShared(t *testing.T) {
 	t.Parallel()
 	tbl := new(Table[routeVal])
