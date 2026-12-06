@@ -204,8 +204,8 @@ func fuzzCheck[T comparable](t *testing.T, what string, tbl *Table[T], gold gold
 	// reverse sorted order
 	fresh := new(Table[T])
 	flat := gold.FlatSorted()
-	for i := len(flat) - 1; i >= 0; i-- {
-		fresh.Insert(flat[i].Pfx, flat[i].Val)
+	for _, item := range slices.Backward(flat) {
+		fresh.Insert(item.Pfx, item.Val)
 	}
 	if got, want := tbl.dumpString(), fresh.dumpString(); got != want {
 		t.Fatalf("%s: structure not canonical\n got:\n%s\nwant:\n%s", what, got, want)
