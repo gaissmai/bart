@@ -6,6 +6,7 @@ package bitset
 import (
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -108,6 +109,27 @@ var (
 // time per batch.
 func perOp(b *testing.B) {
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/batchSize, "ns/op")
+}
+
+// perOpAllocs reports the heap allocations per single operation, counted
+// since before, on the same unit as perOp: one call of the measured
+// method. The built-in B/op and allocs/op of ReportAllocs or -benchmem
+// count per batch of batchSize, and testing prints them as integers, an
+// amortized 0.06 allocations would show as 0. So the units are B/call and
+// allocs/call.
+func perOpAllocs(b *testing.B, before *runtime.MemStats) {
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	ops := float64(b.N) * batchSize
+	b.ReportMetric(float64(after.Mallocs-before.Mallocs)/ops, "allocs/call")
+	b.ReportMetric(float64(after.TotalAlloc-before.TotalAlloc)/ops, "B/call")
+}
+
+// memStats returns the current memory statistics, the start for perOpAllocs.
+func memStats() *runtime.MemStats {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	return &ms
 }
 
 // perBit reports the time per visited bit, for the iterations over sets
@@ -451,11 +473,12 @@ func BenchmarkBitSet256Iterate(b *testing.B) {
 		})
 
 		b.Run("impl=Bits", func(b *testing.B) {
-			b.ReportAllocs()
+			ms := memStats()
 			for i := 0; b.Loop(); i += batchSize {
 				benchSinkU8 = batchIterBits(a, i)
 			}
 			perOp(b)
+			perOpAllocs(b, ms)
 			perBit(b, n)
 		})
 
