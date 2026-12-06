@@ -460,6 +460,9 @@ func (t *Table[T]) DeletePersist(pfx netip.Prefix) *Table[T] {
 // the data behind it; it returns a new value instead, e.g. a changed copy:
 //
 //	pt, _, _ := t.ModifyPersist(pfx, func(old *Route, found bool) (*Route, Op) {
+//		if !found {
+//			return &Route{NextHops: []Hop{hop}}, OpStore // old is nil
+//		}
 //		r := old.Clone() // explicit copy, only where needed
 //		r.NextHops = append(r.NextHops, hop)
 //		return r, OpStore
