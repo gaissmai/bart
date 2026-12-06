@@ -8,6 +8,7 @@ import (
 	"iter"
 	"math/rand/v2"
 	"net/netip"
+	"slices"
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/golden"
@@ -149,4 +150,28 @@ func withValues(model golden.Table[int], pfxs []netip.Prefix) []pv {
 // clusterPfx returns a random.ClusterPrefix of a random IP version.
 func clusterPfx(prng *rand.Rand) netip.Prefix {
 	return random.ClusterPrefix(prng, prng.IntN(2) == 0)
+}
+
+// tableSnapshot is the structure and the content with values of a table,
+// to check later that it hasn't changed. The dump alone shows no values,
+// a mutated value would go unnoticed.
+type tableSnapshot[T comparable] struct {
+	dump string
+	flat golden.TableSlice[T]
+}
+
+// snapshotOf takes a tableSnapshot of tbl.
+func snapshotOf[T comparable](tbl *Table[T]) tableSnapshot[T] {
+	return tableSnapshot[T]{tbl.dumpString(), tbl.flatSorted()}
+}
+
+// check fails if tbl differs from the snapshot in structure or content.
+func (s tableSnapshot[T]) check(t *testing.T, what string, tbl *Table[T]) {
+	t.Helper()
+	if got := tbl.dumpString(); got != s.dump {
+		t.Fatalf("%s: structure changed\n got:\n%s\nwant:\n%s", what, got, s.dump)
+	}
+	if got := tbl.flatSorted(); !slices.Equal(got, s.flat) {
+		t.Fatalf("%s: content changed\n got %v\nwant %v", what, got, s.flat)
+	}
 }

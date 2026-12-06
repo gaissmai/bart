@@ -109,29 +109,21 @@ func modelUnionCheck(t *testing.T, what string, pfxsA, pfxsB []netip.Prefix, prn
 
 	// in place
 	a, b := modelBuild(pfxsA, 100), modelBuild(pfxsB, 200)
-	bSnap := b.dumpString()
+	bSnap := snapshotOf(b)
 
 	a.Union(b)
 	modelCheck(t, what+": Union", a, gold, prng)
-
-	if b.dumpString() != bSnap {
-		t.Fatalf("%s: Union modified the other table", what)
-	}
+	bSnap.check(t, what+": Union, the other table", b)
 
 	// persistent
 	a, b = modelBuild(pfxsA, 100), modelBuild(pfxsB, 200)
-	aSnap, bSnap := a.dumpString(), b.dumpString()
+	aSnap := snapshotOf(a)
+	bSnap = snapshotOf(b)
 
 	p := a.UnionPersist(b)
 	modelCheck(t, what+": UnionPersist", p, gold, prng)
-
-	if a.dumpString() != aSnap {
-		t.Fatalf("%s: UnionPersist modified the receiver (copy-on-write violated)", what)
-	}
-
-	if b.dumpString() != bSnap {
-		t.Fatalf("%s: UnionPersist modified the other table", what)
-	}
+	aSnap.check(t, what+": UnionPersist, the receiver (copy-on-write)", a)
+	bSnap.check(t, what+": UnionPersist, the other table", b)
 }
 
 // TestTableUnionCombinations tests the 12 combinations of the children of a
@@ -197,7 +189,7 @@ func TestTablePersistIsolation(t *testing.T) {
 				gold := modelGold(pfxs, 100)
 
 				tbl := modelBuild(pfxs, 100)
-				snap := tbl.dumpString()
+				snap := snapshotOf(tbl)
 
 				for range 5 {
 					pfx := random.NestedPrefixes(prng, cfg.is4, cfg.pool, 1, false)[0]
@@ -210,9 +202,7 @@ func TestTablePersistIsolation(t *testing.T) {
 					ins := tbl.InsertPersist(pfx, val)
 					modelCheck(t, fmt.Sprintf("%s: InsertPersist(%s)", what, pfx), ins, goldIns, prng)
 
-					if tbl.dumpString() != snap {
-						t.Fatalf("%s: InsertPersist(%s) modified the original table (copy-on-write violated)", what, pfx)
-					}
+					snap.check(t, fmt.Sprintf("%s: InsertPersist(%s), the original table (copy-on-write)", what, pfx), tbl)
 
 					// DeletePersist of an existing prefix most of the time
 					del := pfx
@@ -231,9 +221,7 @@ func TestTablePersistIsolation(t *testing.T) {
 						t.Fatalf("%s: DeletePersist(%s) of a missing prefix must return the receiver", what, del)
 					}
 
-					if tbl.dumpString() != snap {
-						t.Fatalf("%s: DeletePersist(%s) modified the original table (copy-on-write violated)", what, del)
-					}
+					snap.check(t, fmt.Sprintf("%s: DeletePersist(%s), the original table (copy-on-write)", what, del), tbl)
 				}
 			}
 		})
@@ -577,7 +565,7 @@ func TestTableEqualCloneDense(t *testing.T) {
 					t.Fatalf("seed %d: the clone is not equal to the original", seed)
 				}
 
-				snap := x.dumpString()
+				snap := snapshotOf(x)
 
 				for range 6 {
 					c.Insert(random.NestedPrefixes(prng, cfg.is4, cfg.pool, 1, false)[0], 1)
@@ -587,9 +575,7 @@ func TestTableEqualCloneDense(t *testing.T) {
 					c.Delete(pfx)
 				}
 
-				if x.dumpString() != snap {
-					t.Fatalf("seed %d: modifying the clone changed the original table", seed)
-				}
+				snap.check(t, fmt.Sprintf("seed %d: the original table after changes to the clone", seed), x)
 			}
 		})
 	}
@@ -630,13 +616,11 @@ func TestTableUnionSelfAndEmpty(t *testing.T) {
 			t.Parallel()
 
 			tbl := modelBuild(pfxs, 100)
-			snap := tbl.dumpString()
+			snap := snapshotOf(tbl)
 
 			got := tt.do(tbl, new(Table[int]))
 
-			if tbl.dumpString() != snap {
-				t.Fatal("the receiver was modified")
-			}
+			snap.check(t, "the receiver", tbl)
 
 			if got.Size() != len(pfxs) || !got.Equal(tbl) {
 				t.Fatal("the result is not equal to the receiver")

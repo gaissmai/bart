@@ -494,27 +494,6 @@ func FuzzTableQueries(f *testing.F) {
 	})
 }
 
-// fuzzSnapshot is the structure and content of a table, to check later
-// that it hasn't changed.
-type fuzzSnapshot[T comparable] struct {
-	dump string
-	flat golden.TableSlice[T]
-}
-
-func snapshotOf[T comparable](tbl *Table[T]) fuzzSnapshot[T] {
-	return fuzzSnapshot[T]{tbl.dumpString(), tbl.flatSorted()}
-}
-
-func (s fuzzSnapshot[T]) check(t *testing.T, what string, tbl *Table[T]) {
-	t.Helper()
-	if got := tbl.dumpString(); got != s.dump {
-		t.Fatalf("%s: structure changed\n got:\n%s\nwant:\n%s", what, got, s.dump)
-	}
-	if got := tbl.flatSorted(); !slices.Equal(got, s.flat) {
-		t.Fatalf("%s: content changed\n got %v\nwant %v", what, got, s.flat)
-	}
-}
-
 // FuzzTableUnion builds two tables a and b and checks Overlaps, Overlaps4,
 // Overlaps6, Equal, UnionPersist and Union against the golden table. A mode
 // byte selects how b is made: independent of a, derived from a by
