@@ -73,12 +73,26 @@
   callbacks.
 - `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`, and `Lite.String`.
 
+### Tests and benchmarks
+
+Internal, no public API is affected.
+
+- Four fuzz targets check against a simple reference table:
+  `FuzzTableOps` (sequences of in-place and persistent updates,
+  transactions and clones; every older version must stay unchanged),
+  `FuzzTableQueries`, `FuzzTableUnion` and `FuzzLiteAggregate`. `go test`
+  runs their seed inputs, fuzzing is started by hand, see `fuzz_test.go`.
+- `BenchmarkCacheSweep` and `BenchmarkCacheSweepSize` show the effect of
+  the CPU caches: the Tier-1 table with growing probe sets, and synthetic
+  IPv6 tables up to 300 MiB, both as throughput and as latency.
+- `BenchmarkTxn`: the batch `sorted` is called `neighbors` now.
+
 ### Deprecated
 
 - `bart.Fast` is deprecated and now a generic type alias for `bart.Table`.
   Normally, existing code keeps compiling. The alias will be removed in a future release.
   With Go 1.26 or later, `go fix ./...` replaces `bart.Fast` with `bart.Table`
-  automatically, see the README section "Migrating from `bart.Fast`".
+  automatically, see the README section "Deprecated: `bart.Fast`".
 
 ### Removed
 
