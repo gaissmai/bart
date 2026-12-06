@@ -259,6 +259,10 @@ func TestTableOverlapsEdgeCases(t *testing.T) {
 		// two jumps to different depths, on the same path
 		{[]string{"2001:db8:1:2:3::/80", "2001:db8:1:2:4::/80"}, []string{"2001:db8:1:2:3:4:5:6/128", "2001:db8:1:2:3:4:5:7/128"}, true},
 		{[]string{"2001:db8:1:2:3::/80", "2001:db8:1:2:4::/80"}, []string{"2001:db8:1:2:5:4:5:6/128", "2001:db8:1:2:5:4:5:7/128"}, false},
+		// two jumps in the same slot to different depths that part before
+		// the shallower depth: 10.1/16 is no supernet of 10.2.3.x
+		{[]string{"10.1.0.0/16", "10.1.2.0/24"}, []string{"10.2.3.4/32", "10.2.3.5/32"}, false},
+		{[]string{"10.1.0.0/16", "10.1.2.0/24"}, []string{"10.1.3.4/32", "10.1.3.5/32"}, true},
 		// two jumps to the same depth, different bases
 		{[]string{"2001:db8:1:2:3::/80", "2001:db8:1:2:4::/80"}, []string{"2001:db8:1:9:3::/80", "2001:db8:1:9:4::/80"}, false},
 		// a leaf against a jump

@@ -306,11 +306,22 @@ func subtreeOverlapsPrefix[T any](s subtree[T], pfx netip.Prefix, is4 bool) bool
 //     base of b, then continue at the target; if it is deeper, the roles
 //     change: b descends along the base of the target
 //
+// Before the descent, the bases of a and b must agree up to the depth of
+// a; two jumps in the same slot may part earlier.
+//
 // At the depth of b both nodes are at the same position, overlapsAt goes
 // on.
 func overlapsAligned[T any](a, b subtree[T], is4 bool) bool {
 	if a.depth > b.depth {
 		a, b = b, a
+	}
+
+	// Both paths must agree as far as the shallower one goes. Two jumps in
+	// the same slot agree on the slot octet, but may part before the depth
+	// of a: then nothing of a lies in the region of b. Without this check a
+	// table prefix of a.node would be taken as covering b below.
+	if !a.base.equalTo(b.base, a.depth) {
+		return false
 	}
 
 	n, d, base := a.node, a.depth, a.base
