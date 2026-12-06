@@ -284,7 +284,7 @@ func batchOr(a, c []BitSet256, start int) (r BitSet256) {
 func batchXor(a, c []BitSet256, start int) (r BitSet256) {
 	for k := start; k < start+batchSize; k++ {
 		x := a[k&setMask].Xor(&c[k&setMask])
-		r = r.And(&x)
+		r = r.Xor(&x)
 	}
 	return r
 }
