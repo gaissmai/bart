@@ -161,12 +161,17 @@ func TestLiteRandom(t *testing.T) {
 		if got, want := lite.Overlaps(other), model.Overlaps(otherModel); got != want {
 			t.Fatalf("seed %d: Overlaps = %v, want %v", seed, got, want)
 		}
+		// in place Union on an independent clone: lite shares its nodes
+		// with older versions, and u shares them with lite
 		u := lite.UnionPersist(other)
-		lite.Union(other)
-		maps.Copy(model, otherModel)
-		if !u.Equal(lite) {
+		c := lite.Clone()
+		c.Union(other)
+		check("UnionPersist leaves the receiver unchanged")
+		if !u.Equal(c) {
 			t.Fatalf("seed %d: Union and UnionPersist differ", seed)
 		}
+		lite = u
+		maps.Copy(model, otherModel)
 		check("union")
 	}
 }
