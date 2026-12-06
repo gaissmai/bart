@@ -120,12 +120,15 @@ func TestReadSupernetsSubnetsOverlapsPrefix(t *testing.T) {
 			}
 		}
 
-		// early break of the iterators
-		n := 0
-		root.Supernets(netip.PrefixFrom(random.ClusterAddr(r, is4), random.ClusterAddr(r, is4).BitLen()), func(netip.Prefix, int) bool { n++; return false })
-		root.Subnets(netip.PrefixFrom(random.ClusterAddr(r, is4), 0).Masked(), func(netip.Prefix, int) bool { n++; return false })
-		if n > 2 {
-			t.Fatalf("seed %d: the iterators did not stop", seed)
+		// early break of the iterators: queries with a guaranteed hit, so
+		// that each must call back exactly once and then stop. A stored
+		// prefix is its own supernet; every prefix is a subnet of /0.
+		stored := sorted[0].Pfx
+		nSuper, nSub := 0, 0
+		root.Supernets(stored, func(netip.Prefix, int) bool { nSuper++; return false })
+		root.Subnets(netip.PrefixFrom(stored.Addr(), 0).Masked(), func(netip.Prefix, int) bool { nSub++; return false })
+		if nSuper != 1 || nSub != 1 {
+			t.Fatalf("seed %d: early break: Supernets called back %d times, Subnets %d times, want 1 each", seed, nSuper, nSub)
 		}
 	}
 
