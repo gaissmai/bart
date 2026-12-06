@@ -733,6 +733,10 @@ func FuzzTableUnion(f *testing.F) {
 			goldInsert(goldA, pfx, i)
 		}
 
+		// before b is derived from a: the persistent updates of mode 1 and
+		// the in place updates of the clone in mode 2 must not change a
+		snapA := snapshotOf(a)
+
 		var b *Table[int]
 		goldB := golden.Table[int]{}
 		switch mode % 3 {
@@ -775,7 +779,8 @@ func FuzzTableUnion(f *testing.F) {
 			}
 		}
 
-		snapA, snapB := snapshotOf(a), snapshotOf(b)
+		snapA.check(t, "a after deriving b", a)
+		snapB := snapshotOf(b)
 
 		// Overlaps
 		split := func(g golden.Table[int], is4 bool) golden.Table[int] {
@@ -816,8 +821,8 @@ func FuzzTableUnion(f *testing.F) {
 		c.Union(b)
 		fuzzCheck(t, "Union", c, goldU)
 
-		snapA.check(t, "a", a)
-		snapB.check(t, "b", b)
+		snapA.check(t, "a after Overlaps, Equal and Union", a)
+		snapB.check(t, "b after Overlaps, Equal and Union", b)
 	})
 }
 
