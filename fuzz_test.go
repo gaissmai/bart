@@ -213,23 +213,57 @@ func fuzzCheck[T comparable](t *testing.T, what string, tbl *Table[T], gold gold
 	}
 }
 
-// fuzzModify returns a Modify callback that checks old and found against
-// gold and applies the Op selected by sel.
-func fuzzModify(t *testing.T, gold golden.Table[int], pfx netip.Prefix, val int, sel byte) func(int, bool) (int, Op) {
-	return func(old int, found bool) (int, Op) {
-		t.Helper()
-		wantOld, wantFound := goldGet(gold, pfx)
+// fuzzModify checks one Modify call against gold: what is Table.Modify,
+// Table.ModifyPersist or Txn.Modify, modify makes the call with the given
+// callback and returns its result. The callback returns val and the Op
+// selected by sel.
+//
+// The expected old value is taken from gold before the call. A valid
+// prefix must call the callback exactly once, with that old value; an
+// invalid prefix never, and the result is then the zero value, false. The
+// Op is applied to gold here, after the call and independent of the
+// callback, so a Modify that skips the callback can't hide behind a gold
+// table that was skipped as well. The result of modify must be the value
+// of pfx in gold afterwards.
+//
+// hit gets "<what> Op<n>" from inside the callback, so a branch counts
+// only if Modify really called it, and "<what> invalid prefix" for an
+// invalid prefix.
+func fuzzModify(t *testing.T, what string, gold golden.Table[int], pfx netip.Prefix, val int, sel byte,
+	hit func(string), modify func(cb func(int, bool) (int, Op)) (int, bool),
+) {
+	t.Helper()
+	op := Op(sel % 3)
+	wantOld, wantFound := goldGet(gold, pfx)
+	calls := 0
+	gotVal, gotExists := modify(func(old int, found bool) (int, Op) {
+		calls++
+		hit(fmt.Sprintf("%s Op%d", what, op))
 		if old != wantOld || found != wantFound {
-			t.Fatalf("Modify(%v): callback got %d,%v, want %d,%v", pfx, old, found, wantOld, wantFound)
-		}
-		op := Op(sel % 3)
-		switch op {
-		case OpStore:
-			goldInsert(gold, pfx, val)
-		case OpDelete:
-			goldDelete(gold, pfx)
+			t.Fatalf("%s(%v): callback got %d,%v, want %d,%v", what, pfx, old, found, wantOld, wantFound)
 		}
 		return val, op
+	})
+
+	if !pfx.IsValid() {
+		hit(what + " invalid prefix")
+		if calls != 0 || gotVal != 0 || gotExists {
+			t.Fatalf("%s(%v): %d callback calls, result %d,%v, want 0 calls, 0,false", what, pfx, calls, gotVal, gotExists)
+		}
+		return
+	}
+	if calls != 1 {
+		t.Fatalf("%s(%v): %d callback calls, want 1", what, pfx, calls)
+	}
+
+	switch op {
+	case OpStore:
+		goldInsert(gold, pfx, val)
+	case OpDelete:
+		goldDelete(gold, pfx)
+	}
+	if wantVal, wantExists := goldGet(gold, pfx); gotVal != wantVal || gotExists != wantExists {
+		t.Fatalf("%s(%v) with Op%d = %d,%v, want %d,%v", what, pfx, op, gotVal, gotExists, wantVal, wantExists)
 	}
 }
 
@@ -338,6 +372,8 @@ func fuzzOpsSeeds() [][]byte {
 			b(opsInsert), encPfx("::102:300/120"),
 			b(opsInsert), encPfx("::102:301/128"),
 			b(opsInsert), encInvalidPfx(false),
+			b(opsModify), encInvalidPfx(true), b(selStore),
+			b(opsModifyPersist), encInvalidPfx(false), b(selStore),
 			b(opsClone), encPfx("::102:302/128"),
 			b(opsDeletePersist), encPfx("::102:301/128"),
 		),
@@ -488,15 +524,19 @@ LOOP:
 			if !ok {
 				break LOOP
 			}
-			cb := fuzzModify(t, gold, pfx, val, sel)
 			if op%8 == opsModify {
-				hit(fmt.Sprintf("Modify Op%d", sel%3))
 				decouple()
-				tbl.Modify(pfx, cb)
+				fuzzModify(t, "Modify", gold, pfx, val, sel, hit, func(cb func(int, bool) (int, Op)) (int, bool) {
+					return tbl.Modify(pfx, cb)
+				})
 			} else {
-				hit(fmt.Sprintf("ModifyPersist Op%d", sel%3))
 				keep()
-				tbl, _, _ = tbl.ModifyPersist(pfx, cb)
+				fuzzModify(t, "ModifyPersist", gold, pfx, val, sel, hit, func(cb func(int, bool) (int, Op)) (int, bool) {
+					var v int
+					var ok bool
+					tbl, v, ok = tbl.ModifyPersist(pfx, cb)
+					return v, ok
+				})
 				shared = true
 			}
 		case opsTxn:
@@ -508,14 +548,23 @@ LOOP:
 			}
 			keep()
 			tx := tbl.Txn()
+			// A transaction cut off by the end of the data commits the
+			// updates decoded so far and ends the input; it doesn't end on
+			// an instruction border, so it is not "complete".
+			truncated := false
 			for i := range int(cnt%8) + 1 {
 				if i > 0 {
 					if pfx, ok = in.prefix(); !ok {
+						truncated = true
 						break
 					}
 					val++
 				}
-				sub, _ := in.next()
+				sub, ok := in.next()
+				if !ok {
+					truncated = true
+					break
+				}
 				switch sub % 3 {
 				case 0:
 					hit("Txn Insert")
@@ -526,8 +575,9 @@ LOOP:
 					tx.Delete(pfx)
 					goldDelete(gold, pfx)
 				default:
-					hit(fmt.Sprintf("Txn Modify Op%d", (sub>>2)%3))
-					tx.Modify(pfx, fuzzModify(t, gold, pfx, val, sub>>2))
+					fuzzModify(t, "Txn Modify", gold, pfx, val, sub>>2, hit, func(cb func(int, bool) (int, Op)) (int, bool) {
+						return tx.Modify(pfx, cb)
+					})
 				}
 				// the transaction sees its own updates
 				gv, gok := tx.Get(pfx)
@@ -540,6 +590,9 @@ LOOP:
 				}
 			}
 			tbl, shared = tx.Commit(), true
+			if truncated {
+				break LOOP
+			}
 		default: // opsClone
 			hit("Clone")
 			// Clone, then change the clone in place
@@ -564,7 +617,8 @@ LOOP:
 
 // TestFuzzOpsSeeds: the seeds of FuzzTableOps are aligned with the input
 // format, each ends on an instruction border, and together they reach
-// every branch.
+// every branch. A transaction cut off by the end of the data is not
+// complete.
 func TestFuzzOpsSeeds(t *testing.T) {
 	t.Parallel()
 	all := map[string]bool{}
@@ -578,7 +632,7 @@ func TestFuzzOpsSeeds(t *testing.T) {
 	}
 
 	want := []string{
-		"IPv4", "IPv6", "invalid prefix",
+		"IPv4", "IPv6", "invalid prefix", "Modify invalid prefix", "ModifyPersist invalid prefix",
 		"Insert", "Delete", "InsertPersist", "DeletePersist", "Txn", "Clone",
 		"Txn Insert", "Txn Delete",
 	}
@@ -591,6 +645,27 @@ func TestFuzzOpsSeeds(t *testing.T) {
 	for _, branch := range want {
 		if !all[branch] {
 			t.Errorf("no seed reaches %q", branch)
+		}
+	}
+
+	// a transaction of two updates, cut off at the second prefix or at the
+	// second sub byte, is not complete; the full one is
+	b := func(v ...byte) []byte { return v }
+	txn := seed(b(1), b(opsTxn), encPfx("10.0.0.0/8"), b(1), b(txnInsert),
+		encPfx("10.1.0.0/16"), b(txnInsert))
+	for _, tc := range []struct {
+		name     string
+		data     []byte
+		complete bool
+	}{
+		{"full", txn, true},
+		{"without the last sub byte", txn[:len(txn)-1], false},
+		{"without the second prefix", txn[:len(txn)-1-len(encPfx("10.1.0.0/16"))], false},
+	} {
+		seen := map[string]bool{}
+		fuzzTableOps(t, tc.data, func(branch string) { seen[branch] = true })
+		if seen["complete"] != tc.complete {
+			t.Errorf("transaction %s: complete = %v, want %v", tc.name, seen["complete"], tc.complete)
 		}
 	}
 }
