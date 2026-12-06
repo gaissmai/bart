@@ -358,9 +358,10 @@
 // object into the slot, as a persistent update does. Tracking them would
 // cost a map entry per changed value to save a small allocation.
 //
-// Nodes removed by a merge stay in the set. They are no longer reachable
-// from the new root, so nothing writes to them anymore; the set just keeps
-// them alive until the transaction ends.
+// A node removed by a merge leaves the set (release). It is no longer
+// reachable from the new root; kept in the set it would stay alive until
+// the transaction ends and be counted by Owned. So the set holds exactly
+// the owned nodes of the current trie.
 //
 // The set grows with the number of nodes the transaction touches. A
 // transaction over most of a large table holds a map entry for most of its

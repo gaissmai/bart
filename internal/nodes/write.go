@@ -67,6 +67,16 @@ func (w *writer[T]) newNode() *Node[T] {
 	return n
 }
 
+// release tells w that n is no longer part of the trie. A transaction
+// removes it from its set: nothing else references n, it was created or
+// copied by the transaction and its only parent slot now holds something
+// else. In place and persistent there is nothing to do.
+func (w *writer[T]) release(n *Node[T]) {
+	if w.owned != nil {
+		delete(w.owned, n)
+	}
+}
+
 // leafWithValue returns a leaf with prefix of l and value val, to be put
 // into the slot of l. In place l itself is changed; otherwise it is a new
 // leaf, since l may be shared with older versions. A transaction doesn't
@@ -469,7 +479,8 @@ func (f *Found[T]) Store(val T) (existed bool) {
 // Delete removes the found prefix in place and restores invariant 1 bottom
 // up along the recorded path. The prefix must exist.
 func (f *Found[T]) Delete() {
-	f.delete()
+	var w writer[T]
+	f.delete(&w)
 }
 
 // StorePersist is the persistent Store: the trie Find searched stays
@@ -500,7 +511,7 @@ func (f *Found[T]) storeWith(w *writer[T], val T) (newRoot *Node[T], existed boo
 // writable root.
 func (f *Found[T]) deleteWith(w *writer[T]) (newRoot *Node[T]) {
 	newRoot = f.makeWritable(w)
-	f.delete()
+	f.delete(w)
 	return newRoot
 }
 
@@ -526,9 +537,10 @@ func (f *Found[T]) store(w *writer[T], val T) (existed bool) {
 }
 
 // delete removes the found prefix, see Delete. f.node and the nodes on the
-// path must be writable. It needs no writer: it only changes those nodes,
-// and the merge moves shared skips and leaves or creates new objects.
-func (f *Found[T]) delete() {
+// path must be writable. It changes only those nodes, the merge moves
+// shared skips and leaves or creates new objects; w only learns which
+// node a merge removed, see release.
+func (f *Found[T]) delete(w *writer[T]) {
 	switch f.loc {
 	case locTable:
 		f.node.Prefixes.DeleteAt(f.idx)
@@ -537,7 +549,7 @@ func (f *Found[T]) delete() {
 	default:
 		panic("logic error, Delete of a prefix that doesn't exist")
 	}
-	f.merge()
+	f.merge(w)
 }
 
 // makeWritable makes the recorded path writable top down, from the root to
@@ -600,7 +612,9 @@ func (f *Found[T]) makeWritable(w *writer[T]) (root *Node[T]) {
 // is replaced in its parent slot by that entry, which keeps the number of
 // entries of the parent, and the merge ends there. With two or more, there
 // is nothing to do.
-func (f *Found[T]) merge() {
+//
+// The replaced node is no longer part of the trie, w releases it.
+func (f *Found[T]) merge(w *writer[T]) {
 	if f.sp == 0 {
 		return // f.node is the root
 	}
@@ -615,6 +629,7 @@ func (f *Found[T]) merge() {
 	case 1:
 		// one slot before, one slot after: the parent keeps its count
 		parent.node.Children.InsertAt(parent.octet, n.lastEntry(d, f.a, f.is4, parent.depth))
+		w.release(n)
 	}
 }
 

@@ -183,6 +183,12 @@ func TestTxnWriter(t *testing.T) {
 		checkValues(t, fmt.Sprintf("seed %d: transaction", seed), root, m)
 		checkValues(t, fmt.Sprintf("seed %d: in place", seed), inPlace, m)
 
+		// the transaction started on base, its owned nodes are the
+		// nodes of root that base doesn't have; merged nodes are released
+		if got, want := tw.Owned(), countNewNodes(root, base); got != want {
+			t.Fatalf("seed %d: %d owned nodes, want %d", seed, got, want)
+		}
+
 		tw.Close()
 		func() {
 			defer func() {
@@ -192,6 +198,57 @@ func TestTxnWriter(t *testing.T) {
 			}()
 			tw.Insert(root, random.ClusterPrefix(r, is4), 0)
 		}()
+	}
+}
+
+// countNewNodes returns the number of nodes reachable from root that are
+// not reachable from base.
+func countNewNodes[T any](root, base *Node[T]) int {
+	old := map[*Node[T]]bool{}
+	var walk func(n *Node[T], visit func(*Node[T]))
+	walk = func(n *Node[T], visit func(*Node[T])) {
+		visit(n)
+		for _, kid := range n.Children.Items() {
+			switch k := kid.(type) {
+			case *Node[T]:
+				walk(k, visit)
+			case *Skip[T]:
+				walk(k.node, visit)
+			}
+		}
+	}
+	walk(base, func(n *Node[T]) { old[n] = true })
+	count := 0
+	walk(root, func(n *Node[T]) {
+		if !old[n] {
+			count++
+		}
+	})
+	return count
+}
+
+// TestTxnWriterReleasesMerged: a node removed by a merge leaves the set
+// of owned nodes.
+func TestTxnWriterReleasesMerged(t *testing.T) {
+	t.Parallel()
+	tw := NewTxnWriter[int]()
+	var root *Node[int]
+	// root and the node at depth 2 below 10.1, reached by a jump
+	root, _ = tw.Insert(root, mpp("10.1.2.0/24"), 1)
+	root, _ = tw.Insert(root, mpp("10.1.3.0/24"), 2)
+	if got := tw.Owned(); got != 2 {
+		t.Fatalf("after two inserts: %d owned nodes, want 2", got)
+	}
+
+	// the node at depth 2 keeps one fringe and is merged into a leaf
+	var f Found[int]
+	root.Find(mpp("10.1.3.0/24"), &f)
+	root = tw.Delete(&f)
+	if got := tw.Owned(); got != 1 {
+		t.Fatalf("after the merge: %d owned nodes, want 1 (the root)", got)
+	}
+	if v, ok := root.Get(mpp("10.1.2.0/24")); !ok || v != 1 {
+		t.Fatalf("Get 10.1.2.0/24 = %d, %v, want 1, true", v, ok)
 	}
 }
 
