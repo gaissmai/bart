@@ -46,16 +46,20 @@ func TestTableEqual(t *testing.T) {
 
 		a := tableFromModel(prng, model)
 
-		// b: other order, with extra prefixes inserted and deleted again
+		// b: other order, with extra prefixes inserted and deleted again;
+		// the keys sorted, the map order is random, so that the seed
+		// reproduces the history of b
 		b := new(Table[int])
 		extra := randomModel(prng, 100)
-		for p, v := range extra {
-			b.Insert(p, v)
+		extraKeys := slices.SortedFunc(maps.Keys(extra), golden.CmpPrefix)
+		modelKeys := slices.SortedFunc(maps.Keys(model), golden.CmpPrefix)
+		for _, p := range extraKeys {
+			b.Insert(p, extra[p])
 		}
-		for p, v := range model {
-			b.Insert(p, v)
+		for _, p := range modelKeys {
+			b.Insert(p, model[p])
 		}
-		for p := range extra {
+		for _, p := range extraKeys {
 			if _, keep := model[p]; !keep {
 				b.Delete(p)
 			}
@@ -70,7 +74,7 @@ func TestTableEqual(t *testing.T) {
 		}
 
 		// a changed value, the first prefix in sorted order: reproducible
-		p := slices.MinFunc(slices.Collect(maps.Keys(model)), golden.CmpPrefix)
+		p := modelKeys[0]
 		c := b.InsertPersist(p, -1)
 		if a.Equal(c) || c.Equal(a) {
 			t.Fatalf("seed %d: changed value, Equal true", seed)
@@ -166,7 +170,7 @@ func TestTableOverlapsRandom(t *testing.T) {
 			hits++
 		}
 		if got := a.Overlaps(b); got != want {
-			t.Fatalf("seed %d: Overlaps = %v, want %v\na: %v\nb: %v", seed, got, want, slices.Collect(maps.Keys(ma)), slices.Collect(maps.Keys(mb)))
+			t.Fatalf("seed %d: Overlaps = %v, want %v\na: %v\nb: %v", seed, got, want, slices.SortedFunc(maps.Keys(ma), golden.CmpPrefix), slices.SortedFunc(maps.Keys(mb), golden.CmpPrefix))
 		}
 		if got := b.Overlaps(a); got != want {
 			t.Fatalf("seed %d: Overlaps not symmetric", seed)

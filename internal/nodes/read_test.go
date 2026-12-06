@@ -157,7 +157,7 @@ func TestReadOverlaps(t *testing.T) {
 			hits++
 		}
 		if got := a.Overlaps(b, is4); got != want {
-			t.Fatalf("seed %d: Overlaps = %v, want %v\na: %v\nb: %v", seed, got, want, slices.Collect(maps.Keys(ma)), slices.Collect(maps.Keys(mb)))
+			t.Fatalf("seed %d: Overlaps = %v, want %v\na: %v\nb: %v", seed, got, want, slices.SortedFunc(maps.Keys(ma), golden.CmpPrefix), slices.SortedFunc(maps.Keys(mb), golden.CmpPrefix))
 		}
 		if got := b.Overlaps(a, is4); got != want {
 			t.Fatalf("seed %d: Overlaps not symmetric", seed)
