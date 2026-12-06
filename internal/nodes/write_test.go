@@ -155,14 +155,15 @@ func TestNodeClone(t *testing.T) {
 			root.Insert(p, i)
 			pfxs = append(pfxs, p)
 		}
-		before := dump(root, is4)
+		before, beforeContents := dump(root, is4), contents(root, is4)
 
 		c := root.Clone(nil)
 		if got := dump(c, is4); got != before {
 			t.Fatalf("clone differs:\n%s\nwant:\n%s", got, before)
 		}
 
-		// change the clone heavily, the original must stay as it was
+		// change the clone heavily, the original must stay as it was, in
+		// structure and values: the updates store new values -i
 		for i, p := range pfxs {
 			if i%2 == 0 {
 				c.Delete(p)
@@ -172,6 +173,9 @@ func TestNodeClone(t *testing.T) {
 		}
 		if got := dump(root, is4); got != before {
 			t.Fatalf("original changed by changes to the clone")
+		}
+		if got := contents(root, is4); got != beforeContents {
+			t.Fatalf("values of the original changed by changes to the clone")
 		}
 		checkInvariants(t, c, is4)
 	}
