@@ -9,6 +9,8 @@ package bart
 //
 //	go test -run='^$' -fuzz='^FuzzTableOps$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzTableQueries$' -fuzztime=10m .
+//	go test -run='^$' -fuzz='^FuzzTableUnion$' -fuzztime=10m .
+//	go test -run='^$' -fuzz='^FuzzLiteAggregate$' -fuzztime=10m .
 //
 // The fuzz input is read as a stream of small instructions, see fuzzInput.
 // Most prefixes are made of a tiny pool of byte values, like the prefixes of
@@ -166,7 +168,7 @@ func goldGet(gold golden.Table[int], pfx netip.Prefix) (int, bool) {
 
 // fuzzCheck verifies the table against gold: sizes, content with values,
 // the invariants of every node and the canonical structure.
-func fuzzCheck(t *testing.T, what string, tbl *Table[int], gold golden.Table[int]) {
+func fuzzCheck[T comparable](t *testing.T, what string, tbl *Table[T], gold golden.Table[T]) {
 	t.Helper()
 
 	n4, n6 := 0, 0
@@ -200,7 +202,7 @@ func fuzzCheck(t *testing.T, what string, tbl *Table[int], gold golden.Table[int
 
 	// canonical: the same structure as a table built from scratch, here in
 	// reverse sorted order
-	fresh := new(Table[int])
+	fresh := new(Table[T])
 	flat := gold.FlatSorted()
 	for i := len(flat) - 1; i >= 0; i-- {
 		fresh.Insert(flat[i].Pfx, flat[i].Val)
@@ -488,6 +490,186 @@ func FuzzTableQueries(f *testing.F) {
 					t.Fatalf("OverlapsPrefix(%v) = %v, want %v", pfx, got, want)
 				}
 			}
+		}
+	})
+}
+
+// fuzzSnapshot is the structure and content of a table, to check later
+// that it hasn't changed.
+type fuzzSnapshot[T comparable] struct {
+	dump string
+	flat golden.TableSlice[T]
+}
+
+func snapshotOf[T comparable](tbl *Table[T]) fuzzSnapshot[T] {
+	return fuzzSnapshot[T]{tbl.dumpString(), tbl.flatSorted()}
+}
+
+func (s fuzzSnapshot[T]) check(t *testing.T, what string, tbl *Table[T]) {
+	t.Helper()
+	if got := tbl.dumpString(); got != s.dump {
+		t.Fatalf("%s: structure changed\n got:\n%s\nwant:\n%s", what, got, s.dump)
+	}
+	if got := tbl.flatSorted(); !slices.Equal(got, s.flat) {
+		t.Fatalf("%s: content changed\n got %v\nwant %v", what, got, s.flat)
+	}
+}
+
+// FuzzTableUnion builds two tables a and b and checks Overlaps, Overlaps4,
+// Overlaps6, Equal, UnionPersist and Union against the golden table. A mode
+// byte selects how b is made: independent of a, derived from a by
+// persistent updates (they share nodes), or from a clone of a by updates in
+// place. The values of b differ from those of a, so the tests see which
+// value wins. Neither a nor b may change, except a by the in-place Union,
+// which runs on a clone of a.
+func FuzzTableUnion(f *testing.F) {
+	for _, seed := range fuzzSeeds() {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in := newFuzzInput(data)
+
+		mode, ok1 := in.next()
+		cntA, ok2 := in.next()
+		if !ok1 || !ok2 {
+			return
+		}
+
+		a, goldA := new(Table[int]), golden.Table[int]{}
+		for i := range int(cntA % 32) {
+			pfx, ok := in.prefix()
+			if !ok {
+				return
+			}
+			a.Insert(pfx, i)
+			goldInsert(goldA, pfx, i)
+		}
+
+		var b *Table[int]
+		goldB := golden.Table[int]{}
+		switch mode % 3 {
+		case 0:
+			b = new(Table[int])
+		case 1:
+			b = a
+			maps.Copy(goldB, goldA)
+		default:
+			b = a.Clone()
+			maps.Copy(goldB, goldA)
+		}
+
+		cntB, ok := in.next()
+		if !ok {
+			return
+		}
+		for i := range int(cntB % 32) {
+			sub, ok1 := in.next()
+			pfx, ok2 := in.prefix()
+			if !ok1 || !ok2 {
+				return
+			}
+			val := 1000 + i
+			del := mode%3 != 0 && sub&1 == 1
+			switch {
+			case mode%3 == 1 && del:
+				b = b.DeletePersist(pfx)
+			case mode%3 == 1:
+				b = b.InsertPersist(pfx, val)
+			case del:
+				b.Delete(pfx)
+			default:
+				b.Insert(pfx, val)
+			}
+			if del {
+				goldDelete(goldB, pfx)
+			} else {
+				goldInsert(goldB, pfx, val)
+			}
+		}
+
+		snapA, snapB := snapshotOf(a), snapshotOf(b)
+
+		// Overlaps
+		split := func(g golden.Table[int], is4 bool) golden.Table[int] {
+			r := golden.Table[int]{}
+			for pfx, v := range g {
+				if pfx.Addr().Is4() == is4 {
+					r[pfx] = v
+				}
+			}
+			return r
+		}
+		if got, want := a.Overlaps(b), goldA.Overlaps(goldB); got != want {
+			t.Fatalf("Overlaps = %v, want %v", got, want)
+		}
+		if got, want := a.Overlaps4(b), split(goldA, true).Overlaps(split(goldB, true)); got != want {
+			t.Fatalf("Overlaps4 = %v, want %v", got, want)
+		}
+		if got, want := a.Overlaps6(b), split(goldA, false).Overlaps(split(goldB, false)); got != want {
+			t.Fatalf("Overlaps6 = %v, want %v", got, want)
+		}
+
+		// Equal, both ways
+		if got, want := a.Equal(b), maps.Equal(goldA, goldB); got != want || b.Equal(a) != want {
+			t.Fatalf("Equal = %v, want %v", got, want)
+		}
+
+		// the union: the values of b win
+		goldU := maps.Clone(goldA)
+		maps.Copy(goldU, goldB)
+
+		u := a.UnionPersist(b)
+		fuzzCheck(t, "UnionPersist", u, goldU)
+		if got, want := u.Equal(a), maps.Equal(goldU, goldA); got != want {
+			t.Fatalf("UnionPersist(..).Equal(a) = %v, want %v", got, want)
+		}
+
+		c := a.Clone()
+		c.Union(b)
+		fuzzCheck(t, "Union", c, goldU)
+
+		snapA.check(t, "a", a)
+		snapB.check(t, "b", b)
+	})
+}
+
+// FuzzLiteAggregate builds a Lite and checks AggregatePersist against
+// golden.Aggregate: content, invariants and canonical structure of the
+// result. The source must not change, and aggregating the result again
+// must change nothing.
+func FuzzLiteAggregate(f *testing.F) {
+	for _, seed := range fuzzSeeds() {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in := newFuzzInput(data)
+
+		cnt, ok := in.next()
+		if !ok {
+			return
+		}
+		lite, gold := new(Lite), golden.Table[struct{}]{}
+		for range int(cnt % 64) {
+			pfx, ok := in.prefix()
+			if !ok {
+				return
+			}
+			lite.Insert(pfx)
+			if pfx.IsValid() {
+				gold.Insert(pfx, struct{}{})
+			}
+		}
+		snap := snapshotOf(&lite.tbl)
+
+		agg := lite.AggregatePersist()
+		gold.Aggregate()
+		fuzzCheck(t, "AggregatePersist", &agg.tbl, gold)
+		snap.check(t, "source of AggregatePersist", &lite.tbl)
+
+		if again := agg.AggregatePersist(); again != agg {
+			t.Fatalf("aggregating an aggregated table changed it")
 		}
 	})
 }
