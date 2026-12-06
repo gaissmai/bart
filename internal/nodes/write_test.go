@@ -85,8 +85,13 @@ func TestFindNotFound(t *testing.T) {
 		pfx   string
 	}{
 		{"free slot", []string{"10.0.0.0/8"}, "192.168.0.0/16"},
-		{"missing table index", []string{"10.0.0.0/8"}, "10.0.0.0/9"},
-		{"jump does not cover", []string{"2001:db8::1/128", "2001:db8::2/128"}, "2001:db9::/32"},
+		// /7 ends in the root stride, its table index is free; a /9 would go
+		// on to the fringe in slot 10, the last case below
+		{"missing table index", []string{"10.0.0.0/8"}, "10.0.0.0/7"},
+		// the jump in slot 0x20 reaches depth 15, the /128 goes deeper but
+		// the skipped octets differ: db9 against db8
+		{"jump does not cover", []string{"2001:db8::1/128", "2001:db8::2/128"}, "2001:db9::1/128"},
+		// the /32 ends at depth 4, above the jump target at depth 15
 		{"pfx ends above jump target", []string{"2001:db8::1/128", "2001:db8::2/128"}, "2001:db8::/32"},
 		{"other leaf in slot", []string{"10.1.2.0/23"}, "10.1.4.0/23"},
 		{"fringe in slot, longer pfx", []string{"10.0.0.0/8", "10.1.0.0/16"}, "10.1.2.0/24"},
