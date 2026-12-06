@@ -29,6 +29,7 @@ reviews:
   path_filters:
     - '!**/testdata/**'
     - '!**/generate_*.go'
+    - '!**/*generated.go'
     - '!**/*.md'
   path_instructions: []
   abort_on_close: true
