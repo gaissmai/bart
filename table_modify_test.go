@@ -66,6 +66,65 @@ func TestTableModifyNoEmptyRoot(t *testing.T) {
 	}
 }
 
+// mustPanicWith fails if fn doesn't panic with the message want.
+func mustPanicWith(t *testing.T, name, want string, fn func()) {
+	t.Helper()
+	defer func() {
+		if got := recover(); got != want {
+			t.Errorf("%s: panic %v, want %q", name, got, want)
+		}
+	}()
+	fn()
+}
+
+// TestTableModifyReentrant: an in place update of the table in a Modify
+// callback panics, reads are allowed. After the panic the table is usable
+// again: the flag is reset.
+func TestTableModifyReentrant(t *testing.T) {
+	t.Parallel()
+	const want = "bart: Table updated in a Modify callback"
+	pfx, other := mpp("10.0.0.0/8"), mpp("192.168.0.0/16")
+
+	updates := map[string]func(tbl *Table[int]){
+		"Insert": func(tbl *Table[int]) { tbl.Insert(other, 2) },
+		"Delete": func(tbl *Table[int]) { tbl.Delete(other) },
+		"Modify": func(tbl *Table[int]) {
+			tbl.Modify(other, func(int, bool) (int, Op) { return 2, OpStore })
+		},
+		"Union": func(tbl *Table[int]) { tbl.Union(new(Table[int])) },
+	}
+	for name, update := range updates {
+		// an empty table, the case where Modify has no root yet
+		tbl := new(Table[int])
+		mustPanicWith(t, name, want, func() {
+			tbl.Modify(pfx, func(int, bool) (int, Op) {
+				update(tbl)
+				return 1, OpStore
+			})
+		})
+		if tbl.Size() != 0 {
+			t.Errorf("%s: size %d after the panic, want 0", name, tbl.Size())
+		}
+		tbl.Insert(pfx, 1) // usable again
+		if v, ok := tbl.Get(pfx); !ok || v != 1 {
+			t.Errorf("%s: Get after the panic = %d, %v, want 1, true", name, v, ok)
+		}
+	}
+
+	// reads in the callback are allowed
+	tbl := new(Table[int])
+	tbl.Insert(other, 2)
+	tbl.Modify(pfx, func(int, bool) (int, Op) {
+		if v, ok := tbl.Get(other); !ok || v != 2 || tbl.Size() != 1 || !tbl.Contains(mpa("192.168.1.1")) {
+			t.Error("read in the callback failed")
+		}
+		return 1, OpStore
+	})
+	if tbl.Size() != 2 {
+		t.Errorf("size %d, want 2", tbl.Size())
+	}
+}
+
 // TestTableModifyOps checks the four outcomes and the return values.
 func TestTableModifyOps(t *testing.T) {
 	t.Parallel()

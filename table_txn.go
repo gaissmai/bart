@@ -91,6 +91,9 @@ type Txn[T any] struct {
 	size6 int
 
 	w *nodes.TxnWriter[T]
+
+	// set while Modify runs its callback, see mustBeWritable
+	inModify bool
 }
 
 // Txn starts a transaction on t, see [Txn].
@@ -109,7 +112,7 @@ func (t *Table[T]) Txn() *Txn[T] {
 // Commit ends the transaction and returns the new table. Any further use of
 // the transaction panics: its nodes now belong to the returned table.
 func (tx *Txn[T]) Commit() *Table[T] {
-	tx.mustBeOpen()
+	tx.mustBeWritable()
 	tx.w.Close()
 	tx.w = nil
 	return &Table[T]{root4: tx.root4, root6: tx.root6, size4: tx.size4, size6: tx.size6}
@@ -117,7 +120,7 @@ func (tx *Txn[T]) Commit() *Table[T] {
 
 // Insert adds or updates pfx with value val, see [Table.Insert].
 func (tx *Txn[T]) Insert(pfx netip.Prefix, val T) {
-	tx.mustBeOpen()
+	tx.mustBeWritable()
 	if !pfx.IsValid() {
 		return
 	}
@@ -134,7 +137,7 @@ func (tx *Txn[T]) Insert(pfx netip.Prefix, val T) {
 
 // Delete removes the exact prefix pfx, see [Table.Delete].
 func (tx *Txn[T]) Delete(pfx netip.Prefix) {
-	tx.mustBeOpen()
+	tx.mustBeWritable()
 	if !pfx.IsValid() {
 		return
 	}
@@ -160,11 +163,14 @@ func (tx *Txn[T]) Delete(pfx netip.Prefix) {
 // Modify reads, changes or deletes the value of pfx in one descent, see
 // [Table.Modify] for the callback.
 //
+// cb must not change the transaction: Insert, Delete, Modify, Union or
+// Commit on tx in cb panics, reads are allowed.
+//
 // As with [Table.ModifyPersist], the callback gets the stored value
 // itself, which may still be shared with the table the transaction started
 // from: don't change data it points to, return a new value instead.
 func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
-	tx.mustBeOpen()
+	tx.mustBeWritable()
 	if !pfx.IsValid() {
 		return val, false
 	}
@@ -179,7 +185,7 @@ func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (
 		(*rp).Find(pfx, &f)
 		old, found = f.Value()
 	}
-	newVal, op := cb(old, found)
+	newVal, op := tx.callModify(cb, old, found)
 
 	switch op {
 	case OpKeep:
@@ -216,7 +222,7 @@ func (tx *Txn[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (
 // [Table.Union]. o may be the table the transaction started from or any
 // other table; it isn't changed.
 func (tx *Txn[T]) Union(o *Table[T]) {
-	tx.mustBeOpen()
+	tx.mustBeWritable()
 	for pfx, val := range o.All() {
 		tx.Insert(pfx, val)
 	}
@@ -287,6 +293,25 @@ func (tx *Txn[T]) sizeAdd(is4 bool, delta int) {
 	} else {
 		tx.size6 += delta
 	}
+}
+
+// mustBeWritable is mustBeOpen for the methods that change the
+// transaction or end it. It also panics in a Modify callback: Modify
+// changes the trie at the position it found before the callback, a change
+// in between would make that position stale.
+func (tx *Txn[T]) mustBeWritable() {
+	tx.mustBeOpen()
+	if tx.inModify {
+		panic("bart: Txn updated in a Modify callback")
+	}
+}
+
+// callModify calls the Modify callback cb, a change of tx in cb panics,
+// see mustBeWritable. The flag is reset also if cb panics.
+func (tx *Txn[T]) callModify(cb func(old T, found bool) (T, Op), old T, found bool) (T, Op) {
+	tx.inModify = true
+	defer func() { tx.inModify = false }()
+	return cb(old, found)
 }
 
 // mustBeOpen panics after Commit, on a copy by value and on a Txn that

@@ -17,6 +17,56 @@ import (
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
+// TestTxnModifyReentrant: a change of the transaction in a Modify
+// callback panics, reads are allowed. Without the check, an Insert in the
+// callback on an empty transaction was lost: Modify stored with the
+// position it had found before. After the panic the flag is reset.
+func TestTxnModifyReentrant(t *testing.T) {
+	t.Parallel()
+	const want = "bart: Txn updated in a Modify callback"
+	pfx, other := mpp("10.0.0.0/8"), mpp("192.168.0.0/16")
+
+	updates := map[string]func(tx *Txn[int]){
+		"Insert": func(tx *Txn[int]) { tx.Insert(other, 2) },
+		"Delete": func(tx *Txn[int]) { tx.Delete(other) },
+		"Modify": func(tx *Txn[int]) {
+			tx.Modify(other, func(int, bool) (int, Op) { return 2, OpStore })
+		},
+		"Union":  func(tx *Txn[int]) { tx.Union(new(Table[int])) },
+		"Commit": func(tx *Txn[int]) { tx.Commit() },
+	}
+	for name, update := range updates {
+		tx := new(Table[int]).Txn()
+		mustPanicWith(t, name, want, func() {
+			tx.Modify(pfx, func(int, bool) (int, Op) {
+				update(tx)
+				return 1, OpStore
+			})
+		})
+		if tx.Size() != 0 {
+			t.Errorf("%s: size %d after the panic, want 0", name, tx.Size())
+		}
+		tx.Insert(pfx, 1) // usable again
+		if got := tx.Commit(); got.Size() != 1 {
+			t.Errorf("%s: committed size %d, want 1", name, got.Size())
+		}
+	}
+
+	// reads in the callback are allowed
+	base := new(Table[int])
+	base.Insert(other, 2)
+	tx := base.Txn()
+	tx.Modify(pfx, func(int, bool) (int, Op) {
+		if v, ok := tx.Get(other); !ok || v != 2 || tx.Size() != 1 || !tx.Contains(mpa("192.168.1.1")) {
+			t.Error("read in the callback failed")
+		}
+		return 1, OpStore
+	})
+	if got := tx.Commit(); got.Size() != 2 {
+		t.Errorf("committed size %d, want 2", got.Size())
+	}
+}
+
 // TestTxnRandom runs random transactions against a model: the base table
 // stays unchanged, reads in the transaction see its state, the committed
 // table matches the model and is canonical.

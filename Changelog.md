@@ -28,6 +28,11 @@
   `Lite` that was copied by value panic now, instead of silently changing
   the nodes of the original too. A `Txn` panics on any use of a copy. See
   "Copies" in the documentation of `Table` and `Txn`.
+- An update of the table or transaction from inside a `Modify` callback
+  (`Insert`, `Delete`, `Modify`, `Union`, and `Commit` for a `Txn`)
+  panics now. Before, it could lose the entry or corrupt the trie, because
+  `Modify` stored at the position it had found before the callback. Reads
+  in the callback stay allowed.
 
 ### Breaking changes in `bart.Table` (and `bart.Fast`)
 

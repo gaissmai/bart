@@ -142,12 +142,22 @@ type Table[T any] struct {
 	// the number of prefixes in the routing table
 	size4 int
 	size6 int
+
+	// set while Modify runs its callback, see copyCheck
+	inModify bool
 }
 
 // copyCheck panics if t is a copy by value of a Table that was updated in
 // place before, see Copies in [Table]. The first in place update stores
 // the address of t, later ones compare it.
+//
+// It also panics on an in place update from a Modify callback: Modify
+// changes the table at the position it found before the callback, an
+// update in between would make that position stale.
 func (t *Table[T]) copyCheck() {
+	if t.inModify {
+		panic("bart: Table updated in a Modify callback")
+	}
 	if t.self == nil {
 		t.self = t
 	} else if t.self != t {
@@ -306,7 +316,8 @@ func (op Op) String() string {
 // result. ModifyPersist uses OpKeep to return the receiver without copying
 // anything.
 //
-// cb must not modify the table. Any other Op than the three above panics.
+// cb must not modify the table: Insert, Delete, Modify or Union on t in
+// cb panics, reads are allowed. Any other Op than the three above panics.
 //
 // The prefix is canonicalized using pfx.Masked().
 func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
@@ -331,7 +342,7 @@ func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) 
 		old, found = f.Value()
 	}
 
-	newVal, op := cb(old, found)
+	newVal, op := t.callModify(cb, old, found)
 
 	switch op {
 	case OpKeep:
@@ -364,6 +375,14 @@ func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) 
 	default:
 		panic(fmt.Sprintf("bart: Modify callback returned invalid %v", op))
 	}
+}
+
+// callModify calls the Modify callback cb, an in place update of t in cb
+// panics, see copyCheck. The flag is reset also if cb panics.
+func (t *Table[T]) callModify(cb func(old T, found bool) (T, Op), old T, found bool) (T, Op) {
+	t.inModify = true
+	defer func() { t.inModify = false }()
+	return cb(old, found)
 }
 
 // InsertPersist is like Insert, but t isn't changed: it returns a new table
