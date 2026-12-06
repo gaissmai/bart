@@ -797,7 +797,10 @@ func BenchmarkFprint(b *testing.B) {
 // #####################################################
 
 // BenchmarkEqual: two independently built equal tables, and two versions
-// of one table that differ by one update and share all other nodes.
+// of one table that share all nodes except the paths of two updates. The
+// second version replaces one route by an unrouted prefix of the same IP
+// version, so that the sizes stay equal: with a different size Equal
+// would return at once, without comparing a node.
 func BenchmarkEqual(b *testing.B) {
 	routes := tier1All()
 	for _, impl := range benchImpls {
@@ -808,7 +811,15 @@ func BenchmarkEqual(b *testing.B) {
 			}
 		})
 
-		v := x.deletePersist(routes[1000])
+		gone := routes[1000]
+		unrouted := mpp("192.0.2.0/24")
+		if gone.Addr().Is6() {
+			unrouted = mpp("2001:db8::/32")
+		}
+		v := x.deletePersist(gone).insertPersist(unrouted)
+		if v.all() != x.all() || v.equal(x) {
+			b.Fatal("EqualVersions: the versions must differ with equal sizes")
+		}
 		b.Run("op=EqualVersions/impl="+impl.name, func(b *testing.B) {
 			for b.Loop() {
 				_ = x.equal(v)
