@@ -37,20 +37,52 @@ import (
 //
 // A Txn must only be used by one goroutine. Commit returns the new table
 // and ends the transaction; any further use panics. To discard a
-// transaction, just drop it. A Txn must not be copied by value, a copy
-// panics on first use: original and copy would share writable nodes but
-// count prefixes separately.
+// transaction, just drop it. A Txn must not be copied by value, see Copies
+// below.
 //
 // Values are not copied: the committed table shares them with the table
 // the transaction started from. If T is or contains a pointer, slice or
 // map, never change a value from either table in place, also not the old
 // value in a Modify callback; store a new value instead. See Persistent
 // updates in [Table].
+//
+// # Copies
+//
+// A Txn is used through the pointer that [Table.Txn] returns and must not
+// be copied by value. Original and copy would share the nodes the
+// transaction owns and change them in place, but count the prefixes
+// separately: after a commit the size of the table could be wrong.
+//
+// Two checks catch copies:
+//
+//   - At compile time, go vet's copylocks check reports a copy, because a
+//     Txn contains a zero-length sync.Mutex array, as Table does.
+//   - At run time, every method panics on a copy, see below.
+//
+// For the run time check, Table.Txn stores the address of the new Txn in
+// the Txn itself, and every method compares it with its receiver. A copy
+// by value copies that field too, but lies at another address, so in a
+// method called on the copy the stored address doesn't match:
+//
+//	original  at 0xc000100000, stored 0xc000100000: equal, ok
+//	copy      at 0xc000200000, stored 0xc000100000: different, panic
+//
+// The original stays usable, only the copy is blocked. The zero value, a
+// Txn not created by Table.Txn, has no address stored and panics the same
+// way; it would have no writer anyway. The check costs one comparison of
+// two pointers per method call. The address is stable: Table.Txn returns
+// a pointer, the Txn lives on the heap, and Go doesn't move heap objects.
+//
+// The run time check sees what go vet doesn't, e.g. copies made with
+// reflect. It reports the use of a copy, not the copying itself; and a
+// copy written back to the address of the original passes it. The same
+// technique protects strings.Builder in the standard library.
 type Txn[T any] struct {
 	// used by -copylocks checker from `go vet`, as in Table
 	_ [0]sync.Mutex
 
-	// set by Table.Txn, a copy by value doesn't match, see mustBeOpen
+	// the address of this Txn, set by Table.Txn; a copy by value carries
+	// the address of the original, see Copies and mustBeOpen
 	self *Txn[T]
 
 	root4 *nodes.Node[T]
