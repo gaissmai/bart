@@ -171,14 +171,22 @@ func TestNodeClone(t *testing.T) {
 		checkInvariants(t, c, is4)
 	}
 
-	// values are cloned with cloneFn: a fringe, a leaf and a table prefix
+	// values are cloned with cloneFn: a fringe, a leaf and a table prefix,
+	// the fringe and the leaf in different root slots, else slot 10 would
+	// become a node and neither would stay a fringe or a leaf
 	root := new(Node[cloneVal])
 	one := 1
-	root.Insert(mpp("10.0.0.0/8"), cloneVal{&one})  // fringe in the root
-	root.Insert(mpp("10.1.2.0/23"), cloneVal{&one}) // leaf
+	root.Insert(mpp("192.0.0.0/8"), cloneVal{&one}) // fringe in root slot 192
+	root.Insert(mpp("10.1.2.0/23"), cloneVal{&one}) // leaf in root slot 10
 	root.Insert(mpp("0.0.0.0/0"), cloneVal{&one})   // root prefix table
+	if _, ok := root.Children.MustGet(192).(*Fringe[cloneVal]); !ok {
+		t.Fatalf("fixture: root slot 192 is %T, want a fringe", root.Children.MustGet(192))
+	}
+	if _, ok := root.Children.MustGet(10).(*Leaf[cloneVal]); !ok {
+		t.Fatalf("fixture: root slot 10 is %T, want a leaf", root.Children.MustGet(10))
+	}
 	c := root.Clone(func(v cloneVal) cloneVal { return v.Clone() })
-	for _, p := range []string{"10.0.0.0/8", "10.1.2.0/23", "0.0.0.0/0"} {
+	for _, p := range []string{"192.0.0.0/8", "10.1.2.0/23", "0.0.0.0/0"} {
 		v, _ := c.Get(mpp(p))
 		*v.p = 42
 	}
