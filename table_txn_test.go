@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"net/netip"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -110,6 +111,25 @@ func TestTxnRandom(t *testing.T) {
 			tbl = next
 		}
 	}
+}
+
+// TestTxnCopyPanics: a Txn copied by value panics on first use, original
+// and copy would share writable nodes but count separately. The copy is
+// made with reflect, go vet's copylocks check would report a plain one.
+func TestTxnCopyPanics(t *testing.T) {
+	t.Parallel()
+	tx := new(Table[int]).Txn()
+	tx.Insert(mpp("10.0.0.0/8"), 1)
+
+	cp := new(Txn[int])
+	reflect.ValueOf(cp).Elem().Set(reflect.ValueOf(tx).Elem())
+
+	defer func() {
+		if recover() == nil {
+			t.Error("use of a copied Txn did not panic")
+		}
+	}()
+	cp.Insert(mpp("10.1.0.0/16"), 2)
 }
 
 func TestTxnUseAfterCommit(t *testing.T) {

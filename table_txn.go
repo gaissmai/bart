@@ -36,7 +36,9 @@ import (
 //
 // A Txn must only be used by one goroutine. Commit returns the new table
 // and ends the transaction; any further use panics. To discard a
-// transaction, just drop it.
+// transaction, just drop it. A Txn must not be copied by value, a copy
+// panics on first use: original and copy would share writable nodes but
+// count prefixes separately.
 //
 // Values are not copied: the committed table shares them with the table
 // the transaction started from. If T is or contains a pointer, slice or
@@ -44,6 +46,9 @@ import (
 // value in a Modify callback; store a new value instead. See Persistent
 // updates in [Table].
 type Txn[T any] struct {
+	_    noCopy  // go vet copylocks reports copies
+	self *Txn[T] // set by Table.Txn, a copy by value doesn't match
+
 	root4 *nodes.Node[T]
 	root6 *nodes.Node[T]
 	size4 int
@@ -54,13 +59,15 @@ type Txn[T any] struct {
 
 // Txn starts a transaction on t, see [Txn].
 func (t *Table[T]) Txn() *Txn[T] {
-	return &Txn[T]{
+	tx := &Txn[T]{
 		root4: t.root4,
 		root6: t.root6,
 		size4: t.size4,
 		size6: t.size6,
 		w:     nodes.NewTxnWriter[T](),
 	}
+	tx.self = tx
+	return tx
 }
 
 // Commit ends the transaction and returns the new table. Any further use of
@@ -246,9 +253,19 @@ func (tx *Txn[T]) sizeAdd(is4 bool, delta int) {
 	}
 }
 
-// mustBeOpen panics after Commit.
+// mustBeOpen panics after Commit and on a copy by value.
 func (tx *Txn[T]) mustBeOpen() {
+	if tx.self != tx {
+		panic("bart: Txn copied by value")
+	}
 	if tx.w == nil {
 		panic("bart: Txn used after Commit")
 	}
 }
+
+// noCopy makes go vet's copylocks check report copies of a struct that
+// embeds it. Lock and Unlock are never called.
+type noCopy struct{}
+
+func (*noCopy) Lock()   {}
+func (*noCopy) Unlock() {}
