@@ -35,6 +35,37 @@ func TestTableGet(t *testing.T) {
 	}
 }
 
+// TestTableModifyNoEmptyRoot: on a table without a root, Modify installs a
+// root only for a store, and only after the callback has returned. The
+// callback sees the table unchanged; a callback that panics, keeps or
+// deletes leaves no empty root behind.
+func TestTableModifyNoEmptyRoot(t *testing.T) {
+	t.Parallel()
+	pfx := mpp("10.0.0.0/8")
+
+	for _, op := range []Op{OpKeep, OpDelete, OpStore} {
+		tbl := new(Table[int])
+		tbl.Modify(pfx, func(int, bool) (int, Op) {
+			if tbl.root4 != nil {
+				t.Errorf("%v: root installed before the callback returned", op)
+			}
+			return 1, op
+		})
+		if gotRoot := tbl.root4 != nil; gotRoot != (op == OpStore) {
+			t.Errorf("%v: root installed %v, want %v", op, gotRoot, op == OpStore)
+		}
+	}
+
+	tbl := new(Table[int])
+	func() {
+		defer func() { _ = recover() }()
+		tbl.Modify(pfx, func(int, bool) (int, Op) { panic("cb") })
+	}()
+	if tbl.root4 != nil {
+		t.Error("panicking callback: empty root left behind")
+	}
+}
+
 // TestTableModifyOps checks the four outcomes and the return values.
 func TestTableModifyOps(t *testing.T) {
 	t.Parallel()

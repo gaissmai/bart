@@ -318,43 +318,52 @@ func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) 
 	is4 := pfx.Addr().Is4()
 
 	rp := t.rootPtr(is4)
-	if *rp == nil {
-		*rp = new(nodes.Node[T])
-	}
 
 	// One descent: Find records where pfx is, or where the search ended,
-	// and the path; Store and Delete continue from there.
+	// and the path; Store and Delete continue from there. Without a root
+	// there is nothing to find. The table stays unchanged until cb has
+	// returned, a root is installed only for a store.
 	var f nodes.Found[T]
-	(*rp).Find(pfx, &f)
-	old, found := f.Value()
+	var old T
+	var found bool
+	if *rp != nil {
+		(*rp).Find(pfx, &f)
+		old, found = f.Value()
+	}
 
 	newVal, op := cb(old, found)
 
 	switch op {
 	case OpKeep:
-		val, exists = old, found
+		return old, found
 
 	case OpStore:
-		if !f.Store(newVal) {
+		var existed bool
+		if *rp == nil {
+			*rp = new(nodes.Node[T])
+			existed = (*rp).Insert(pfx, newVal)
+		} else {
+			existed = f.Store(newVal)
+		}
+		if !existed {
 			t.sizeAdd(is4, 1)
 		}
-		val, exists = newVal, true
+		return newVal, true
 
 	case OpDelete:
 		if found {
 			f.Delete()
+			// release an empty root, as Delete does
+			if (*rp).IsEmpty() {
+				*rp = nil
+			}
 			t.sizeAdd(is4, -1)
 		}
+		return val, false
 
 	default:
 		panic(fmt.Sprintf("bart: Modify callback returned invalid %v", op))
 	}
-
-	// release an empty root, as Delete does
-	if (*rp).IsEmpty() {
-		*rp = nil
-	}
-	return val, exists
 }
 
 // InsertPersist is like Insert, but t isn't changed: it returns a new table
