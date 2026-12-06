@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,9 @@ import (
 //	CALL  github.com/gaissmai/bart/internal/sparse.(*Array256[...]).InsertAt(SB)
 //
 // Every TEXT line starts a function, every CALL inside it is a call that
-// was not inlined. Two rules:
+// was not inlined. An indirect call, through a register (a closure, a
+// method value, an interface method, a dictionary of generic code), has
+// no symbol; it appears as "indirect CX". Two rules:
 //
 //  1. No function calls the small helper packages bitset, sparse, art,
 //     lpm and allot, except the calls in allowedCalls with their reason.
@@ -38,7 +41,8 @@ import (
 //     stack growth), math/bits (the POPCNT fallback for GOAMD64=v1) and
 //     netip.Prefix.Contains for the leaf check (too complex to inline, an
 //     inlined replacement was measured and brought nothing, see
-//     Table.Contains): the whole trie walk is inlined into them.
+//     Table.Contains): the whole trie walk is inlined into them. An
+//     indirect call is never allowed there.
 func TestInlinedHotPath(t *testing.T) {
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		t.Skipf("the inlining is only verified on amd64 and arm64, not on %s", runtime.GOARCH)
@@ -95,6 +99,27 @@ func TestInlinedHotPath(t *testing.T) {
 	}
 }
 
+// TestParseCalls: direct calls with short names, indirect calls with
+// their operand.
+func TestParseCalls(t *testing.T) {
+	t.Parallel()
+	asm := strings.Join([]string{
+		"\tTEXT\tgithub.com/gaissmai/bart.(*Table[go.shape.int]).Lookup(SB), ABIInternal, $40-48",
+		"\t0x0010 00016 (table.go:1)\tCALL\tgithub.com/gaissmai/bart/internal/sparse.(*Array256[go.shape.struct {}]).InsertAt(SB)",
+		"\t0x0020 00032 (table.go:2)\tCALL\tCX",
+		"\t0x0030 00048 (table.go:3)\tCALL\t(R2)",
+		"\tTEXT\tgithub.com/gaissmai/bart.(*Lite).Insert(SB), ABIInternal, $0-0",
+	}, "\n")
+	calls := parseCalls(asm)
+	want := []string{"sparse.(*Array256).InsertAt", "indirect CX", "indirect (R2)"}
+	if got := calls["bart.(*Table).Lookup"]; !slices.Equal(got, want) {
+		t.Errorf("Lookup calls %q, want %q", got, want)
+	}
+	if got, ok := calls["bart.(*Lite).Insert"]; !ok || len(got) != 0 {
+		t.Errorf("Insert calls %q, %v, want none, true", got, ok)
+	}
+}
+
 // allowedCalls are the calls into the helper packages that may stay real
 // calls, with the reason.
 var allowedCalls = map[string]struct {
@@ -130,10 +155,13 @@ var hotFuncs = []string{
 
 // parseCalls maps every function of the assembly to the functions it
 // calls, both with short names: without the module path and without the
-// generic type arguments, e.g. sparse.(*Array256).InsertAt.
+// generic type arguments, e.g. sparse.(*Array256).InsertAt. An indirect
+// call is recorded as "indirect" and its operand, e.g. "indirect CX" on
+// amd64 or "indirect (R2)" on arm64.
 func parseCalls(asm string) map[string][]string {
 	text := regexp.MustCompile(`\tTEXT\t(.*?)\(SB\)`)
-	call := regexp.MustCompile(`\tCALL\t(.*?)\(SB\)`)
+	call := regexp.MustCompile(`\tCALL\t(.*?)\(SB\)`) // symbols may contain spaces
+	indirect := regexp.MustCompile(`\tCALL\t(\S+)`)
 
 	calls := map[string][]string{}
 	caller := ""
@@ -147,8 +175,13 @@ func parseCalls(asm string) map[string][]string {
 			}
 			continue
 		}
-		if m := call.FindStringSubmatch(line); m != nil && caller != "" {
+		if caller == "" {
+			continue
+		}
+		if m := call.FindStringSubmatch(line); m != nil {
 			calls[caller] = append(calls[caller], shortName(m[1]))
+		} else if m := indirect.FindStringSubmatch(line); m != nil {
+			calls[caller] = append(calls[caller], "indirect "+m[1])
 		}
 	}
 	return calls
