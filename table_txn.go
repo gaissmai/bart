@@ -6,6 +6,7 @@ package bart
 import (
 	"fmt"
 	"net/netip"
+	"sync"
 
 	"github.com/gaissmai/bart/internal/nodes"
 )
@@ -46,8 +47,11 @@ import (
 // value in a Modify callback; store a new value instead. See Persistent
 // updates in [Table].
 type Txn[T any] struct {
-	_    noCopy  // go vet copylocks reports copies
-	self *Txn[T] // set by Table.Txn, a copy by value doesn't match
+	// used by -copylocks checker from `go vet`, as in Table
+	_ [0]sync.Mutex
+
+	// set by Table.Txn, a copy by value doesn't match, see mustBeOpen
+	self *Txn[T]
 
 	root4 *nodes.Node[T]
 	root6 *nodes.Node[T]
@@ -263,10 +267,3 @@ func (tx *Txn[T]) mustBeOpen() {
 		panic("bart: Txn used after Commit")
 	}
 }
-
-// noCopy makes go vet's copylocks check report copies of a struct that
-// embeds it. Lock and Unlock are never called.
-type noCopy struct{}
-
-func (*noCopy) Lock()   {}
-func (*noCopy) Unlock() {}
