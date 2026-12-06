@@ -180,8 +180,9 @@ func TestReadEqual(t *testing.T) {
 		is4 := seed%2 == 0
 		a, m := randTrie(r, is4, 200)
 
-		// b: the same prefixes in another order
-		pfxs := slices.Collect(maps.Keys(m))
+		// b: the same prefixes in another order; sorted first, the map order
+		// is random, so that the seed reproduces the order and pfxs[0]
+		pfxs := slices.SortedFunc(maps.Keys(m), golden.CmpPrefix)
 		r.Shuffle(len(pfxs), func(i, j int) { pfxs[i], pfxs[j] = pfxs[j], pfxs[i] })
 		b := new(Node[int])
 		for _, p := range pfxs {

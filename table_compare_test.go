@@ -15,9 +15,10 @@ import (
 )
 
 // tableFromModel builds a table from the model, the prefixes inserted in
-// a random order.
+// a random order. They are sorted first, the map order is random, so that
+// the seed of prng reproduces the insert order.
 func tableFromModel(prng *rand.Rand, model map[netip.Prefix]int) *Table[int] {
-	pfxs := slices.Collect(maps.Keys(model))
+	pfxs := slices.SortedFunc(maps.Keys(model), golden.CmpPrefix)
 	prng.Shuffle(len(pfxs), func(i, j int) { pfxs[i], pfxs[j] = pfxs[j], pfxs[i] })
 	tbl := new(Table[int])
 	for _, p := range pfxs {
@@ -68,8 +69,8 @@ func TestTableEqual(t *testing.T) {
 			t.Fatalf("seed %d: not equal to itself or its clone", seed)
 		}
 
-		// a changed value
-		p := slices.Collect(maps.Keys(model))[0]
+		// a changed value, the first prefix in sorted order: reproducible
+		p := slices.MinFunc(slices.Collect(maps.Keys(model)), golden.CmpPrefix)
 		c := b.InsertPersist(p, -1)
 		if a.Equal(c) || c.Equal(a) {
 			t.Fatalf("seed %d: changed value, Equal true", seed)
