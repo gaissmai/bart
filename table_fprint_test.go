@@ -8,6 +8,7 @@ import (
 	"io"
 	"iter"
 	"net/netip"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/oracle"
@@ -159,6 +160,35 @@ IPv6 (5 prefixes)
 	if err := tbl.Fprint(failWriter{errFail}); !errors.Is(err, errFail) {
 		t.Errorf("Fprint error = %v, want %v", err, errFail)
 	}
+}
+
+// TestTableFprintStopsAfterError: after a failed write Fprint formats no
+// more values and builds no further tree. The values count their String
+// calls; the table is large enough for several blocks of output.
+func TestTableFprintStopsAfterError(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int64
+	tbl := new(Table[countingStringer])
+	routes := tier1.routes4()[:20_000] // a few 64 KiB blocks of output
+	for _, pfx := range routes {
+		tbl.Insert(pfx, countingStringer{&calls})
+	}
+	tbl.Insert(mpp("2001:db8::/32"), countingStringer{&calls})
+
+	if err := tbl.Fprint(failWriter{errors.New("write failed")}); err == nil {
+		t.Fatal("Fprint returned no error")
+	}
+	if n := calls.Load(); n >= int64(len(routes)) {
+		t.Errorf("Fprint formatted %d of %d values after the first failed write", n, len(routes)+1)
+	}
+}
+
+// countingStringer counts how often it is formatted.
+type countingStringer struct{ calls *atomic.Int64 }
+
+func (c countingStringer) String() string {
+	c.calls.Add(1)
+	return "x"
 }
 
 type failWriter struct{ err error }

@@ -54,6 +54,9 @@ func (t *Table[T]) Fprint(w io.Writer) error {
 		if x.size == 0 {
 			continue
 		}
+		if ew.err != nil {
+			break // w failed, don't build the next tree
+		}
 		noun := "prefixes"
 		if x.size == 1 {
 			noun = "prefix"
@@ -120,7 +123,9 @@ func fprintTree[T any](w io.Writer, seq iter.Seq2[netip.Prefix, T], size int) {
 		buf = append(buf, '\n')
 
 		if len(buf) >= flushSize {
-			_, _ = w.Write(buf) // errors are kept by the errWriter
+			if _, err := w.Write(buf); err != nil {
+				return // the errWriter keeps the error for Fprint
+			}
 			buf = buf[:0]
 		}
 
