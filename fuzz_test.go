@@ -19,6 +19,7 @@ package bart
 // switches to raw bytes instead.
 
 import (
+	"fmt"
 	"maps"
 	"net/netip"
 	"slices"
@@ -232,19 +233,166 @@ func fuzzModify(t *testing.T, gold golden.Table[int], pfx netip.Prefix, val int,
 	}
 }
 
-// fuzzSeeds are a few inputs that build nested prefixes on stride borders,
-// so the fuzzer doesn't start from nothing.
-func fuzzSeeds() [][]byte {
+// The seeds are built with the encoders below, so they stay aligned with
+// the format of fuzzInput. encPfx and encAddr write the address bytes as
+// they are: right for raw mode, and for pool 0 ({0, 1, 2, 3}) if all
+// octets are 0..3, since pool 0 maps those bytes to themselves.
+
+// encPfx encodes the prefix s for fuzzInput.prefix.
+func encPfx(s string) []byte {
+	pfx := netip.MustParsePrefix(s)
+	a := pfx.Addr().AsSlice()
+	flags := byte(0)
+	if pfx.Addr().Is6() {
+		flags = 0x80
+	}
+	n := min(len(a), pfx.Bits()/8+1)
+	return append([]byte{flags, byte(pfx.Bits())}, a[:n]...)
+}
+
+// encInvalidPfx encodes an invalid prefix: length maxBits+1.
+func encInvalidPfx(is6 bool) []byte {
+	if is6 {
+		return append([]byte{0x80, 129}, make([]byte, 16)...)
+	}
+	return append([]byte{0, 33}, make([]byte, 4)...)
+}
+
+// encAddr encodes the address s for fuzzInput.addr.
+func encAddr(s string) []byte {
+	a := netip.MustParseAddr(s)
+	flags := byte(0)
+	if a.Is6() {
+		flags = 0x80
+	}
+	return append([]byte{flags}, a.AsSlice()...)
+}
+
+// seed concatenates the parts of a fuzz input.
+func seed(parts ...[]byte) []byte {
+	return slices.Concat(parts...)
+}
+
+// The instruction bytes of FuzzTableOps, see there.
+const (
+	opsInsert byte = iota
+	opsDelete
+	opsInsertPersist
+	opsDeletePersist
+	opsModify
+	opsModifyPersist
+	opsTxn
+	opsClone
+)
+
+// The sub-instruction bytes of a transaction in FuzzTableOps: sub%3
+// selects the update, for Modify sub>>2 selects the Op.
+const (
+	txnInsert         byte = 0
+	txnDelete         byte = 1
+	txnModifyKeep     byte = 2 // 2>>2 = 0, OpKeep
+	txnModifyStore    byte = 5 // 5>>2 = 1, OpStore
+	txnModifyDelete   byte = 8 // 8>>2 = 2, OpDelete
+	selKeep, selStore      = byte(OpKeep), byte(OpStore)
+	selDelete              = byte(OpDelete)
+)
+
+// fuzzOpsSeeds are inputs for FuzzTableOps with nested prefixes on stride
+// borders, so the fuzzer doesn't start from nothing. Together they reach
+// every instruction, every Op of Modify and of the transaction, both IP
+// versions and an invalid prefix, see TestFuzzOpsSeeds.
+func fuzzOpsSeeds() [][]byte {
+	b := func(v ...byte) []byte { return v }
 	return [][]byte{
 		{},
-		// pool 0: insert 0.0.0.0/8, 0.1.0.0/16, persist 0.1.2.0/24, delete /16
-		{0, 0, 0, 8, 0, 0, 0, 16, 0, 1, 2, 0, 24, 0, 1, 2, 1, 0, 16, 0, 1},
-		// raw: IPv4 and IPv6 mixed, a transaction with three updates
-		{1, 0, 0, 16, 10, 0, 6, 0x80, 48, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 3,
-			0, 0, 24, 10, 1, 2, 1, 0, 25, 10, 1, 2, 128, 0, 0, 0x80, 64, 0x20, 0x01, 0x0d, 0xb8, 0, 1, 0, 0, 0},
-		// pool 1: deep IPv6 prefixes, clone, modify, invalid length
-		{2, 2, 0x80, 120, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 7, 0x80, 128,
-			1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 4, 0, 33, 1, 2, 3, 4, 1},
+		// pool 0: nested IPv4 prefixes, persistent versions, Modify with
+		// all three Ops, Clone
+		seed(b(0),
+			b(opsInsert), encPfx("0.0.0.0/8"),
+			b(opsInsert), encPfx("0.1.0.0/16"),
+			b(opsInsertPersist), encPfx("0.1.2.0/24"),
+			b(opsDeletePersist), encPfx("0.1.0.0/16"),
+			b(opsModify), encPfx("0.1.2.0/24"), b(selKeep),
+			b(opsModifyPersist), encPfx("0.1.3.0/24"), b(selStore),
+			b(opsModify), encPfx("0.1.2.0/24"), b(selDelete),
+			b(opsModify), encPfx("0.2.0.0/16"), b(selStore),
+			b(opsModifyPersist), encPfx("0.2.0.0/16"), b(selKeep),
+			b(opsDelete), encPfx("0.0.0.0/8"),
+			b(opsClone), encPfx("0.1.3.128/25"),
+		),
+		// raw: IPv4 and IPv6 mixed, a transaction with all its updates
+		seed(b(1),
+			b(opsInsert), encPfx("10.0.0.0/16"),
+			b(opsInsert), encPfx("2001:db8::/48"),
+			b(opsTxn), encPfx("10.1.2.0/24"), b(4), // 4%8+1 = 5 updates
+			b(txnInsert),
+			encPfx("10.1.2.128/25"), b(txnModifyStore),
+			encPfx("10.0.0.0/16"), b(txnDelete),
+			encPfx("2001:db8:1::/64"), b(txnModifyKeep),
+			encPfx("10.1.2.0/24"), b(txnModifyDelete),
+			b(opsModifyPersist), encPfx("2001:db8::/48"), b(selDelete),
+		),
+		// pool 1: deep IPv6 prefixes in fringes and leaves, an invalid
+		// prefix, Clone and a persistent delete
+		seed(b(2),
+			b(opsInsert), encPfx("::102:300/120"),
+			b(opsInsert), encPfx("::102:301/128"),
+			b(opsInsert), encInvalidPfx(false),
+			b(opsClone), encPfx("::102:302/128"),
+			b(opsDeletePersist), encPfx("::102:301/128"),
+		),
+	}
+}
+
+// fuzzBuildSeeds are inputs for the targets that start with a count and a
+// list of prefixes to build a table: FuzzLiteAggregate and FuzzTableQueries
+// add queries after the list. The prefixes are aligned pairs and nested
+// prefixes, which aggregate.
+func fuzzBuildSeeds() [][]byte {
+	b := func(v ...byte) []byte { return v }
+	build := seed(b(6),
+		encPfx("10.0.0.0/8"), encPfx("10.1.0.0/24"), encPfx("10.1.1.0/24"),
+		encPfx("2001:db8::/32"), encPfx("2001:db8::/33"), encPfx("2001:db8:8000::/33"),
+	)
+	// q%7: 0 Lookup, 1 Contains, 2 LookupPrefix, 3 LookupPrefixLPM,
+	// 4 Supernets, 5 Subnets, 6 OverlapsPrefix
+	queries := seed(
+		b(0), encAddr("10.1.1.1"),
+		b(1), encAddr("2001:db8::1"),
+		b(2), encPfx("10.1.1.0/25"),
+		b(3), encPfx("2001:db8:8000::/48"),
+		b(4), encPfx("10.1.0.0/24"),
+		b(5), encPfx("10.0.0.0/8"),
+		b(6), encPfx("2001:db8::/31"),
+		b(2), encInvalidPfx(true),
+	)
+	return [][]byte{
+		{},
+		seed(b(1), build, queries), // raw
+		// pool 0: nested prefixes made of 0..3
+		seed(b(0), b(4), encPfx("1.0.0.0/8"), encPfx("1.2.0.0/16"),
+			encPfx("1.2.3.0/24"), encPfx("1.2.2.0/24"),
+			b(0), encAddr("1.2.3.1"), b(5), encPfx("1.0.0.0/8")),
+	}
+}
+
+// fuzzUnionSeeds are inputs for FuzzTableUnion, one per mode: b
+// independent, derived by persistent updates, a clone with updates in
+// place. The sub byte before each prefix of b selects a delete (bit 0) in
+// the modes 1 and 2.
+func fuzzUnionSeeds() [][]byte {
+	b := func(v ...byte) []byte { return v }
+	a := seed(b(3), encPfx("10.0.0.0/8"), encPfx("10.1.0.0/16"), encPfx("2001:db8::/32"))
+	bOps := seed(b(3),
+		b(0), encPfx("10.1.2.0/24"),
+		b(1), encPfx("10.1.0.0/16"),
+		b(0), encPfx("10.0.0.0/8"),
+	)
+	return [][]byte{
+		{},
+		seed(b(1), b(0), a, bOps), // raw, mode 0
+		seed(b(1), b(1), a, bOps), // raw, mode 1
+		seed(b(1), b(2), a, bOps), // raw, mode 2
 	}
 }
 
@@ -258,133 +406,193 @@ func fuzzSeeds() [][]byte {
 // In-place updates are only allowed on a table that shares no nodes with a
 // kept version, as for users; a shared table is decoupled with Clone first.
 func FuzzTableOps(f *testing.F) {
-	for _, seed := range fuzzSeeds() {
+	for _, seed := range fuzzOpsSeeds() {
 		f.Add(seed)
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		in := newFuzzInput(data)
-
-		type version struct {
-			tbl  *Table[int]
-			gold golden.Table[int]
-			dump string
-		}
-		var versions []version
-
-		tbl, gold := new(Table[int]), golden.Table[int]{}
-		shared := false
-		val := 0
-
-		keep := func() {
-			versions = append(versions, version{tbl, maps.Clone(gold), tbl.dumpString()})
-		}
-		decouple := func() {
-			if shared {
-				tbl, shared = tbl.Clone(), false
-			}
-		}
-
-	LOOP:
-		for range fuzzMaxOps {
-			op, ok := in.next()
-			if !ok {
-				break
-			}
-			pfx, ok := in.prefix()
-			if !ok {
-				break
-			}
-			val++
-
-			switch op % 8 {
-			case 0:
-				decouple()
-				tbl.Insert(pfx, val)
-				goldInsert(gold, pfx, val)
-			case 1:
-				decouple()
-				tbl.Delete(pfx)
-				goldDelete(gold, pfx)
-			case 2:
-				keep()
-				tbl, shared = tbl.InsertPersist(pfx, val), true
-				goldInsert(gold, pfx, val)
-			case 3:
-				keep()
-				tbl, shared = tbl.DeletePersist(pfx), true
-				goldDelete(gold, pfx)
-			case 4, 5:
-				sel, ok := in.next()
-				if !ok {
-					break LOOP
-				}
-				cb := fuzzModify(t, gold, pfx, val, sel)
-				if op%8 == 4 {
-					decouple()
-					tbl.Modify(pfx, cb)
-				} else {
-					keep()
-					tbl, _, _ = tbl.ModifyPersist(pfx, cb)
-					shared = true
-				}
-			case 6:
-				// a transaction of 1..8 updates, the first one with pfx
-				cnt, ok := in.next()
-				if !ok {
-					break LOOP
-				}
-				keep()
-				tx := tbl.Txn()
-				for i := range int(cnt%8) + 1 {
-					if i > 0 {
-						if pfx, ok = in.prefix(); !ok {
-							break
-						}
-						val++
-					}
-					sub, _ := in.next()
-					switch sub % 3 {
-					case 0:
-						tx.Insert(pfx, val)
-						goldInsert(gold, pfx, val)
-					case 1:
-						tx.Delete(pfx)
-						goldDelete(gold, pfx)
-					default:
-						tx.Modify(pfx, fuzzModify(t, gold, pfx, val, sub>>2))
-					}
-					// the transaction sees its own updates
-					gv, gok := tx.Get(pfx)
-					wv, wok := goldGet(gold, pfx)
-					if gv != wv || gok != wok {
-						t.Fatalf("Txn.Get(%v) = %d,%v, want %d,%v", pfx, gv, gok, wv, wok)
-					}
-					if tx.Size() != len(gold) {
-						t.Fatalf("Txn.Size() = %d, want %d", tx.Size(), len(gold))
-					}
-				}
-				tbl, shared = tx.Commit(), true
-			default:
-				// Clone, then change the clone in place
-				keep()
-				tbl, shared = tbl.Clone(), false
-				tbl.Insert(pfx, val)
-				goldInsert(gold, pfx, val)
-			}
-		}
-
-		fuzzCheck(t, "current table", tbl, gold)
-
-		for i, v := range versions {
-			if got := v.tbl.dumpString(); got != v.dump {
-				t.Fatalf("version %d: structure changed\n got:\n%s\nwant:\n%s", i, got, v.dump)
-			}
-			if got, want := v.tbl.flatSorted(), v.gold.FlatSorted(); !slices.Equal(got, want) {
-				t.Fatalf("version %d: content changed\n got %v\nwant %v", i, got, want)
-			}
-		}
+		fuzzTableOps(t, data, func(string) {})
 	})
+}
+
+// fuzzTableOps is the body of FuzzTableOps. It calls hit with the name of
+// each branch it takes, for TestFuzzOpsSeeds.
+func fuzzTableOps(t *testing.T, data []byte, hit func(branch string)) {
+	in := newFuzzInput(data)
+
+	type version struct {
+		tbl  *Table[int]
+		gold golden.Table[int]
+		dump string
+	}
+	var versions []version
+
+	tbl, gold := new(Table[int]), golden.Table[int]{}
+	shared := false
+	val := 0
+
+	keep := func() {
+		versions = append(versions, version{tbl, maps.Clone(gold), tbl.dumpString()})
+	}
+	decouple := func() {
+		if shared {
+			tbl, shared = tbl.Clone(), false
+		}
+	}
+
+LOOP:
+	for range fuzzMaxOps {
+		op, ok := in.next()
+		if !ok {
+			hit("complete") // the data ended on an instruction border
+			break
+		}
+		pfx, ok := in.prefix()
+		if !ok {
+			break
+		}
+		val++
+
+		switch {
+		case !pfx.IsValid():
+			hit("invalid prefix")
+		case pfx.Addr().Is4():
+			hit("IPv4")
+		default:
+			hit("IPv6")
+		}
+
+		switch op % 8 {
+		case opsInsert:
+			hit("Insert")
+			decouple()
+			tbl.Insert(pfx, val)
+			goldInsert(gold, pfx, val)
+		case opsDelete:
+			hit("Delete")
+			decouple()
+			tbl.Delete(pfx)
+			goldDelete(gold, pfx)
+		case opsInsertPersist:
+			hit("InsertPersist")
+			keep()
+			tbl, shared = tbl.InsertPersist(pfx, val), true
+			goldInsert(gold, pfx, val)
+		case opsDeletePersist:
+			hit("DeletePersist")
+			keep()
+			tbl, shared = tbl.DeletePersist(pfx), true
+			goldDelete(gold, pfx)
+		case opsModify, opsModifyPersist:
+			sel, ok := in.next()
+			if !ok {
+				break LOOP
+			}
+			cb := fuzzModify(t, gold, pfx, val, sel)
+			if op%8 == opsModify {
+				hit(fmt.Sprintf("Modify Op%d", sel%3))
+				decouple()
+				tbl.Modify(pfx, cb)
+			} else {
+				hit(fmt.Sprintf("ModifyPersist Op%d", sel%3))
+				keep()
+				tbl, _, _ = tbl.ModifyPersist(pfx, cb)
+				shared = true
+			}
+		case opsTxn:
+			hit("Txn")
+			// a transaction of 1..8 updates, the first one with pfx
+			cnt, ok := in.next()
+			if !ok {
+				break LOOP
+			}
+			keep()
+			tx := tbl.Txn()
+			for i := range int(cnt%8) + 1 {
+				if i > 0 {
+					if pfx, ok = in.prefix(); !ok {
+						break
+					}
+					val++
+				}
+				sub, _ := in.next()
+				switch sub % 3 {
+				case 0:
+					hit("Txn Insert")
+					tx.Insert(pfx, val)
+					goldInsert(gold, pfx, val)
+				case 1:
+					hit("Txn Delete")
+					tx.Delete(pfx)
+					goldDelete(gold, pfx)
+				default:
+					hit(fmt.Sprintf("Txn Modify Op%d", (sub>>2)%3))
+					tx.Modify(pfx, fuzzModify(t, gold, pfx, val, sub>>2))
+				}
+				// the transaction sees its own updates
+				gv, gok := tx.Get(pfx)
+				wv, wok := goldGet(gold, pfx)
+				if gv != wv || gok != wok {
+					t.Fatalf("Txn.Get(%v) = %d,%v, want %d,%v", pfx, gv, gok, wv, wok)
+				}
+				if tx.Size() != len(gold) {
+					t.Fatalf("Txn.Size() = %d, want %d", tx.Size(), len(gold))
+				}
+			}
+			tbl, shared = tx.Commit(), true
+		default: // opsClone
+			hit("Clone")
+			// Clone, then change the clone in place
+			keep()
+			tbl, shared = tbl.Clone(), false
+			tbl.Insert(pfx, val)
+			goldInsert(gold, pfx, val)
+		}
+	}
+
+	fuzzCheck(t, "current table", tbl, gold)
+
+	for i, v := range versions {
+		if got := v.tbl.dumpString(); got != v.dump {
+			t.Fatalf("version %d: structure changed\n got:\n%s\nwant:\n%s", i, got, v.dump)
+		}
+		if got, want := v.tbl.flatSorted(), v.gold.FlatSorted(); !slices.Equal(got, want) {
+			t.Fatalf("version %d: content changed\n got %v\nwant %v", i, got, want)
+		}
+	}
+}
+
+// TestFuzzOpsSeeds: the seeds of FuzzTableOps are aligned with the input
+// format, each ends on an instruction border, and together they reach
+// every branch.
+func TestFuzzOpsSeeds(t *testing.T) {
+	t.Parallel()
+	all := map[string]bool{}
+	for i, data := range fuzzOpsSeeds() {
+		seen := map[string]bool{}
+		fuzzTableOps(t, data, func(branch string) { seen[branch] = true })
+		if len(data) > 0 && !seen["complete"] {
+			t.Errorf("seed %d: ends inside an instruction", i)
+		}
+		maps.Copy(all, seen)
+	}
+
+	want := []string{
+		"IPv4", "IPv6", "invalid prefix",
+		"Insert", "Delete", "InsertPersist", "DeletePersist", "Txn", "Clone",
+		"Txn Insert", "Txn Delete",
+	}
+	for op := range 3 {
+		want = append(want,
+			fmt.Sprintf("Modify Op%d", op),
+			fmt.Sprintf("ModifyPersist Op%d", op),
+			fmt.Sprintf("Txn Modify Op%d", op))
+	}
+	for _, branch := range want {
+		if !all[branch] {
+			t.Errorf("no seed reaches %q", branch)
+		}
+	}
 }
 
 // FuzzTableQueries builds a table from the start of the input and asks the
@@ -392,7 +600,7 @@ func FuzzTableOps(f *testing.F) {
 // Supernets, Subnets and OverlapsPrefix, the first four also through a
 // transaction. The reference is the golden table.
 func FuzzTableQueries(f *testing.F) {
-	for _, seed := range fuzzSeeds() {
+	for _, seed := range fuzzBuildSeeds() {
 		f.Add(seed)
 	}
 
@@ -502,7 +710,7 @@ func FuzzTableQueries(f *testing.F) {
 // value wins. Neither a nor b may change, except a by the in-place Union,
 // which runs on a clone of a.
 func FuzzTableUnion(f *testing.F) {
-	for _, seed := range fuzzSeeds() {
+	for _, seed := range fuzzUnionSeeds() {
 		f.Add(seed)
 	}
 
@@ -618,7 +826,7 @@ func FuzzTableUnion(f *testing.F) {
 // result. The source must not change, and aggregating the result again
 // must change nothing.
 func FuzzLiteAggregate(f *testing.F) {
-	for _, seed := range fuzzSeeds() {
+	for _, seed := range fuzzBuildSeeds() {
 		f.Add(seed)
 	}
 
