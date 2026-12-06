@@ -49,8 +49,8 @@ const depthMask2 = maxDepth2 - 1
 //
 // The zero value is ready to use.
 //
-// A Table must not be copied by value; always pass by pointer.
-// Nil pointers as receivers are forbidden and will panic.
+// A Table must not be copied by value; always pass by pointer, see Copies
+// below. Nil pointers as receivers are forbidden and will panic.
 //
 // The Table is safe for concurrent reads, but concurrent reads and writes
 // must be externally synchronized, or use persistent updates.
@@ -90,9 +90,50 @@ const depthMask2 = maxDepth2 - 1
 // Don't mix persistent and in place updates (Insert, Delete, Modify) on
 // versions that share nodes: an in place update would change the other
 // versions.
+//
+// # Copies
+//
+// A copy of a Table by value shares all nodes with the original, but
+// counts the prefixes separately. An in place update of one of them
+// (Insert, Delete, Modify, Union) changes the nodes of the other too, and
+// the sizes no longer match the content. To get an independent copy, use
+// [Table.Clone]; to get a new version, use the persistent methods or
+// [Table.Txn].
+//
+// Two checks catch copies:
+//
+//   - At compile time, go vet's copylocks check reports a copy, because a
+//     Table contains a zero-length sync.Mutex array.
+//   - At run time, the in place updates panic on a copy, see below.
+//
+// For the run time check, the first in place update stores the address of
+// the Table in the Table itself, and every later one compares it with its
+// receiver. A copy by value copies that field too, but lies at another
+// address, so an in place update of the copy finds an address that is not
+// its own:
+//
+//	original  at 0xc000100000, stored 0xc000100000: equal, ok
+//	copy      at 0xc000200000, stored 0xc000100000: different, panic
+//
+// The original stays usable, only updates of the copy are blocked. Reading
+// a copy and the persistent methods on it are harmless, they don't change
+// the table, and are not checked; Lookup and Contains stay as fast as they
+// are. The check costs one comparison of two pointers per in place update.
+// A Lite contains its Table by value, so a copied Lite is caught the same
+// way.
+//
+// The address is stored at the first update, not when the Table is made,
+// because the zero value must be ready to use. So a copy made before the
+// first in place update is not caught: both get their own address then.
+// The same technique protects strings.Builder in the standard library.
 type Table[T any] struct {
 	// used by -copylocks checker from `go vet`.
 	_ [0]sync.Mutex
+
+	// the address of this Table, stored by the first in place update; a
+	// copy by value carries the address of the original, see Copies and
+	// copyCheck
+	self *Table[T]
 
 	// the root nodes, nil while empty
 	root4 *nodes.Node[T]
@@ -101,6 +142,17 @@ type Table[T any] struct {
 	// the number of prefixes in the routing table
 	size4 int
 	size6 int
+}
+
+// copyCheck panics if t is a copy by value of a Table that was updated in
+// place before, see Copies in [Table]. The first in place update stores
+// the address of t, later ones compare it.
+func (t *Table[T]) copyCheck() {
+	if t.self == nil {
+		t.self = t
+	} else if t.self != t {
+		panic("bart: Table copied by value")
+	}
 }
 
 // rootPtr returns a pointer to the root field for the IP version.
@@ -117,6 +169,7 @@ func (t *Table[T]) rootPtr(is4 bool) **nodes.Node[T] {
 //
 // The prefix is canonicalized using pfx.Masked().
 func (t *Table[T]) Insert(pfx netip.Prefix, val T) {
+	t.copyCheck()
 	if !pfx.IsValid() {
 		return
 	}
@@ -144,6 +197,7 @@ func (t *Table[T]) Insert(pfx netip.Prefix, val T) {
 //
 // The prefix is canonicalized using pfx.Masked().
 func (t *Table[T]) Delete(pfx netip.Prefix) {
+	t.copyCheck()
 	if !pfx.IsValid() {
 		return
 	}
@@ -256,6 +310,7 @@ func (op Op) String() string {
 //
 // The prefix is canonicalized using pfx.Masked().
 func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
+	t.copyCheck()
 	if !pfx.IsValid() {
 		return val, false
 	}
@@ -965,6 +1020,7 @@ func (t *Table[T]) Overlaps6(o *Table[T]) bool {
 // Union inserts the prefixes of o one by one; it is meant for occasional
 // use, not optimized for speed.
 func (t *Table[T]) Union(o *Table[T]) {
+	t.copyCheck()
 	if t == o {
 		return
 	}

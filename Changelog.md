@@ -24,6 +24,10 @@
   finding a child or a prefix in a node needs one popcount instead of four.
   This replaces the per-node cache of `bart.Fast`.
 - Each trie node grows by up to 16 bytes.
+- In place updates (`Insert`, `Delete`, `Modify`, `Union`) of a `Table` or
+  `Lite` that was copied by value panic now, instead of silently changing
+  the nodes of the original too. A `Txn` panics on any use of a copy. See
+  "Copies" in the documentation of `Table` and `Txn`.
 
 ### Breaking changes in `bart.Table` (and `bart.Fast`)
 

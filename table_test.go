@@ -6,6 +6,7 @@ package bart
 import (
 	"math/rand/v2"
 	"net/netip"
+	"reflect"
 	"testing"
 
 	"github.com/gaissmai/bart/internal/nodes"
@@ -410,4 +411,76 @@ func TestFastAlias(t *testing.T) {
 	if got, ok := tbl.Get(pfx); !ok || got != 42 {
 		t.Errorf("Get(%s) = (%d, %v), want (42, true)", pfx, got, ok)
 	}
+}
+
+// reflectCopy returns a copy of *src by value, made with reflect: go vet's
+// copylocks check would report a plain copy.
+func reflectCopy[S any](src *S) *S {
+	dst := new(S)
+	reflect.ValueOf(dst).Elem().Set(reflect.ValueOf(src).Elem())
+	return dst
+}
+
+// mustPanicCopied fails if fn doesn't panic with the message of a copied
+// Table.
+func mustPanicCopied(t *testing.T, name string, fn func()) {
+	t.Helper()
+	const want = "bart: Table copied by value"
+	defer func() {
+		if got := recover(); got != want {
+			t.Errorf("%s: panic %v, want %q", name, got, want)
+		}
+	}()
+	fn()
+}
+
+// TestTableCopyCheck: after the first in place update, the in place
+// updates of a copy by value panic; the original, reading the copy and
+// its persistent methods stay usable. See Copies in Table.
+func TestTableCopyCheck(t *testing.T) {
+	t.Parallel()
+
+	tbl := new(Table[int]) // the zero value is ready to use
+	tbl.Insert(mpp("10.0.0.0/8"), 1)
+	cp := reflectCopy(tbl)
+
+	mustPanicCopied(t, "Insert", func() { cp.Insert(mpp("10.1.0.0/16"), 2) })
+	mustPanicCopied(t, "Delete", func() { cp.Delete(mpp("10.0.0.0/8")) })
+	mustPanicCopied(t, "Modify", func() {
+		cp.Modify(mpp("10.0.0.0/8"), func(v int, _ bool) (int, Op) { return v, OpKeep })
+	})
+	mustPanicCopied(t, "Union", func() { cp.Union(new(Table[int])) })
+
+	// reading the copy and its persistent methods don't change it
+	if v, ok := cp.Lookup(mpa("10.1.2.3")); !ok || v != 1 {
+		t.Errorf("Lookup on the copy = %d, %v, want 1, true", v, ok)
+	}
+	if pt := cp.InsertPersist(mpp("10.1.0.0/16"), 2); pt.Size() != 2 {
+		t.Errorf("InsertPersist on the copy: size %d, want 2", pt.Size())
+	}
+
+	// the original stays usable
+	tbl.Insert(mpp("10.1.0.0/16"), 2)
+	if tbl.Size() != 2 {
+		t.Errorf("original: size %d, want 2", tbl.Size())
+	}
+
+	// a clone is a new table, not a copy
+	cl := tbl.Clone()
+	cl.Insert(mpp("10.2.0.0/16"), 3)
+	if cl.Size() != 3 || tbl.Size() != 2 {
+		t.Errorf("clone: sizes %d and %d, want 3 and 2", cl.Size(), tbl.Size())
+	}
+
+	// a Lite contains its Table by value, a copied Lite is caught too
+	lite := new(Lite)
+	lite.Insert(mpp("10.0.0.0/8"))
+	mustPanicCopied(t, "Lite.Insert", func() { reflectCopy(lite).Insert(mpp("10.1.0.0/16")) })
+
+	// Documented limit: a copy made before the first in place update is
+	// not caught, both store their own address then.
+	fresh := new(Table[int])
+	early := reflectCopy(fresh)
+	fresh.Insert(mpp("10.0.0.0/8"), 1)
+	early.Insert(mpp("10.0.0.0/8"), 1) // no panic
 }
