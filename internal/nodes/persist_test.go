@@ -4,6 +4,7 @@
 package nodes
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 
@@ -104,11 +105,26 @@ func TestPersist(t *testing.T) {
 			if got, want := dump(root, is4), dump(inPlace, is4); got != want {
 				t.Fatalf("seed %d step %d: persistent differs from in place\ngot:\n%s\nwant:\n%s", seed, step, got, want)
 			}
+			checkValues(t, fmt.Sprintf("seed %d step %d: persistent", seed, step), root, m)
+			checkValues(t, fmt.Sprintf("seed %d step %d: in place", seed, step), inPlace, m)
 			if step%250 == 0 {
 				checkHistory(step)
 			}
 		}
 		checkHistory(steps)
+	}
+}
+
+// checkValues verifies the stored values of root with Get: every prefix of
+// m must be found with its value in m. Together with the prefix count of
+// checkInvariants it proves that root holds exactly m; dump and contents
+// compare the structure and the snapshots, not the values against m.
+func checkValues(t *testing.T, label string, root *Node[int], m model) {
+	t.Helper()
+	for pfx, want := range m {
+		if got, ok := root.Get(pfx); !ok || got != want {
+			t.Fatalf("%s: Get(%v) = %d, %v, want %d, true", label, pfx, got, ok, want)
+		}
 	}
 }
 
@@ -164,6 +180,8 @@ func TestTxnWriter(t *testing.T) {
 		if got := checkInvariants(t, root, is4); got != len(m) {
 			t.Fatalf("seed %d: counted %d, want %d", seed, got, len(m))
 		}
+		checkValues(t, fmt.Sprintf("seed %d: transaction", seed), root, m)
+		checkValues(t, fmt.Sprintf("seed %d: in place", seed), inPlace, m)
 
 		tw.Close()
 		func() {
