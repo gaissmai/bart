@@ -63,6 +63,9 @@ func (t *Table[T]) Fprint(w io.Writer) error {
 			noun = "prefix"
 		}
 		fmt.Fprintf(ew, "%s%s (%d %s)\n", sep, x.name, x.size, noun)
+		if ew.err != nil {
+			break // the header failed, don't build the tree
+		}
 		fprintTree(ew, x.seq, x.size)
 		sep = "\n"
 	}

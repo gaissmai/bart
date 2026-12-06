@@ -4,6 +4,7 @@
 package bart
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"iter"
@@ -180,12 +181,50 @@ func TestTableFprintStopsAfterError(t *testing.T) {
 	}
 	tbl.Insert(mpp("2001:db8::/32"), countingStringer{&calls})
 
+	// the header write fails: no value is formatted at all
 	if err := tbl.Fprint(failWriter{errors.New("write failed")}); err == nil {
-		t.Fatal("Fprint returned no error")
+		t.Fatal("header fails: Fprint returned no error")
 	}
-	if n := calls.Load(); n >= int64(len(routes)) {
-		t.Errorf("Fprint formatted %d of %d values after the first failed write", n, len(routes)+1)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("header fails: %d values formatted, want 0", n)
 	}
+
+	// the header is written, the first block of the body fails: exactly the
+	// values of that block are formatted, not those of the next block and
+	// not the IPv6 tree
+	calls.Store(0)
+	bw := &blockFailWriter{}
+	if err := tbl.Fprint(bw); err == nil {
+		t.Fatal("body fails: Fprint returned no error")
+	}
+	if bw.writes != 2 {
+		t.Fatalf("body fails: %d writes, want 2: header and first block", bw.writes)
+	}
+	lines := int64(bytes.Count(bw.rejected, []byte("\n")))
+	if n := calls.Load(); n != lines {
+		t.Errorf("body fails: %d values formatted, want %d, the lines of the rejected block", n, lines)
+	}
+	if lines >= int64(len(routes)) {
+		t.Fatalf("body fails: the first block has all %d lines, the test needs more blocks", lines)
+	}
+}
+
+// blockFailWriter accepts the first write, the header, and rejects all
+// later ones; it keeps the first rejected block.
+type blockFailWriter struct {
+	writes   int
+	rejected []byte
+}
+
+func (b *blockFailWriter) Write(p []byte) (int, error) {
+	b.writes++
+	if b.writes == 1 {
+		return len(p), nil
+	}
+	if b.rejected == nil {
+		b.rejected = bytes.Clone(p)
+	}
+	return 0, errors.New("write failed")
 }
 
 // countingStringer counts how often it is formatted.
