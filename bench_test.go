@@ -79,6 +79,7 @@ type probeOps struct {
 // heavier operations.
 type benchTable interface {
 	insert(netip.Prefix)
+	store(netip.Prefix, bool) // insert with value v; Lite has no value
 	delete(netip.Prefix)
 	insertPersist(netip.Prefix) benchTable
 	deletePersist(netip.Prefix) benchTable
@@ -117,8 +118,9 @@ func load(t benchTable, routes []netip.Prefix) benchTable {
 // store false, so that the value really changes.
 type tableBench struct{ t *Table[bool] }
 
-func (x tableBench) insert(p netip.Prefix) { x.t.Insert(p, true) }
-func (x tableBench) delete(p netip.Prefix) { x.t.Delete(p) }
+func (x tableBench) insert(p netip.Prefix)        { x.t.Insert(p, true) }
+func (x tableBench) store(p netip.Prefix, v bool) { x.t.Insert(p, v) }
+func (x tableBench) delete(p netip.Prefix)        { x.t.Delete(p) }
 func (x tableBench) insertPersist(p netip.Prefix) benchTable {
 	return tableBench{x.t.InsertPersist(p, false)}
 }
@@ -216,6 +218,7 @@ func (x tableBench) probes() probeOps {
 type liteBench struct{ l *Lite }
 
 func (x liteBench) insert(p netip.Prefix)                   { x.l.Insert(p) }
+func (x liteBench) store(p netip.Prefix, _ bool)            { x.l.Insert(p) }
 func (x liteBench) delete(p netip.Prefix)                   { x.l.Delete(p) }
 func (x liteBench) insertPersist(p netip.Prefix) benchTable { return liteBench{x.l.InsertPersist(p)} }
 func (x liteBench) deletePersist(p netip.Prefix) benchTable { return liteBench{x.l.DeletePersist(p)} }
@@ -694,11 +697,16 @@ func BenchmarkTxn(b *testing.B) {
 					}
 				})
 				b.Run(ds.name+"/"+batch.name+"/mode=inplace/impl="+impl.name, func(b *testing.B) {
+					// the value alternates per batch, so that each update
+					// really changes it, as in the other two modes, where
+					// false replaces the true of base
 					tbl := base.clone()
+					val := true
 					b.ReportAllocs()
 					for b.Loop() {
+						val = !val
 						for _, pfx := range batch.pfxs {
-							tbl.insert(pfx)
+							tbl.store(pfx, val)
 						}
 					}
 				})
