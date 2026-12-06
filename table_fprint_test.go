@@ -154,6 +154,11 @@ IPv6 (5 prefixes)
 	if got := s.String(); got != want {
 		t.Errorf("line break in value, got:\n%s\nwant:\n%s", got, want)
 	}
+	s.Insert(mpp("10.0.0.0/8"), "a\r\nb\rc")
+	want = "IPv4 (1 prefix)\n└─ 10.0.0.0/8 → a\\r\\nb\\rc\n"
+	if got := s.String(); got != want {
+		t.Errorf("carriage return in value, got:\n%s\nwant:\n%s", got, want)
+	}
 
 	// the first write error is returned
 	errFail := errors.New("write failed")

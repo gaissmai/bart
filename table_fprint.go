@@ -21,7 +21,8 @@ var errNilWriter = errors.New("bart: Fprint: nil writer")
 // Fprint writes a hierarchical tree of the prefixes to w: every prefix
 // below its closest supernet, siblings in canonical CIDR order. IPv4 and
 // IPv6 each get a header with the prefix count, an empty IP version is left
-// out. Values are written after an arrow, unless T is an empty struct.
+// out. Values are written after an arrow, unless T is an empty struct;
+// line breaks in a value are escaped as \r and \n.
 //
 //	IPv4 (10 prefixes)
 //	└─ 0.0.0.0/0 → 0
@@ -115,8 +116,10 @@ func fprintTree[T any](w io.Writer, seq iter.Seq2[netip.Prefix, T], size int) {
 			buf = append(buf, " → "...)
 			start := len(buf)
 			buf = fmt.Append(buf, ln.val)
-			if bytes.IndexByte(buf[start:], '\n') >= 0 {
-				escaped := bytes.ReplaceAll(buf[start:], []byte("\n"), []byte(`\n`))
+			// line breaks in a value would break the tree, escape them
+			if bytes.ContainsAny(buf[start:], "\r\n") {
+				escaped := bytes.ReplaceAll(buf[start:], []byte("\r"), []byte(`\r`))
+				escaped = bytes.ReplaceAll(escaped, []byte("\n"), []byte(`\n`))
 				buf = append(buf[:start], escaped...)
 			}
 		}
