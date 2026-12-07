@@ -79,7 +79,7 @@ type probeOps struct {
 // heavier operations.
 type benchTable interface {
 	insert(netip.Prefix)
-	store(netip.Prefix, bool) // insert with value v; Lite has no value
+	store(netip.Prefix, bool) // insert routeB if true, else routeA; Lite has no value
 	delete(netip.Prefix)
 	insertPersist(netip.Prefix) benchTable
 	deletePersist(netip.Prefix) benchTable
@@ -102,7 +102,7 @@ var benchImpls = []struct {
 	name string
 	mk   func() benchTable
 }{
-	{"Table", func() benchTable { return tableBench{new(Table[bool])} }},
+	{"Table", func() benchTable { return tableBench{new(Table[*benchRoute])} }},
 	{"Lite", func() benchTable { return liteBench{new(Lite)} }},
 }
 
@@ -114,15 +114,34 @@ func load(t benchTable, routes []netip.Prefix) benchTable {
 	return t
 }
 
-// tableBench is benchTable for Table[bool]. Updates of existing prefixes
-// store false, so that the value really changes.
-type tableBench struct{ t *Table[bool] }
+// benchRoute is the payload of the benchmarked Table: a pointer to a
+// route shared by many prefixes is the usual case, Table[*T].
+type benchRoute struct {
+	nextHop netip.Addr
+	metric  int
+}
 
-func (x tableBench) insert(p netip.Prefix)        { x.t.Insert(p, true) }
-func (x tableBench) store(p netip.Prefix, v bool) { x.t.Insert(p, v) }
-func (x tableBench) delete(p netip.Prefix)        { x.t.Delete(p) }
+// routeA is the value of every prefix after load, routeB the value of
+// updates of existing prefixes, so that the value really changes.
+var (
+	routeA = &benchRoute{nextHop: netip.MustParseAddr("192.0.2.1"), metric: 1}
+	routeB = &benchRoute{nextHop: netip.MustParseAddr("192.0.2.2"), metric: 2}
+)
+
+// tableBench is benchTable for Table[*benchRoute].
+type tableBench struct{ t *Table[*benchRoute] }
+
+func (x tableBench) insert(p netip.Prefix) { x.t.Insert(p, routeA) }
+func (x tableBench) store(p netip.Prefix, b bool) {
+	if b {
+		x.t.Insert(p, routeB)
+	} else {
+		x.t.Insert(p, routeA)
+	}
+}
+func (x tableBench) delete(p netip.Prefix) { x.t.Delete(p) }
 func (x tableBench) insertPersist(p netip.Prefix) benchTable {
-	return tableBench{x.t.InsertPersist(p, false)}
+	return tableBench{x.t.InsertPersist(p, routeB)}
 }
 func (x tableBench) deletePersist(p netip.Prefix) benchTable { return tableBench{x.t.DeletePersist(p)} }
 func (x tableBench) clone() benchTable                       { return tableBench{x.t.Clone()} }
@@ -135,7 +154,7 @@ func (x tableBench) overlaps6(o benchTable) bool             { return x.t.Overla
 func (x tableBench) txnInsert(pfxs []netip.Prefix) benchTable {
 	tx := x.t.Txn()
 	for _, p := range pfxs {
-		tx.Insert(p, false)
+		tx.Insert(p, routeB)
 	}
 	return tableBench{tx.Commit()}
 }
@@ -699,9 +718,9 @@ func BenchmarkTxn(b *testing.B) {
 				b.Run(ds.name+"/"+batch.name+"/mode=inplace/impl="+impl.name, func(b *testing.B) {
 					// the value alternates per batch, so that each update
 					// really changes it, as in the other two modes, where
-					// false replaces the true of base
+					// routeB replaces the routeA of base
 					tbl := base.clone()
-					val := true
+					val := false
 					b.ReportAllocs()
 					for b.Loop() {
 						val = !val
