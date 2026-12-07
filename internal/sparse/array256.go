@@ -297,7 +297,6 @@ func (a *Array256[T]) DeleteMany(set *bitset.BitSet256) {
 
 	// Walk the set bits of the array in index order, they correspond to
 	// the items in order; keep the items whose index is not deleted.
-	var zero T
 	kept := 0
 	pos := 0
 	for i, ok := a.FirstSet(); ok; i, ok = a.NextSetAfter(i) {
@@ -309,9 +308,7 @@ func (a *Array256[T]) DeleteMany(set *bitset.BitSet256) {
 	}
 
 	// clear the tail, the deleted values must not be kept alive
-	for j := kept; j < len(a.items); j++ {
-		a.items[j] = zero
-	}
+	clear(a.items[kept:])
 	a.items = a.items[:kept]
 
 	// clear the bits and update the rank cache, per deleted index
