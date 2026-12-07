@@ -44,12 +44,15 @@ import (
 // The new prefixes of steps 4 and 5 can't be covered by another prefix of
 // the table, nor cover one: then their halves would have been removed in
 // step 1 or 2 already.
-func (n *Node[T]) AggregatePersist(is4 bool) (newRoot *Node[T], size int) {
+func (n *Node[T]) AggregatePersist(is4 bool, size int) (newRoot *Node[T], newSize int) {
 	if n == nil {
 		return nil, 0
 	}
 	w := writer[T]{persist: true}
 	newRoot = w.aggregateNode(n, 0, U128{}, is4)
+	if newRoot == n {
+		return n, size
+	}
 	return newRoot, newRoot.countPrefixes()
 }
 

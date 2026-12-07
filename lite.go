@@ -297,8 +297,8 @@ func (l *Lite) String() string {
 // are copied, see AggregatePersist in internal/nodes. If nothing can be
 // aggregated, it returns l itself.
 func (l *Lite) AggregatePersist() *Lite {
-	root4, size4 := l.tbl.root4.AggregatePersist(true)
-	root6, size6 := l.tbl.root6.AggregatePersist(false)
+	root4, size4 := l.tbl.root4.AggregatePersist(true, l.tbl.size4)
+	root6, size6 := l.tbl.root6.AggregatePersist(false, l.tbl.size6)
 	if root4 == l.tbl.root4 && root6 == l.tbl.root6 {
 		return l // nothing to aggregate
 	}

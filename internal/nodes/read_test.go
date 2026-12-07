@@ -258,7 +258,7 @@ func TestReadAggregatePersist(t *testing.T) {
 		}
 		before, beforeContents := dump(root, is4), contents(root, is4)
 
-		agg, size := root.AggregatePersist(is4)
+		agg, size := root.AggregatePersist(is4, root.countPrefixes())
 		want := maps.Clone(m)
 		want.Aggregate()
 
@@ -292,7 +292,7 @@ func TestReadAggregatePersist(t *testing.T) {
 		}
 
 		// nothing left: the same root back
-		if again, _ := agg.AggregatePersist(is4); again != agg {
+		if again, _ := agg.AggregatePersist(is4, agg.countPrefixes()); again != agg {
 			t.Fatalf("seed %d: second AggregatePersist made a copy", seed)
 		}
 		if agg != root {
@@ -304,7 +304,7 @@ func TestReadAggregatePersist(t *testing.T) {
 	}
 
 	var empty *Node[int]
-	if agg, size := empty.AggregatePersist(true); agg != nil || size != 0 {
+	if agg, size := empty.AggregatePersist(true, 0); agg != nil || size != 0 {
 		t.Fatal("nil root: AggregatePersist not nil, 0")
 	}
 }
