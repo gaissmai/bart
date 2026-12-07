@@ -114,7 +114,7 @@ In hot-path operations on these fixed-size bitsets (`[4]uint64`), loops are unro
 
 The [benchmarks](https://github.com/gaissmai/iprbench) compare `bart` extensively with other IP routing table implementations.
 
-Query performance of `Table.Contains` and `Table.Lookup` against the Tier-1 full Internet routing table, probed with random IP addresses that match or miss:
+Query performance of `Table.Contains` and `Table.Lookup` against the Tier-1 full Internet routing table, probed with random IP addresses that match or miss. The payload is a pointer to a shared route, `Table[*T]`, the usual case:
 
 ```text
 $ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/data=tier1/.*/.*/impl=Table$' -cpu=1 -count=6 | tee table.bm
@@ -125,11 +125,11 @@ pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
          │  Contains   │               Lookup                │
          │   sec/op    │    sec/op     vs base               │
-v4 match   9.311n ± 1%   14.005n ± 2%  +50.41% (p=0.002 n=6)
-v4 miss    10.20n ± 2%    13.31n ± 1%  +30.49% (p=0.002 n=6)
-v6 match   14.99n ± 2%    23.04n ± 1%  +53.79% (p=0.002 n=6)
-v6 miss    13.65n ± 2%    17.73n ± 1%  +29.93% (p=0.002 n=6)
-geomean    11.81n         16.61n       +40.72%
+v4 match   9.274n ± 1%   14.925n ± 2%  +60.93% (p=0.002 n=6)
+v4 miss    10.28n ± 2%    13.53n ± 1%  +31.55% (p=0.002 n=6)
+v6 match   15.05n ± 2%    24.36n ± 3%  +61.77% (p=0.002 n=6)
+v6 miss    13.07n ± 2%    17.85n ± 2%  +36.52% (p=0.002 n=6)
+geomean    11.71n         17.21n       +47.05%
 ```
 
 ## Compatibility Guarantees
