@@ -296,10 +296,10 @@ func (a *Array256[T]) DeleteMany(set *bitset.BitSet256) {
 	}
 
 	// Walk the set bits of the array in index order, they correspond to
-	// the items in order; keep the items whose index is not deleted.
-	kept := 0
+	// the items in order (pos); keep the items whose index is not deleted.
 	pos := 0
-	for i, ok := a.FirstSet(); ok; i, ok = a.NextSetAfter(i) {
+	kept := 0
+	for i := range a.BitSet256.All() {
 		if !del.Test(i) {
 			a.items[kept] = a.items[pos]
 			kept++
