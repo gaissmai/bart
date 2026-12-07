@@ -146,8 +146,8 @@ func (n *Node[T]) lastEntry(d int, a U128, is4 bool, pd int) any {
 	base := a.mask(d)
 
 	if n.Children.Len() == 1 {
-		octet, _ := n.Children.FirstSet()
-		switch kid := n.Children.MustGet(octet).(type) {
+		octet, _ := n.Children.FirstSet() // FirstSet -> items[0]
+		switch kid := n.Children.Items()[0].(type) {
 		case *Skip[T], *Leaf[T]:
 			// A skip stores the absolute base of its target, a leaf its
 			// absolute prefix: both are valid in the parent slot as they
@@ -178,6 +178,6 @@ func (n *Node[T]) lastEntry(d int, a U128, is4 bool, pd int) any {
 	// its ART index, then place it in the parent slot: as fringe, if it is
 	// the default route of n (index 1, length 8d) and the parent is directly
 	// above (pd == d-1), otherwise as leaf.
-	idx, _ := n.Prefixes.FirstSet()
-	return newLeafOrFringe(pd, tablePrefix(base, d, idx, is4), n.Prefixes.MustGet(idx))
+	idx, _ := n.Prefixes.FirstSet() // FirstSet -> items[0]
+	return newLeafOrFringe(pd, tablePrefix(base, d, idx, is4), n.Prefixes.Items()[0])
 }

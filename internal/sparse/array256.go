@@ -313,7 +313,7 @@ func (a *Array256[T]) DeleteMany(set *bitset.BitSet256) {
 
 	// clear the bits and update the rank cache, per deleted index
 	a.BitSet256 = a.Xor(&del)
-	for i, ok := del.FirstSet(); ok; i, ok = del.NextSetAfter(i) {
+	for i := range del.All() {
 		a.decrCum(i)
 	}
 }
