@@ -14,6 +14,39 @@ import (
 	"time"
 )
 
+// hotFuncs are the lookups that must be one inlined trie walk.
+var hotFuncs = []string{
+	"bart.(*Table).Contains",
+	"bart.(*Table).Lookup",
+}
+
+// allowedCalls are the calls into the helper packages that may stay real
+// calls, with the reason.
+var allowedCalls = map[string]struct {
+	callers *regexp.Regexp
+	reason  string
+}{
+	"sparse.(*Array256).InsertAt": {
+		regexp.MustCompile(`.`),
+		"write path, shifts the items, too large to inline",
+	},
+	"sparse.(*Array256).DeleteAt": {
+		regexp.MustCompile(`.`),
+		"write path, shifts the items, too large to inline",
+	},
+	"sparse.(*Array256).DeleteMany": {
+		regexp.MustCompile(`.`),
+		"write path of AggregatePersist, too large to inline",
+	},
+	"bitset.(*BitSet256).AllEnumerate": {
+		// the iterator closures of sparse.All and AllPtr, in the not
+		// inlined copies of sparse and in Stats, Dump, Clone and the
+		// test helper CheckInvariants
+		regexp.MustCompile(`^sparse\.\(\*Array256\)\.All(Ptr)?\.|\.(statsRec|dumpRec|Clone|CheckInvariants)\.`),
+		"range-over-func in sparse.All, only used off the hot path",
+	},
+}
+
 // TestInlinedHotPath checks the machine code of this package: are the
 // helpers of the hot path really inlined where they are used?
 //
@@ -118,39 +151,6 @@ func TestParseCalls(t *testing.T) {
 	if got, ok := calls["bart.(*Lite).Insert"]; !ok || len(got) != 0 {
 		t.Errorf("Insert calls %q, %v, want none, true", got, ok)
 	}
-}
-
-// allowedCalls are the calls into the helper packages that may stay real
-// calls, with the reason.
-var allowedCalls = map[string]struct {
-	callers *regexp.Regexp
-	reason  string
-}{
-	"sparse.(*Array256).InsertAt": {
-		regexp.MustCompile(`.`),
-		"write path, shifts the items, too large to inline",
-	},
-	"sparse.(*Array256).DeleteAt": {
-		regexp.MustCompile(`.`),
-		"write path, shifts the items, too large to inline",
-	},
-	"sparse.(*Array256).DeleteMany": {
-		regexp.MustCompile(`.`),
-		"write path of AggregatePersist, too large to inline",
-	},
-	"bitset.(*BitSet256).AllEnumerate": {
-		// the iterator closures of sparse.All and AllPtr, in the not
-		// inlined copies of sparse and in Stats, Dump, Clone and the
-		// test helper CheckInvariants
-		regexp.MustCompile(`^sparse\.\(\*Array256\)\.All(Ptr)?\.|\.(statsRec|dumpRec|Clone|CheckInvariants)\.`),
-		"range-over-func in sparse.All, only used off the hot path",
-	},
-}
-
-// hotFuncs are the lookups that must be one inlined trie walk.
-var hotFuncs = []string{
-	"bart.(*Table).Contains",
-	"bart.(*Table).Lookup",
 }
 
 // parseCalls maps every function of the assembly to the functions it
