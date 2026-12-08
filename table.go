@@ -472,6 +472,13 @@ func (t *Table[T]) DeletePersist(pfx netip.Prefix) *Table[T] {
 // This differs from earlier versions of bart, where the callback got a
 // clone if T had a Clone method.
 //
+// cb must not update t in place, e.g. with Insert, Delete, Modify or
+// Union: ModifyPersist builds the new table from the path it found
+// before the callback, an update of t in between can make the returned
+// table, value and existence inconsistent with t and with each other.
+// Unlike Modify, this isn't checked at runtime. Reads of t are fine, and
+// so are persistent updates of t, they leave t unchanged.
+//
 // See [Table.InsertPersist] for what is copied and shared.
 //
 // The prefix is canonicalized using pfx.Masked().
