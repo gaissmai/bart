@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/gaissmai/bart/internal/value"
 )
 
 // DumpOptions control the output of Dump.
@@ -14,8 +16,9 @@ type DumpOptions[T any] struct {
 	// Indices shows the ART index of each prefix in a prefix table.
 	Indices bool
 
-	// Value formats the values, nil shows no values. Line breaks in the
-	// result are written as \n, so every entry stays on one line.
+	// Value formats the values, nil shows no values. Characters in the
+	// result that aren't printable are escaped, see value.AppendEscaped,
+	// so every entry stays on one line.
 	// SprintValue is the plain fmt.Sprint formatter.
 	Value func(T) string
 }
@@ -138,7 +141,8 @@ func writeValue[T any](sb *strings.Builder, val T, opts DumpOptions[T]) {
 		return
 	}
 	sb.WriteString(" → ")
-	sb.WriteString(strings.ReplaceAll(opts.Value(val), "\n", `\n`))
+	// as in Table.Fprint: characters that aren't printable are escaped
+	sb.Write(value.AppendEscaped(nil, []byte(opts.Value(val))))
 }
 
 // fmtSlot formats a slot octet: decimal for IPv4, 0x hex for IPv6.

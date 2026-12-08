@@ -79,20 +79,21 @@ func TestDumpIPv4(t *testing.T) {
 }
 
 // TestDumpDetails covers a jump over a single IPv6 octet, a prefix table
-// without slots below, line breaks in values and a nil root.
+// without slots below, characters in values that aren't printable and a
+// nil root.
 func TestDumpDetails(t *testing.T) {
 	t.Parallel()
 
 	n := new(Node[string])
-	n.Insert(mpp("2001:db8::/32"), "a\nb") // node at depth 2 with a fringe ...
-	n.Insert(mpp("2001:c00::/24"), "c")    // ... reached by a jump over one octet
-	n.Insert(mpp("2001:db9::/33"), "d")    // leaf beside the fringe
+	n.Insert(mpp("2001:db8::/32"), "a\r\n\x1bb") // node at depth 2 with a fringe ...
+	n.Insert(mpp("2001:c00::/24"), "c")          // ... reached by a jump over one octet
+	n.Insert(mpp("2001:db9::/33"), "d")          // leaf beside the fringe
 
 	want := `● ::/0  depth 0
 └─[0x20] skip 01 ⇒ node  2001::/16  depth 2
    ├─[0x0c] fringe  2001:c00::/24 → c
    └─[0x0d] node  2001:d00::/24  depth 3
-      ├─[0xb8] fringe  2001:db8::/32 → a\nb
+      ├─[0xb8] fringe  2001:db8::/32 → a\r\n\x1bb
       └─[0xb9] leaf  2001:db9::/33 → d
 `
 	if got := dumpToString(n, false, DumpOptions[string]{Value: SprintValue[string]}); got != want {

@@ -53,7 +53,10 @@
   their readers. Only `Clone` still uses a `Clone` method of the value
   type, for its deep copy.
 - `Fprint` and `String` use a new format: a header per IP version with the
-  prefix count, values after an arrow.
+  prefix count, values after an arrow. Characters in a value that aren't
+  printable are escaped as in a Go string literal (`\n`, `\t`, `\x1b`, ...),
+  so a value stays on its line and can't send escape sequences to a
+  terminal.
 - Removed: `MarshalText`, `MarshalJSON`, `DumpList4` and `DumpList6`. Use
   `Fprint` for a tree diagram and `AllSorted` for an ordered list.
 

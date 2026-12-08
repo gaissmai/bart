@@ -148,17 +148,17 @@ IPv6 (5 prefixes)
 		t.Errorf("struct{} values, got:\n%s\nwant:\n%s", got, want)
 	}
 
-	// line breaks in values
+	// line breaks, other control characters and invalid UTF-8 in values
 	s := new(Table[string])
 	s.Insert(mpp("10.0.0.0/8"), "a\nb")
 	want = "IPv4 (1 prefix)\n└─ 10.0.0.0/8 → a\\nb\n"
 	if got := s.String(); got != want {
 		t.Errorf("line break in value, got:\n%s\nwant:\n%s", got, want)
 	}
-	s.Insert(mpp("10.0.0.0/8"), "a\r\nb\rc")
-	want = "IPv4 (1 prefix)\n└─ 10.0.0.0/8 → a\\r\\nb\\rc\n"
+	s.Insert(mpp("10.0.0.0/8"), "a\r\nb\rc\t\x1b[2Jd\xff")
+	want = "IPv4 (1 prefix)\n└─ 10.0.0.0/8 → a\\r\\nb\\rc\\t\\x1b[2Jd\\xff\n"
 	if got := s.String(); got != want {
-		t.Errorf("carriage return in value, got:\n%s\nwant:\n%s", got, want)
+		t.Errorf("control characters and invalid UTF-8 in value, got:\n%s\nwant:\n%s", got, want)
 	}
 
 	// the first write error is returned

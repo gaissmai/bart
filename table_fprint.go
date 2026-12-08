@@ -4,7 +4,6 @@
 package bart
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -21,8 +20,11 @@ var errNilWriter = errors.New("bart: Fprint: nil writer")
 // Fprint writes a hierarchical tree of the prefixes to w: every prefix
 // below its closest supernet, siblings in canonical CIDR order. IPv4 and
 // IPv6 each get a header with the prefix count, an empty IP version is left
-// out. Values are written after an arrow, unless T is an empty struct;
-// line breaks in a value are escaped as \r and \n.
+// out. Values are written after an arrow, unless T is an empty struct.
+// Characters in a value that aren't printable are escaped as in a Go
+// string literal, e.g. \r, \n, \t, \x1b, so that a value stays on its line
+// and can't send escape sequences to a terminal; printable characters,
+// also outside ASCII, are written as they are.
 //
 //	IPv4 (10 prefixes)
 //	└─ 0.0.0.0/0 → 0
@@ -119,10 +121,11 @@ func fprintTree[T any](w io.Writer, seq iter.Seq2[netip.Prefix, T], size int) {
 			buf = append(buf, " → "...)
 			start := len(buf)
 			buf = fmt.Append(buf, ln.val)
-			// line breaks in a value would break the tree, escape them
-			if bytes.ContainsAny(buf[start:], "\r\n") {
-				escaped := bytes.ReplaceAll(buf[start:], []byte("\r"), []byte(`\r`))
-				escaped = bytes.ReplaceAll(escaped, []byte("\n"), []byte(`\n`))
+			// characters that aren't printable are escaped: a line break
+			// would break the tree, a terminal escape sequence change the
+			// terminal, see value.AppendEscaped
+			if !value.IsPrintable(buf[start:]) {
+				escaped := value.AppendEscaped(nil, buf[start:])
 				buf = append(buf[:start], escaped...)
 			}
 		}
