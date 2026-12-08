@@ -153,6 +153,15 @@ func TestTxnWriter(t *testing.T) {
 		tw := NewTxnWriter[int]()
 		root := base
 		for step := range 2000 {
+			// the owned nodes by position before the update, see
+			// checkNoRecopy; it walks the whole trie, with -short only
+			// every 8th step
+			check := !testing.Short() || step%8 == 1
+			var before map[position]*Node[int]
+			if check {
+				before = ownedByPosition(tw, root)
+			}
+
 			p := random.ClusterPrefix(r, is4)
 			var f Found[int]
 			root.Find(p, &f)
@@ -169,6 +178,9 @@ func TestTxnWriter(t *testing.T) {
 				root, _ = tw.Store(&f, step)
 				inPlace.Insert(p, step)
 				m[p] = step
+			}
+			if check {
+				checkNoRecopy(t, fmt.Sprintf("seed %d, step %d", seed, step), before, root)
 			}
 		}
 
@@ -199,6 +211,61 @@ func TestTxnWriter(t *testing.T) {
 			}()
 			tw.Insert(root, random.ClusterPrefix(r, is4), 0)
 		}()
+	}
+}
+
+// position identifies a node in the trie: its depth and its base.
+type position struct {
+	depth int
+	base  U128
+}
+
+// nodesByPosition returns all nodes below root, with their positions.
+func nodesByPosition[T any](root *Node[T]) map[position]*Node[T] {
+	nodes := map[position]*Node[T]{}
+	var walk func(n *Node[T], d int, base U128)
+	walk = func(n *Node[T], d int, base U128) {
+		nodes[position{d, base}] = n
+		for octet, ok := n.Children.FirstSet(); ok; octet, ok = n.Children.NextSetAfter(octet) {
+			switch kid := n.Children.MustGet(octet).(type) {
+			case *Node[T]:
+				walk(kid, d+1, base.withOctet(d, octet).mask(d+1))
+			case *Skip[T]:
+				walk(kid.node, kid.depth, kid.base)
+			}
+		}
+	}
+	if root != nil {
+		walk(root, 0, U128{})
+	}
+	return nodes
+}
+
+// ownedByPosition returns the nodes below root that the transaction owns,
+// with their positions.
+func ownedByPosition[T any](tw *TxnWriter[T], root *Node[T]) map[position]*Node[T] {
+	owned := map[position]*Node[T]{}
+	for pos, n := range nodesByPosition(root) {
+		if _, ok := tw.w.owned[n]; ok {
+			owned[pos] = n
+		}
+	}
+	return owned
+}
+
+// checkNoRecopy checks that an update in a transaction copied no node the
+// transaction owned already: every owned node of before must still be at
+// its position below root, or no node is there any more. A merge removes
+// a node, a split puts a new one above it, but a different node at the
+// same position means the owned node was copied again. Its copy may even
+// have replaced it in the owned set, so Owned alone doesn't show it.
+func checkNoRecopy[T any](t *testing.T, what string, before map[position]*Node[T], root *Node[T]) {
+	t.Helper()
+	after := nodesByPosition(root)
+	for pos, n := range before {
+		if m, ok := after[pos]; ok && m != n {
+			t.Fatalf("%s: the owned node at depth %d was copied again", what, pos.depth)
+		}
 	}
 }
 
