@@ -389,19 +389,25 @@ func (w *writer[T]) aggregateNodeValues(n *Node[T], d int, base U128, is4 bool, 
 	// sweep, with its new value. The order matters here, unlike in
 	// aggregateNode: a parent overwritten by its halves gets their value
 	// before it meets its own sibling. Index 1 has no sibling.
-	for idx := 254; idx >= 2; idx -= 2 {
-		lo, hi := uint8(idx), uint8(idx+1)
-		if !current.Prefixes.Test(lo) || !current.Prefixes.Test(hi) {
-			continue
+	//
+	// A merge needs a pair, and only creates pairs at lower indices: without
+	// a pair at the start the sweep changes nothing and is skipped, with one
+	// it runs in full.
+	if pairs := current.Prefixes.AlignedPairs(); !pairs.IsEmpty() {
+		for idx := 254; idx >= 2; idx -= 2 {
+			lo, hi := uint8(idx), uint8(idx+1)
+			if !current.Prefixes.Test(lo) || !current.Prefixes.Test(hi) {
+				continue
+			}
+			val := current.Prefixes.MustGet(lo)
+			if !value.Equal(val, current.Prefixes.MustGet(hi)) {
+				continue
+			}
+			current = copyOnWrite()
+			current.Prefixes.DeleteAt(lo)
+			current.Prefixes.DeleteAt(hi)
+			current.Prefixes.InsertAt(lo>>1, val)
 		}
-		val := current.Prefixes.MustGet(lo)
-		if !value.Equal(val, current.Prefixes.MustGet(hi)) {
-			continue
-		}
-		current = copyOnWrite()
-		current.Prefixes.DeleteAt(lo)
-		current.Prefixes.DeleteAt(hi)
-		current.Prefixes.InsertAt(lo>>1, val)
 	}
 
 	// ---- 5. prefixes with the value of their nearest cover ----
