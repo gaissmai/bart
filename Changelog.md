@@ -81,15 +81,21 @@
 - `bart.Op` with `OpKeep`, `OpStore` and `OpDelete` for the `Modify`
   callbacks.
 - `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`, and `Lite.String`.
+- `Table.AggregatePersist`: aggregation with values. A prefix whose nearest
+  covering prefix has the same value is removed, two siblings with the same
+  value are merged into their parent; every address keeps its lookup. E.g.
+  to build a compact forwarding table from a routing table with few next
+  hops. `Lite.AggregatePersist` is the same without values.
 
 ### Tests and benchmarks
 
 Internal, no public API is affected.
 
-- Four fuzz targets check against a simple reference table:
+- Five fuzz targets check against a simple reference table:
   `FuzzTableOps` (sequences of in-place and persistent updates,
   transactions and clones; every older version must stay unchanged),
-  `FuzzTableQueries`, `FuzzTableUnion` and `FuzzLiteAggregate`. `go test`
+  `FuzzTableQueries`, `FuzzTableUnion`, `FuzzLiteAggregate` and
+  `FuzzTableAggregate`. `go test`
   runs their seed inputs, fuzzing is started by hand, see `fuzz_test.go`.
 - `BenchmarkCacheSweep` and `BenchmarkCacheSweepSize` show the effect of
   the CPU caches: the Tier-1 table with growing probe sets, and synthetic

@@ -1060,6 +1060,39 @@ func (t *Table[T]) Union(o *Table[T]) {
 	}
 }
 
+// AggregatePersist returns a new table with fewer prefixes and the same
+// lookups: for every address, [Table.Lookup] and [Table.Contains] give the
+// same result as with t. t isn't changed. The rules, applied repeatedly:
+//
+//  1. Covered: a prefix whose nearest covering prefix has the same value is
+//     removed, its addresses find that one, e.g. 10.1.0.0/16 next to
+//     10.0.0.0/8 with the same value.
+//  2. Adjacent: two sibling prefixes of equal length with the same value,
+//     that together form their parent, are replaced by the parent with
+//     that value, e.g. 192.168.0.0/25 and 192.168.0.128/25 by
+//     192.168.0.0/24. A parent already stored is overwritten: the two
+//     halves cover all of its addresses.
+//
+// Values are compared as in [Table.Equal]: with an Equal method if T has
+// one, otherwise with ==. A routing table with few distinct next hops
+// shrinks the most, a table with a different value per prefix hardly.
+//
+// The stored prefixes change, so Get, Size, All, Subnets, Supernets and
+// LookupPrefix see the aggregated ones. Use it to build a compact table for
+// lookups, a forwarding table, from a full one.
+//
+// The new table shares all unchanged nodes with t, only the changed ones
+// are copied. If nothing can be aggregated, it returns t itself. For
+// [Lite], with no values, it is [Lite.AggregatePersist].
+func (t *Table[T]) AggregatePersist() *Table[T] {
+	root4, size4 := t.root4.AggregatePersist(true, t.size4)
+	root6, size6 := t.root6.AggregatePersist(false, t.size6)
+	if root4 == t.root4 && root6 == t.root6 {
+		return t // nothing to aggregate
+	}
+	return &Table[T]{root4: root4, root6: root6, size4: size4, size6: size6}
+}
+
 // UnionPersist is the persistent Union: t isn't changed, it returns a new
 // table with all prefixes of t and o. For a prefix stored in both tables
 // the value of o wins. If o is empty, it returns t itself.

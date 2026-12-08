@@ -901,6 +901,78 @@ func FuzzTableUnion(f *testing.F) {
 	})
 }
 
+// fuzzAggregateSeeds are inputs for FuzzTableAggregate: a count, then per
+// prefix the prefix and a value byte, value%3. Nested prefixes and pairs of
+// siblings, with equal and with different values.
+func fuzzAggregateSeeds() [][]byte {
+	b := func(v ...byte) []byte { return v }
+	return [][]byte{
+		{},
+		seed(b(1), b(8), // raw
+			encPfx("10.0.0.0/8"), b(1),
+			encPfx("10.1.0.0/16"), b(1),
+			encPfx("10.1.4.0/24"), b(2),
+			encPfx("10.1.5.0/24"), b(2),
+			encPfx("10.1.5.0/25"), b(0),
+			encPfx("2001:db8::/32"), b(0),
+			encPfx("2001:db8::/33"), b(1),
+			encPfx("2001:db8:8000::/33"), b(1),
+		),
+	}
+}
+
+// FuzzTableAggregate checks Table.AggregatePersist with values against
+// golden.AggregateValues, and that every original prefix's first address
+// has the same lookup before and after.
+func FuzzTableAggregate(f *testing.F) {
+	for _, seed := range fuzzAggregateSeeds() {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in := newFuzzInput(data)
+
+		cnt, ok := in.next()
+		if !ok {
+			return
+		}
+		tbl, gold := new(Table[int]), golden.Table[int]{}
+		for range int(cnt % 64) {
+			pfx, ok := in.prefix()
+			if !ok {
+				return
+			}
+			vb, ok := in.next()
+			if !ok {
+				return
+			}
+			val := int(vb % 3)
+			tbl.Insert(pfx, val)
+			if pfx.IsValid() {
+				gold.Insert(pfx, val)
+			}
+		}
+		snap := snapshotOf(tbl)
+
+		agg := tbl.AggregatePersist()
+		gold.AggregateValues()
+		fuzzCheck(t, "AggregatePersist", agg, gold)
+		snap.check(t, "source of AggregatePersist", tbl)
+
+		for pfx := range tbl.All() {
+			a := pfx.Addr()
+			v1, ok1 := tbl.Lookup(a)
+			v2, ok2 := agg.Lookup(a)
+			if v1 != v2 || ok1 != ok2 {
+				t.Fatalf("Lookup(%v) changed from %d,%v to %d,%v", a, v1, ok1, v2, ok2)
+			}
+		}
+		if again := agg.AggregatePersist(); again != agg {
+			t.Fatalf("aggregating an aggregated table changed it")
+		}
+	})
+}
+
 // FuzzLiteAggregate builds a Lite and checks AggregatePersist against
 // golden.Aggregate: content, invariants and canonical structure of the
 // result. The source must not change, and aggregating the result again

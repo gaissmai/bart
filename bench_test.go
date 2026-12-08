@@ -915,4 +915,21 @@ func BenchmarkAggregatePersist(b *testing.B) {
 			_ = lite.AggregatePersist()
 		}
 	})
+
+	// with values: 13 next hops by the first octet, so that neighbors
+	// often share one, as in a real routing table
+	routes := make([]*benchRoute, 13)
+	for i := range routes {
+		routes[i] = &benchRoute{metric: i}
+	}
+	tbl := new(Table[*benchRoute])
+	for _, pfx := range tier1All() {
+		tbl.Insert(pfx, routes[int(pfx.Addr().AsSlice()[0])%13])
+	}
+	b.Run("impl=Table", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = tbl.AggregatePersist()
+		}
+	})
 }

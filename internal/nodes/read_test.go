@@ -234,9 +234,34 @@ func sibling(p netip.Prefix) netip.Prefix {
 
 // TestReadAggregatePersist: the result against the brute force model, a
 // canonical structure, the original trie unchanged, the count, and nothing
-// left to aggregate the second time.
+// left to aggregate the second time. Both implementations: without values
+// (struct{}, as in Lite) against golden Aggregate, and with values against
+// golden AggregateValues.
 func TestReadAggregatePersist(t *testing.T) {
 	t.Parallel()
+	t.Run("struct{}", func(t *testing.T) {
+		t.Parallel()
+		checkReadAggregate(t,
+			func(*rand.Rand) struct{} { return struct{}{} },
+			golden.Table[struct{}].Aggregate)
+	})
+	t.Run("values", func(t *testing.T) {
+		t.Parallel()
+		checkReadAggregate(t,
+			func(r *rand.Rand) int { return r.IntN(3) },
+			golden.Table[int].AggregateValues)
+	})
+
+	var empty *Node[int]
+	if agg, size := empty.AggregatePersist(true, 0); agg != nil || size != 0 {
+		t.Fatal("nil root: AggregatePersist not nil, 0")
+	}
+}
+
+// checkReadAggregate runs the checks of TestReadAggregatePersist on random
+// tries with values from val, the reference is aggregate.
+func checkReadAggregate[T comparable](t *testing.T, val func(*rand.Rand) T, aggregate func(golden.Table[T])) {
+	t.Helper()
 	changed := 0
 	const seeds = 400
 	for seed := range uint64(seeds) {
@@ -244,40 +269,38 @@ func TestReadAggregatePersist(t *testing.T) {
 		is4 := seed%2 == 0
 
 		// clustered prefixes plus their siblings: many pairs to merge
-		root := new(Node[int])
-		m := model{}
-		for i := range 1 + r.IntN(40) {
+		root := new(Node[T])
+		m := golden.Table[T]{}
+		for range 1 + r.IntN(40) {
 			p := random.ClusterPrefix(r, is4)
-			root.Insert(p, i)
-			m[p] = i
+			v := val(r)
+			root.Insert(p, v)
+			m[p] = v
 			if p.Bits() > 0 && r.IntN(2) == 0 {
 				s := sibling(p)
-				root.Insert(s, i)
-				m[s] = i
+				root.Insert(s, v)
+				m[s] = v
 			}
 		}
 		before, beforeContents := dump(root, is4), contents(root, is4)
 
 		agg, size := root.AggregatePersist(is4, root.countPrefixes())
 		want := maps.Clone(m)
-		want.Aggregate()
+		aggregate(want)
 
 		if size != len(want) {
 			t.Fatalf("seed %d: size %d, want %d", seed, size, len(want))
 		}
-		var got []netip.Prefix
-		for p := range agg.AllSorted(is4) {
-			got = append(got, p)
-		}
-		wantSorted := slices.SortedFunc(maps.Keys(want), golden.CmpPrefix)
-		if !slices.Equal(got, wantSorted) {
-			t.Fatalf("seed %d: AggregatePersist:\n got %v\nwant %v", seed, got, wantSorted)
+
+		got := maps.Collect(agg.AllSorted(is4))
+		if !maps.Equal(got, map[netip.Prefix]T(want)) {
+			t.Fatalf("seed %d: AggregatePersist:\n got %v\nwant %v", seed, got, want)
 		}
 
 		// canonical: the same structure as a trie built from the result
-		fresh := new(Node[int])
-		for _, p := range wantSorted {
-			fresh.Insert(p, 0)
+		fresh := new(Node[T])
+		for p, v := range want {
+			fresh.Insert(p, v)
 		}
 		if dump(agg, is4) != dump(fresh, is4) {
 			t.Fatalf("seed %d: AggregatePersist: structure not canonical", seed)
@@ -301,10 +324,5 @@ func TestReadAggregatePersist(t *testing.T) {
 	}
 	if changed < seeds/2 {
 		t.Errorf("weak test data: only %d of %d tries changed", changed, seeds)
-	}
-
-	var empty *Node[int]
-	if agg, size := empty.AggregatePersist(true, 0); agg != nil || size != 0 {
-		t.Fatal("nil root: AggregatePersist not nil, 0")
 	}
 }

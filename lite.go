@@ -295,7 +295,8 @@ func (l *Lite) String() string {
 //
 // The new table shares all unchanged nodes with l, only the changed ones
 // are copied, see AggregatePersist in internal/nodes. If nothing can be
-// aggregated, it returns l itself.
+// aggregated, it returns l itself. [Table.AggregatePersist] is the same
+// with values: there only prefixes with equal values are merged.
 func (l *Lite) AggregatePersist() *Lite {
 	root4, size4 := l.tbl.root4.AggregatePersist(true, l.tbl.size4)
 	root6, size6 := l.tbl.root6.AggregatePersist(false, l.tbl.size6)

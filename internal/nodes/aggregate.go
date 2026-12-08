@@ -7,13 +7,22 @@ import (
 	"github.com/gaissmai/bart/internal/allot"
 	"github.com/gaissmai/bart/internal/art"
 	"github.com/gaissmai/bart/internal/bitset"
+	"github.com/gaissmai/bart/internal/lpm"
+	"github.com/gaissmai/bart/internal/value"
 )
 
 // AggregatePersist returns the root of the aggregated trie below the root
-// n and its number of prefixes, see Lite.AggregatePersist in package bart:
-// covered prefixes are removed, sibling pairs are merged into their parent,
-// repeatedly. n may be nil. size must be the number of prefixes below n:
-// if nothing changes it is returned as it is, without counting again.
+// n and its number of prefixes, see Table.AggregatePersist in package
+// bart: covered prefixes are removed, sibling pairs are merged into their
+// parent, repeatedly, as long as the lookup of every address gives the
+// same value as before. n may be nil. size must be the number of prefixes
+// below n: if nothing changes it is returned as it is, without counting
+// again.
+//
+// There are two implementations. Without values, T is struct{} as in Lite,
+// every prefix covers its subnets and every pair merges: the steps below,
+// whole subtrees at once with bitsets. With values, the same steps compare
+// values, see aggregateNodeValues. Which one runs is decided once, here.
 //
 // The trie below n is not changed: nodes that change are copied, subtrees
 // without changes are shared with the result. If nothing changes at all,
@@ -50,7 +59,11 @@ func (n *Node[T]) AggregatePersist(is4 bool, size int) (newRoot *Node[T], newSiz
 		return nil, 0
 	}
 	w := writer[T]{persist: true}
-	newRoot = w.aggregateNode(n, 0, U128{}, is4)
+	if value.IsEmptyStruct[T]() {
+		newRoot = w.aggregateNode(n, 0, U128{}, is4)
+	} else {
+		newRoot = w.aggregateNodeValues(n, 0, U128{}, is4, coverT[T]{})
+	}
 	if newRoot == n {
 		return n, size
 	}
@@ -60,6 +73,10 @@ func (n *Node[T]) AggregatePersist(is4 bool, size int) (newRoot *Node[T], newSiz
 // aggregateNode aggregates the node n at depth d with the given base, see
 // AggregatePersist. It returns n itself if nothing changes in n or below,
 // otherwise a writable copy with the changes.
+//
+// It is the path without values, T is struct{} as in Lite: no value is
+// read or compared, merged prefixes get the zero value. For tables with
+// values see aggregateNodeValues.
 //
 // w must copy every node it makes writable (persistent mode): the caller
 // detects a change below by the returned pointer, and only then repairs the
@@ -199,16 +216,18 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 	// Example at depth 2: the fringes 10.1.4.0/24 and 10.1.5.0/24 in the
 	// slots 4 and 5 become the table prefix 10.1.4.0/23 of this node.
 	//
-	// The merged prefix takes the value of the first fringe. The slots of
-	// all merged pairs are deleted at once, see step 2.
+	// This path has no values, T is struct{}: the merged prefix gets the
+	// zero value, nothing is read. The slots of all merged pairs are
+	// deleted at once, see step 2.
+	var zero T
 	var merged bitset.BitSet256
 	pairs := current.Children.AlignedPairs()
 	for octet := range pairs.All() {
-		lo, loFringe := current.Children.MustGet(octet).(*Fringe[T])
+		_, loFringe := current.Children.MustGet(octet).(*Fringe[T])
 		if _, hiFringe := current.Children.MustGet(octet + 1).(*Fringe[T]); loFringe && hiFringe {
 			merged.Set(octet)
 			merged.Set(octet + 1)
-			copyOnWrite().Prefixes.InsertAt(art.PfxToIdx(octet, 7), lo.Value)
+			copyOnWrite().Prefixes.InsertAt(art.PfxToIdx(octet, 7), zero)
 		}
 	}
 	if !merged.IsEmpty() {
@@ -239,10 +258,9 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 		}
 		writable := copyOnWrite() // there are pairs, so n changes
 		for idx := range pairs.All() {
-			val := writable.Prefixes.MustGet(idx) // the value of the first half
 			writable.Prefixes.DeleteAt(idx)
 			writable.Prefixes.DeleteAt(idx + 1)
-			writable.Prefixes.InsertAt(idx>>1, val)
+			writable.Prefixes.InsertAt(idx>>1, zero)
 		}
 		current = writable
 	}
@@ -254,13 +272,252 @@ func (w *writer[T]) aggregateNode(n *Node[T], d int, base U128, is4 bool) *Node[
 // aggregatedSlot returns the content for the slot of a node at depth d,
 // for the aggregated kid nk at depth kd with base kidBase: an edge to nk if
 // it still has two or more entries, otherwise its single entry, as after a
-// Delete, see lastEntry. Aggregation never empties a node: a removed prefix
-// is always covered by a kept one.
+// Delete, see lastEntry. aggregateNode never empties a node, a removed
+// prefix is always covered by a kept one; for aggregateNodeValues see
+// repairSlot.
 func aggregatedSlot[T any](nk *Node[T], d, kd int, kidBase U128, is4 bool) any {
 	if nk.entries() == 1 {
 		return nk.lastEntry(kd, kidBase, is4, d)
 	}
 	return newEdge(nk, d, kd, kidBase)
+}
+
+// aggregateNodeValues aggregates the node n at depth d with the given base
+// for a table with values, see AggregatePersist. cover is the value of the
+// longest prefix above n that covers all of n, if there is one. It
+// returns n itself if nothing changes in n or below, otherwise a writable
+// copy with the changes; the copy may have no entries left.
+//
+// The rule behind every step: the lookup of every address must give the
+// same value as before. So, unlike aggregateNode:
+//
+//   - A prefix is removed only if the nearest prefix that covers it, in n
+//     or above, has the same value: the addresses of the removed prefix
+//     then find that one. Removing it doesn't change the nearest cover of
+//     anything below it in value: theirs had its value, now its cover's.
+//   - A slot covered by a prefix isn't removed as a whole: a fringe or a
+//     leaf goes if the nearest cover has its value, a node or a jump
+//     target is aggregated with that value as its cover, and may come back
+//     with one entry or none.
+//   - Two siblings merge only with equal values. A prefix that already
+//     holds their place is overwritten: the two halves cover all of its
+//     addresses, its own value was never looked up. The longest siblings
+//     merge first, so that an overwritten parent meets its own sibling
+//     with the new value: nodes below before n, and within n the levels
+//     from the longest prefixes up.
+//   - A merged prefix may now be covered by a prefix with the same value,
+//     so the removal of step 1 runs again at the end, on the result.
+//
+// The nearest cover of an index inside n is the bitset trick of the
+// lookup: the stored prefixes AND its ancestors, the highest bit, see
+// lpm.LookupTbl.
+func (w *writer[T]) aggregateNodeValues(n *Node[T], d int, base U128, is4 bool, cover coverT[T]) *Node[T] {
+	if !w.persist {
+		panic("logic error, aggregateNodeValues needs a persistent writer")
+	}
+
+	// copy on first write, see aggregateNode
+	var nodeCopy *Node[T]
+	copyOnWrite := func() *Node[T] {
+		if nodeCopy == nil {
+			nodeCopy = w.writable(n)
+		}
+		return nodeCopy
+	}
+
+	// the cover of an octet: the longest prefix of n above it, or the
+	// cover of n; the prefix set is that of n before any change, see below
+	pfxSet, slotSet := n.Prefixes.BitSet256, n.Children.BitSet256
+	slotCover := func(octet uint8) coverT[T] {
+		if top, ok := pfxSet.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
+			return coverT[T]{n.Prefixes.MustGet(top), true}
+		}
+		return cover
+	}
+
+	// ---- 1. and 2. the slots, with the cover of their octet ----
+	//
+	// The covers come from the prefixes of n as they were: a prefix that
+	// step 5 removes has the value of its own cover, the value seen by a
+	// slot below it is the same either way.
+	var gone bitset.BitSet256
+	for octet, ok := slotSet.FirstSet(); ok; octet, ok = slotSet.NextSetAfter(octet) {
+		c := slotCover(octet)
+		switch kid := n.Children.MustGet(octet).(type) {
+		case *Fringe[T]:
+			if c.covers(kid.Value) {
+				gone.Set(octet)
+			}
+		case *Leaf[T]:
+			if c.covers(kid.Value) {
+				gone.Set(octet)
+			}
+		case *Node[T]:
+			kidBase := base.withOctet(d, octet).mask(d + 1)
+			if nk := w.aggregateNodeValues(kid, d+1, kidBase, is4, c); nk != kid {
+				w.repairSlot(copyOnWrite(), &gone, octet, nk, d, d+1, kidBase, is4)
+			}
+		case *Skip[T]:
+			if nk := w.aggregateNodeValues(kid.node, kid.depth, kid.base, is4, c); nk != kid.node {
+				w.repairSlot(copyOnWrite(), &gone, octet, nk, d, kid.depth, kid.base, is4)
+			}
+		}
+	}
+	if !gone.IsEmpty() {
+		copyOnWrite().Children.DeleteMany(&gone)
+	}
+
+	current := n
+	if nodeCopy != nil {
+		current = nodeCopy
+	}
+
+	// ---- 3. aligned pairs of slot prefixes with equal values ----
+	current = w.mergeSlotPairs(current, copyOnWrite, d, base, is4)
+
+	// ---- 4. aligned pairs of table prefixes with equal values ----
+	//
+	// The longest pairs first, in one sweep from the highest even index
+	// down: the indices of a level all lie above those of the level above,
+	// so a merged prefix k is compared with its sibling later in the same
+	// sweep, with its new value. The order matters here, unlike in
+	// aggregateNode: a parent overwritten by its halves gets their value
+	// before it meets its own sibling. Index 1 has no sibling.
+	for idx := 254; idx >= 2; idx -= 2 {
+		lo, hi := uint8(idx), uint8(idx+1)
+		if !current.Prefixes.Test(lo) || !current.Prefixes.Test(hi) {
+			continue
+		}
+		val := current.Prefixes.MustGet(lo)
+		if !value.Equal(val, current.Prefixes.MustGet(hi)) {
+			continue
+		}
+		current = copyOnWrite()
+		current.Prefixes.DeleteAt(lo)
+		current.Prefixes.DeleteAt(hi)
+		current.Prefixes.InsertAt(lo>>1, val)
+	}
+
+	// ---- 5. prefixes with the value of their nearest cover ----
+	current = removeCovered(current, copyOnWrite, cover)
+
+	return current
+}
+
+// mergeSlotPairs is step 3 of aggregateNodeValues: aligned pairs of slot
+// prefixes with equal values in current, the node n at depth d with base,
+// become a table prefix of n. It returns current, or the copy of n if it
+// changed something; copyOnWrite makes and returns that copy.
+//
+// The prefix that ends exactly with the slot octet is a fringe, or, if
+// the slot holds more, the default route of the node at depth d+1 in it,
+// see slotPrefix. Two of them in the slots 2k and 2k+1 with equal values
+// become the table prefix 128+k, see aggregateNode; a prefix already
+// there is overwritten. A fringe slot is deleted, a node loses its default
+// route, and if one entry is left, the slot gets it.
+//
+// Without values the default route of a node below always covers all of
+// it: the node shrinks to a fringe in steps 1 and 2 already, as in
+// aggregateNode. With values the node may keep longer prefixes with other
+// values below its default route.
+func (w *writer[T]) mergeSlotPairs(current *Node[T], copyOnWrite func() *Node[T], d int, base U128, is4 bool) *Node[T] {
+	var merged bitset.BitSet256
+	changed := false
+	pairs := current.Children.AlignedPairs()
+	for octet, ok := pairs.FirstSet(); ok; octet, ok = pairs.NextSetAfter(octet) {
+		lo, loOK := slotPrefix[T](current.Children.MustGet(octet))
+		hi, hiOK := slotPrefix[T](current.Children.MustGet(octet + 1))
+		if !loOK || !hiOK || !value.Equal(lo, hi) {
+			continue
+		}
+		changed = true
+		wn := copyOnWrite()
+		wn.Prefixes.InsertAt(art.PfxToIdx(octet, 7), lo)
+		for _, o := range [2]uint8{octet, octet + 1} {
+			kid, isNode := wn.Children.MustGet(o).(*Node[T])
+			if !isNode {
+				merged.Set(o) // a fringe
+				continue
+			}
+			kidBase := base.withOctet(d, o).mask(d + 1)
+			wk := w.writable(kid)
+			wk.Prefixes.DeleteAt(1)
+			wn.Children.InsertAt(o, aggregatedSlot(wk, d, d+1, kidBase, is4))
+		}
+	}
+	if !changed {
+		return current
+	}
+	wn := copyOnWrite()
+	if !merged.IsEmpty() {
+		wn.Children.DeleteMany(&merged)
+	}
+	return wn
+}
+
+// removeCovered is step 5 of aggregateNodeValues: the prefixes of current
+// with the value of their nearest cover are removed. Index 1, the default
+// route of the node, has only the cover from above; every other index its
+// nearest ancestor in the node, lpm.LookupTbl[idx>>1], or else the cover
+// from above. It returns current, or the copy from copyOnWrite if it
+// removed something.
+func removeCovered[T any](current *Node[T], copyOnWrite func() *Node[T], cover coverT[T]) *Node[T] {
+	var redundant bitset.BitSet256
+	set := current.Prefixes.BitSet256
+	for idx, ok := set.FirstSet(); ok; idx, ok = set.NextSetAfter(idx) {
+		c := cover
+		if idx > 1 {
+			if top, ok := set.AndTop(&lpm.LookupTbl[idx>>1]); ok {
+				c = coverT[T]{current.Prefixes.MustGet(top), true}
+			}
+		}
+		if c.covers(current.Prefixes.MustGet(idx)) {
+			redundant.Set(idx)
+		}
+	}
+	if redundant.IsEmpty() {
+		return current
+	}
+	wn := copyOnWrite()
+	wn.Prefixes.DeleteMany(&redundant)
+	return wn
+}
+
+// slotPrefix returns the value of the prefix that ends exactly with the
+// octet of the slot holding entry: a fringe, or the default route, index 1,
+// of a node directly below. A jump target lies deeper, its default route
+// is longer, and a leaf is never such a prefix, it would be a fringe.
+func slotPrefix[T any](entry any) (val T, ok bool) {
+	switch kid := entry.(type) {
+	case *Fringe[T]:
+		return kid.Value, true
+	case *Node[T]:
+		return kid.Prefixes.Get(1)
+	}
+	return val, false
+}
+
+// coverT is the value of the nearest covering prefix, if there is one.
+type coverT[T any] struct {
+	val T
+	ok  bool
+}
+
+// covers reports whether there is a cover and it has the value v: then a
+// prefix with the value v below it can go.
+func (c coverT[T]) covers(v T) bool {
+	return c.ok && value.Equal(v, c.val)
+}
+
+// repairSlot puts the aggregated kid nk at depth kd into the slot octet of
+// the writable node wn at depth d: an edge, its single entry, or nothing,
+// marked in gone, if no entry is left, see aggregatedSlot.
+func (w *writer[T]) repairSlot(wn *Node[T], gone *bitset.BitSet256, octet uint8, nk *Node[T], d, kd int, kidBase U128, is4 bool) {
+	if nk.entries() == 0 {
+		gone.Set(octet)
+		return
+	}
+	wn.Children.InsertAt(octet, aggregatedSlot(nk, d, kd, kidBase, is4))
 }
 
 // countPrefixes returns the number of prefixes below n.
