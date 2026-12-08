@@ -326,8 +326,10 @@ func TestTableAll(t *testing.T) {
 				continue
 			}
 			want++
-			if got[p] != v {
-				t.Fatalf("%s: %v = %d, want %d", name, p, got[p], v)
+			// two results: a missing prefix with the value 0 would look
+			// right, and with one wrong prefix instead the count too
+			if g, ok := got[p]; !ok || g != v {
+				t.Fatalf("%s: %v = %d, %v, want %d, true", name, p, g, ok, v)
 			}
 		}
 		if len(got) != want {
