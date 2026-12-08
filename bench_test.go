@@ -589,8 +589,8 @@ func BenchmarkInsert(b *testing.B) {
 }
 
 // BenchmarkMem reports the heap bytes per prefix as unit bytes/pfx. Its
-// sec/op is the time to build the table including two GCs, use the Insert
-// benchmark for the build time.
+// time per op would be the build time plus two GCs, so ns/op is suppressed;
+// use the Insert benchmark for the build time.
 func BenchmarkMem(b *testing.B) {
 	for _, ds := range insertSets() {
 		for _, impl := range benchImpls {
@@ -608,6 +608,7 @@ func BenchmarkMem(b *testing.B) {
 					runtime.KeepAlive(tbl)
 				}
 				b.ReportMetric(float64(endMem.HeapAlloc-startMem.HeapAlloc)/float64(len(ds.routes)), "bytes/pfx")
+				b.ReportMetric(0, "ns/op") // suppressed, see above
 			})
 		}
 	}
