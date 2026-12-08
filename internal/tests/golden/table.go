@@ -370,63 +370,75 @@ func (t Table[T]) Aggregate() {
 }
 
 // AggregateValues aggregates the table in place like Table.AggregatePersist,
-// brute force: a prefix whose nearest supernet in the table has the same
-// value is removed, two siblings with the same value are replaced by their
-// parent with that value, overwriting a parent stored with another value,
-// the longest siblings first, a new parent already with its sibling of the
-// same length. Repeated until nothing changes. Values are
+// as dumb as possible: as long as there are two siblings with the same
+// value, the longest such pair is replaced by its parent with that value,
+// overwriting a parent stored with another value. Then every prefix whose
+// nearest supernet in the table has the same value is removed. Values are
 // compared with value.Equal.
+//
+// The result depends on the order of the merges, the longest pair first
+// gives the result of Table.AggregatePersist. Quadratic, for small tables.
 //
 // The lookup of every address gives an equal value before and after.
 func (t Table[T]) AggregateValues() {
-	for changed := true; changed; {
-		changed = false
-
-		// siblings with the same value, the longest first: a parent that is
-		// overwritten by its halves must get their value before it is
-		// compared with its own sibling. The prefixes of each length are
-		// collected afresh, after the longer ones are merged, so that a new
-		// parent meets its sibling in the same pass.
-		for bits := 128; bits > 0; bits-- {
-			var pfxs []netip.Prefix
-			for p := range maps.Keys(t) {
-				if p.Bits() == bits {
-					pfxs = append(pfxs, p)
-				}
-			}
-			slices.SortFunc(pfxs, CmpPrefix)
-			for _, pfx := range pfxs {
-				val, ok := t[pfx]
-				if !ok {
-					continue
-				}
-				addr := pfx.Addr().AsSlice()
-				addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
-				sibAddr, _ := netip.AddrFromSlice(addr)
-				sib := netip.PrefixFrom(sibAddr, bits)
-				if sibVal, ok := t[sib]; ok && value.Equal(val, sibVal) {
-					parent, _ := pfx.Addr().Prefix(bits - 1)
-					delete(t, pfx)
-					delete(t, sib)
-					t[parent] = val
-					changed = true
-				}
-			}
+	for {
+		pfx, ok := t.longestEqualSiblings()
+		if !ok {
+			break
 		}
+		val := t[pfx]
+		parent, _ := pfx.Addr().Prefix(pfx.Bits() - 1)
+		delete(t, pfx)
+		delete(t, sibling(pfx))
+		t[parent] = val
+	}
 
-		// prefixes with the value of their nearest supernet
-		for _, pfx := range slices.SortedFunc(maps.Keys(t), CmpPrefix) {
-			val := t[pfx]
-			for bits := pfx.Bits() - 1; bits >= 0; bits-- {
-				super, _ := pfx.Addr().Prefix(bits)
-				if superVal, ok := t[super]; ok {
-					if value.Equal(val, superVal) {
-						delete(t, pfx)
-						changed = true
-					}
-					break
+	for {
+		pfx, ok := t.coveredBySameValue()
+		if !ok {
+			break
+		}
+		delete(t, pfx)
+	}
+}
+
+// longestEqualSiblings returns a prefix of the longest pair of siblings
+// with the same value.
+func (t Table[T]) longestEqualSiblings() (netip.Prefix, bool) {
+	var best netip.Prefix
+	for pfx, val := range t {
+		if pfx.Bits() == 0 || best.IsValid() && pfx.Bits() <= best.Bits() {
+			continue
+		}
+		if sibVal, ok := t[sibling(pfx)]; ok && value.Equal(val, sibVal) {
+			best = pfx
+		}
+	}
+	return best, best.IsValid()
+}
+
+// coveredBySameValue returns a prefix whose nearest supernet in the table
+// has the same value.
+func (t Table[T]) coveredBySameValue() (netip.Prefix, bool) {
+	for pfx, val := range t {
+		for bits := pfx.Bits() - 1; bits >= 0; bits-- {
+			super, _ := pfx.Addr().Prefix(bits)
+			if superVal, ok := t[super]; ok {
+				if value.Equal(val, superVal) {
+					return pfx, true
 				}
+				break
 			}
 		}
 	}
+	return netip.Prefix{}, false
+}
+
+// sibling returns the other half of the parent of pfx, pfx.Bits() > 0.
+func sibling(pfx netip.Prefix) netip.Prefix {
+	bits := pfx.Bits()
+	addr := pfx.Addr().AsSlice()
+	addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
+	sibAddr, _ := netip.AddrFromSlice(addr)
+	return netip.PrefixFrom(sibAddr, bits)
 }

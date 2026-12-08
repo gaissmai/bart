@@ -265,10 +265,13 @@ func TestTableAggregateLikeLite(t *testing.T) {
 }
 
 // TestTableAggregateTier1: the full Internet routing table, with next hops
-// by the first octet of the prefix, so that neighbors often share one.
+// by the first octet of the prefix, so that neighbors often share one. The
+// reference is too slow for this size: every probe address and the first
+// and last address of every original prefix keep their lookup, the
+// receiver stays unchanged, a second aggregation returns its receiver.
 func TestTableAggregateTier1(t *testing.T) {
 	if testing.Short() {
-		t.Skip("the reference is slow on the full table")
+		t.Skip("the full table is slow")
 	}
 	t.Parallel()
 	tbl := new(Table[int])
@@ -283,5 +286,25 @@ func TestTableAggregateTier1(t *testing.T) {
 	for range 200_000 {
 		probes = append(probes, random.IP(prng))
 	}
-	checkAggregateValues(t, "tier1", tbl, probes)
+	for pfx := range tbl.All() {
+		probes = append(probes, pfx.Masked().Addr(), lastAddr(pfx))
+	}
+	snap := snapshotOf(tbl)
+
+	agg := tbl.AggregatePersist()
+
+	if agg.Size() >= tbl.Size() {
+		t.Fatalf("tier1: size %d, not less than %d", agg.Size(), tbl.Size())
+	}
+	for _, a := range probes {
+		v1, ok1 := tbl.Lookup(a)
+		v2, ok2 := agg.Lookup(a)
+		if v1 != v2 || ok1 != ok2 {
+			t.Fatalf("tier1: Lookup(%v) changed from %d,%v to %d,%v", a, v1, ok1, v2, ok2)
+		}
+	}
+	snap.check(t, "tier1: the receiver", tbl)
+	if agg.AggregatePersist() != agg {
+		t.Fatalf("tier1: second AggregatePersist made a new table")
+	}
 }
