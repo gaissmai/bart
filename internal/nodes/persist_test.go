@@ -6,6 +6,7 @@ package nodes
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/gaissmai/bart/internal/tests/random"
@@ -261,15 +262,42 @@ func TestTxnWriterCopiesOnce(t *testing.T) {
 		base.Insert(mpp(s), i)
 	}
 
+	// pathNodes returns the nodes on the path to pfx below root: the
+	// ancestors recorded by Find, then the node holding pfx
+	pfx := mpp("10.1.2.128/25")
+	pathNodes := func(root *Node[int]) []*Node[int] {
+		var f Found[int]
+		root.Find(pfx, &f)
+		nodes := make([]*Node[int], 0, f.sp+1)
+		for _, fr := range f.path[:f.sp] {
+			nodes = append(nodes, fr.node)
+		}
+		return append(nodes, f.node)
+	}
+
 	tw := NewTxnWriter[int]()
 	root := base
+	var first []*Node[int]
 	for i := range 100 {
 		var f Found[int]
-		pfx := mpp("10.1.2.128/25")
 		root.Find(pfx, &f)
 		root, _ = tw.Store(&f, i)
+
+		// the first store copies the path, every further one reuses it:
+		// the same nodes, not new copies that replace the old ones in the
+		// owned set, which the count alone wouldn't see
+		if i == 0 {
+			first = pathNodes(root)
+			continue
+		}
+		if got := pathNodes(root); !slices.Equal(got, first) {
+			t.Fatalf("update %d: the path nodes changed, copied again", i)
+		}
 	}
 	// path: root, node 10/8, node 10.1/16, node 10.1.2/24 -> 4 copies
+	if len(first) != 4 {
+		t.Fatalf("path of %d nodes, want 4", len(first))
+	}
 	if got := tw.Owned(); got != 4 {
 		t.Fatalf("100 updates on one path: %d owned nodes, want 4", got)
 	}
