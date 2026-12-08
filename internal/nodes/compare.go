@@ -135,8 +135,12 @@ func overlapsAt[T any](n, o *Node[T], d int, base U128, is4 bool) bool {
 	}
 
 	// 3. the slots with the same octet in both nodes
+	//
+	// The loops over set bits in this file use FirstSet and NextSetAfter,
+	// not the All iterator: they return early, and with All the Overlaps
+	// benchmarks were 5 to 20 percent slower, although All is inlined.
 	common := n.Children.And(&o.Children.BitSet256)
-	for octet := range common.All() {
+	for octet, ok := common.FirstSet(); ok; octet, ok = common.NextSetAfter(octet) {
 		if overlapsSlot[T](n.Children.MustGet(octet), o.Children.MustGet(octet), d, base, octet, is4) {
 			return true
 		}
@@ -159,7 +163,7 @@ func prefixesOverlap[T any](n, o *Node[T]) bool {
 		n, o = o, n
 	}
 	set := &n.Prefixes.BitSet256
-	for idx := range set.All() {
+	for idx, ok := set.FirstSet(); ok; idx, ok = set.NextSetAfter(idx) {
 		if o.Prefixes.Overlaps(&lpm.LookupTbl[idx]) || o.Prefixes.Overlaps(&allot.PfxRoutesLookupTbl[idx]) {
 			return true
 		}
@@ -177,7 +181,7 @@ func prefixesOverlap[T any](n, o *Node[T]) bool {
 func prefixesCoverSlot[T any](n, o *Node[T]) bool {
 	if o.Children.Len() < n.Prefixes.Len() {
 		set := &o.Children.BitSet256
-		for octet := range set.All() {
+		for octet, ok := set.FirstSet(); ok; octet, ok = set.NextSetAfter(octet) {
 			if n.Prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)]) {
 				return true
 			}
@@ -186,7 +190,7 @@ func prefixesCoverSlot[T any](n, o *Node[T]) bool {
 	}
 
 	set := &n.Prefixes.BitSet256
-	for idx := range set.All() {
+	for idx, ok := set.FirstSet(); ok; idx, ok = set.NextSetAfter(idx) {
 		if o.Children.Overlaps(&allot.FringeRoutesLookupTbl[idx]) {
 			return true
 		}

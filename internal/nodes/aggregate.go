@@ -12,7 +12,8 @@ import (
 // AggregatePersist returns the root of the aggregated trie below the root
 // n and its number of prefixes, see Lite.AggregatePersist in package bart:
 // covered prefixes are removed, sibling pairs are merged into their parent,
-// repeatedly. n may be nil.
+// repeatedly. n may be nil. size must be the number of prefixes below n:
+// if nothing changes it is returned as it is, without counting again.
 //
 // The trie below n is not changed: nodes that change are copied, subtrees
 // without changes are shared with the result. If nothing changes at all,
