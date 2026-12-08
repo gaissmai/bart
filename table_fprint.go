@@ -43,6 +43,13 @@ var errNilWriter = errors.New("bart: Fprint: nil writer")
 //	└─ fe80::/10 → 11
 //
 // Fprint returns the first error of w, and an error for a nil w.
+//
+// The table must not be modified while Fprint runs, as during any
+// iteration: neither by another goroutine nor from w or from the
+// formatting of a value, e.g. its String method. The header counts and
+// the trees are read one after the other, an in place update in between
+// would make them disagree or break the walk. Persistent updates, which
+// leave t unchanged, are fine.
 func (t *Table[T]) Fprint(w io.Writer) error {
 	if w == nil {
 		return errNilWriter
@@ -74,7 +81,8 @@ func (t *Table[T]) Fprint(w io.Writer) error {
 	return ew.err
 }
 
-// String returns the output of Fprint, see there.
+// String returns the output of Fprint, see there, also for the rule that
+// the table must not be modified meanwhile.
 func (t *Table[T]) String() string {
 	var sb strings.Builder
 	_ = t.Fprint(&sb) // a strings.Builder never fails
