@@ -38,7 +38,8 @@ const depthMask2 = maxDepth2 - 1
 //
 //	changes in place     Insert, Delete, Modify, Union
 //	persistent changes   InsertPersist, DeletePersist, ModifyPersist,
-//	                     UnionPersist, see Persistent updates
+//	                     UnionPersist, AggregatePersist, see Persistent
+//	                     updates
 //	batches              Txn, see [Txn]
 //	exact match          Get
 //	longest prefix match Contains, Lookup, LookupPrefix, LookupPrefixLPM
@@ -87,9 +88,9 @@ const depthMask2 = maxDepth2 - 1
 // are copied anyway and need no care. A Clone method on T is not required
 // for this; it is only used by [Table.Clone].
 //
-// Don't mix persistent and in place updates (Insert, Delete, Modify) on
-// versions that share nodes: an in place update would change the other
-// versions.
+// Don't mix persistent and in place updates (Insert, Delete, Modify,
+// Union) on versions that share nodes: an in place update would change
+// the other versions.
 //
 // # Copies
 //
@@ -541,10 +542,11 @@ func (t *Table[T]) shallowCopy() *Table[T] {
 //
 // Use it for:
 //
-//   - Decoupling: a table from InsertPersist, DeletePersist, ModifyPersist
-//     or [Txn.Commit] may share nodes with other versions and must not be
-//     updated in place. Its clone shares nothing, in place updates (Insert,
-//     Delete, Modify) are allowed on it again.
+//   - Decoupling: a table from InsertPersist, DeletePersist, ModifyPersist,
+//     UnionPersist, AggregatePersist or [Txn.Commit] may share nodes with
+//     other versions and must not be updated in place. Its clone shares
+//     nothing, in place updates (Insert, Delete, Modify, Union) are allowed
+//     on it again.
 //   - Snapshots of a table that is only updated in place, also when the
 //     values are changed in place, e.g. counters: the clone keeps the state
 //     of the moment, if T has a Clone method, see below.
