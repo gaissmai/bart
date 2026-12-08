@@ -148,6 +148,14 @@ func TestTableAggregate(t *testing.T) {
 			want:  []pv{{"10.0.0.0/8", 3}},
 		},
 		{
+			name: "a new parent merges before the shorter siblings",
+			input: []pv{
+				{"0.0.0.0/1", 1}, {"128.0.0.0/1", 1},
+				{"0.0.0.0/3", 2}, {"32.0.0.0/3", 2}, {"64.0.0.0/3", 2}, {"96.0.0.0/3", 2},
+			},
+			want: []pv{{"0.0.0.0/1", 2}, {"128.0.0.0/1", 1}},
+		},
+		{
 			name:  "fringe pair, same value",
 			input: []pv{{"10.1.4.0/24", 5}, {"10.1.5.0/24", 5}},
 			want:  []pv{{"10.1.4.0/23", 5}},

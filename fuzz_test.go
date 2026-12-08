@@ -924,6 +924,14 @@ func fuzzAggregateSeeds() [][]byte {
 			encPfx("2001:db8::/33"), b(1),
 			encPfx("2001:db8:8000::/33"), b(1),
 		),
+		seed(b(1), b(6), // raw: a new /2 parent merges before the /1 siblings
+			encPfx("0.0.0.0/1"), b(1),
+			encPfx("128.0.0.0/1"), b(1),
+			encPfx("0.0.0.0/3"), b(2),
+			encPfx("32.0.0.0/3"), b(2),
+			encPfx("64.0.0.0/3"), b(2),
+			encPfx("96.0.0.0/3"), b(2),
+		),
 	}
 }
 

@@ -373,7 +373,8 @@ func (t Table[T]) Aggregate() {
 // brute force: a prefix whose nearest supernet in the table has the same
 // value is removed, two siblings with the same value are replaced by their
 // parent with that value, overwriting a parent stored with another value,
-// the longest siblings first. Repeated until nothing changes. Values are
+// the longest siblings first, a new parent already with its sibling of the
+// same length. Repeated until nothing changes. Values are
 // compared with value.Equal.
 //
 // The lookup of every address gives an equal value before and after.
@@ -383,29 +384,33 @@ func (t Table[T]) AggregateValues() {
 
 		// siblings with the same value, the longest first: a parent that is
 		// overwritten by its halves must get their value before it is
-		// compared with its own sibling
-		longestFirst := func(a, b netip.Prefix) int {
-			if c := cmp.Compare(b.Bits(), a.Bits()); c != 0 {
-				return c
+		// compared with its own sibling. The prefixes of each length are
+		// collected afresh, after the longer ones are merged, so that a new
+		// parent meets its sibling in the same pass.
+		for bits := 128; bits > 0; bits-- {
+			var pfxs []netip.Prefix
+			for p := range maps.Keys(t) {
+				if p.Bits() == bits {
+					pfxs = append(pfxs, p)
+				}
 			}
-			return CmpPrefix(a, b)
-		}
-		for _, pfx := range slices.SortedFunc(maps.Keys(t), longestFirst) {
-			val, ok := t[pfx]
-			bits := pfx.Bits()
-			if !ok || bits == 0 {
-				continue
-			}
-			addr := pfx.Addr().AsSlice()
-			addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
-			sibAddr, _ := netip.AddrFromSlice(addr)
-			sib := netip.PrefixFrom(sibAddr, bits)
-			if sibVal, ok := t[sib]; ok && value.Equal(val, sibVal) {
-				parent, _ := pfx.Addr().Prefix(bits - 1)
-				delete(t, pfx)
-				delete(t, sib)
-				t[parent] = val
-				changed = true
+			slices.SortFunc(pfxs, CmpPrefix)
+			for _, pfx := range pfxs {
+				val, ok := t[pfx]
+				if !ok {
+					continue
+				}
+				addr := pfx.Addr().AsSlice()
+				addr[(bits-1)/8] ^= 0x80 >> ((bits - 1) % 8)
+				sibAddr, _ := netip.AddrFromSlice(addr)
+				sib := netip.PrefixFrom(sibAddr, bits)
+				if sibVal, ok := t[sib]; ok && value.Equal(val, sibVal) {
+					parent, _ := pfx.Addr().Prefix(bits - 1)
+					delete(t, pfx)
+					delete(t, sib)
+					t[parent] = val
+					changed = true
+				}
 			}
 		}
 
