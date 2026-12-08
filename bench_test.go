@@ -595,17 +595,19 @@ func BenchmarkMem(b *testing.B) {
 	for _, ds := range insertSets() {
 		for _, impl := range benchImpls {
 			b.Run(ds.name+"/impl="+impl.name, func(b *testing.B) {
-				var tbl benchTable
 				var startMem, endMem runtime.MemStats
 				for b.Loop() {
+					// the table lives in this iteration only: the table of
+					// the previous one is garbage at the baseline, the new
+					// one is kept alive through the second measurement
 					runtime.GC()
 					runtime.ReadMemStats(&startMem)
-					tbl = load(impl.mk(), ds.routes)
+					tbl := load(impl.mk(), ds.routes)
 					runtime.GC()
 					runtime.ReadMemStats(&endMem)
+					runtime.KeepAlive(tbl)
 				}
 				b.ReportMetric(float64(endMem.HeapAlloc-startMem.HeapAlloc)/float64(len(ds.routes)), "bytes/pfx")
-				runtime.KeepAlive(tbl)
 			})
 		}
 	}
