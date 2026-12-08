@@ -192,7 +192,13 @@ func fuzzCheck[T comparable](t *testing.T, what string, tbl *Table[T], gold gold
 		is4  bool
 		want int
 	}{{true, n4}, {false, n6}} {
-		got, err := (*tbl.rootPtr(r.is4)).CheckInvariants(r.is4)
+		// an empty root is released: nil is the only empty trie, which
+		// Node.Equal relies on
+		root := *tbl.rootPtr(r.is4)
+		if r.want == 0 && root != nil {
+			t.Fatalf("%s: empty root not released", what)
+		}
+		got, err := root.CheckInvariants(r.is4)
 		if err != nil {
 			t.Fatalf("%s: %v\n%s", what, err, tbl.dumpString())
 		}

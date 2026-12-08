@@ -31,6 +31,8 @@ func (n *Node[T]) Equal(o *Node[T]) bool {
 		return true // same node, also both nil
 	}
 	if n == nil || o == nil {
+		// nil is the empty trie: the table releases an empty root, so a
+		// non-nil root always holds prefixes, see fuzzCheck
 		return false
 	}
 
