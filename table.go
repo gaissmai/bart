@@ -1070,8 +1070,9 @@ func (t *Table[T]) Union(o *Table[T]) {
 }
 
 // AggregatePersist returns a new table with fewer prefixes and the same
-// lookups: for every address, [Table.Lookup] and [Table.Contains] give the
-// same result as with t. t isn't changed. The rules, applied repeatedly:
+// lookups: for every address, [Table.Contains] gives the same result as
+// with t, and [Table.Lookup] a value equal to the one with t, equal as
+// defined below. t isn't changed. The rules, applied repeatedly:
 //
 //  1. Covered: a prefix whose nearest covering prefix has the same value is
 //     removed, its addresses find that one, e.g. 10.1.0.0/16 next to
@@ -1083,8 +1084,14 @@ func (t *Table[T]) Union(o *Table[T]) {
 //     halves cover all of its addresses.
 //
 // Values are compared as in [Table.Equal]: with an Equal method if T has
-// one, otherwise with ==. A routing table with few distinct next hops
-// shrinks the most, a table with a different value per prefix hardly.
+// one, otherwise with ==. A merged prefix gets the value of its first
+// half, the addresses of a removed prefix find the value of its cover. So
+// if the Equal method of T ignores a part of the value, e.g. a metric,
+// Lookup may afterwards return one of the equal values in place of the
+// other: the result is a representative of the values equal by Equal,
+// not necessarily the identical value. With == it is identical. A routing
+// table with few distinct next hops shrinks the most, a table with a
+// different value per prefix hardly.
 //
 // The stored prefixes change, so Get, Size, All, Subnets, Supernets and
 // LookupPrefix see the aggregated ones. Use it to build a compact table for

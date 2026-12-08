@@ -86,7 +86,8 @@
 - `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`, and `Lite.String`.
 - `Table.AggregatePersist`: aggregation with values. A prefix whose nearest
   covering prefix has the same value is removed, two siblings with the same
-  value are merged into their parent; every address keeps its lookup. E.g.
+  value are merged into their parent; every address keeps its lookup, up
+  to values that are equal by an Equal method of `T`. E.g.
   to build a compact forwarding table from a routing table with few next
   hops. `Lite.AggregatePersist` is the same without values.
 

@@ -376,7 +376,7 @@ func (t Table[T]) Aggregate() {
 // the longest siblings first. Repeated until nothing changes. Values are
 // compared with value.Equal.
 //
-// The lookup of every address gives the same value before and after.
+// The lookup of every address gives an equal value before and after.
 func (t Table[T]) AggregateValues() {
 	for changed := true; changed; {
 		changed = false

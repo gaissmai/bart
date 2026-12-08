@@ -14,8 +14,8 @@ import (
 // AggregatePersist returns the root of the aggregated trie below the root
 // n and its number of prefixes, see Table.AggregatePersist in package
 // bart: covered prefixes are removed, sibling pairs are merged into their
-// parent, repeatedly, as long as the lookup of every address gives the
-// same value as before. n may be nil. size must be the number of prefixes
+// parent, repeatedly, as long as the lookup of every address gives a value
+// equal to the one before, equal by value.Equal. n may be nil. size must be the number of prefixes
 // below n: if nothing changes it is returned as it is, without counting
 // again.
 //
@@ -28,8 +28,13 @@ import (
 // without changes are shared with the result. If nothing changes at all,
 // the result is n itself.
 //
-// Aggregation is meant for tables without values. A prefix merged from two
-// siblings gets the value of the first one.
+// Values: without values, T is struct{}, a merged prefix gets the zero
+// value. With values, only prefixes with values equal by value.Equal are
+// merged or removed, and a merged prefix gets the value of its first half.
+// If T has an Equal method that ignores a part of the value, e.g. a
+// metric, the lookup of an address afterwards may give that value of the
+// other half, or of the cover instead of a removed prefix: equal by Equal,
+// not necessarily identical.
 //
 // The algorithm works bottom up, per node at depth d, see aggregateNode:
 //
@@ -288,8 +293,9 @@ func aggregatedSlot[T any](nk *Node[T], d, kd int, kidBase U128, is4 bool) any {
 // returns n itself if nothing changes in n or below, otherwise a writable
 // copy with the changes; the copy may have no entries left.
 //
-// The rule behind every step: the lookup of every address must give the
-// same value as before. So, unlike aggregateNode:
+// The rule behind every step: the lookup of every address must give a value
+// equal to the one before; "same value" below means equal by value.Equal,
+// see AggregatePersist. So, unlike aggregateNode:
 //
 //   - A prefix is removed only if the nearest prefix that covers it, in n
 //     or above, has the same value: the addresses of the removed prefix
