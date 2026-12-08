@@ -228,8 +228,9 @@ func TestTableOverlapsPrefixRandom(t *testing.T) {
 // TestTableOverlapsPrefixTier1: real routes against the oracle.
 func TestTableOverlapsPrefixTier1(t *testing.T) {
 	t.Parallel()
-	routes := append(append([]netip.Prefix{}, tier1.routes4()[:100_000]...), tier1.routes6()[:50_000]...)
-	routes = append(routes, mapRoutes4in6(tier1.routes4()[:10_000])...)
+	routes4 := tier1.routes4()[:100_000]
+	routes6 := append(append([]netip.Prefix{}, tier1.routes6()[:50_000]...), mapRoutes4in6(tier1.routes4()[:10_000])...)
+	routes := append(append([]netip.Prefix{}, routes4...), routes6...)
 	want, tbl := oracle.New(nil), new(Table[int])
 	for i, pfx := range routes {
 		want.Insert(pfx, i)
@@ -238,13 +239,19 @@ func TestTableOverlapsPrefixTier1(t *testing.T) {
 	prng := rand.New(rand.NewPCG(11, 11))
 	for range 100_000 {
 		// random addresses and lengths, about as many misses as hits
-		is4 := prng.IntN(2) == 0
+		// IPv4: random addresses; IPv6: addresses in native and mapped IPv6
+		// routes, an IPv4 route would give an IPv4 address and, with a
+		// length above 32, no prefix at all
 		var q netip.Prefix
-		if is4 {
-			q, _ = netip.AddrFrom4([4]byte{byte(prng.Uint32()), byte(prng.Uint32()), byte(prng.Uint32()), byte(prng.Uint32())}).Prefix(prng.IntN(33))
+		var err error
+		if prng.IntN(2) == 0 {
+			q, err = netip.AddrFrom4([4]byte{byte(prng.Uint32()), byte(prng.Uint32()), byte(prng.Uint32()), byte(prng.Uint32())}).Prefix(prng.IntN(33))
 		} else {
-			r := routes[prng.IntN(len(routes))]
-			q, _ = randomAddrIn(prng, r).Prefix(prng.IntN(129))
+			r := routes6[prng.IntN(len(routes6))]
+			q, err = randomAddrIn(prng, r).Prefix(prng.IntN(129))
+		}
+		if err != nil {
+			t.Fatalf("probe: %v", err)
 		}
 		if got, w := tbl.OverlapsPrefix(q), want.OverlapsPrefix(q); got != w {
 			t.Fatalf("OverlapsPrefix(%v) = %v, want %v", q, got, w)
