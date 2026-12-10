@@ -10,14 +10,52 @@ package bart
 //	go test -run='^$' -fuzz='^FuzzTableOps$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzTableQueries$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzTableUnion$' -fuzztime=10m .
+//	go test -run='^$' -fuzz='^FuzzTableAggregate$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzLiteAggregate$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzFrozen$' -fuzztime=10m .
 //
-// The fuzz input is read as a stream of small instructions, see fuzzInput.
-// Most prefixes are made of a tiny pool of byte values, like the prefixes of
-// random.NestedPrefixes: they collide, overlap and nest, and that is where
-// splits, merges, fringes and skip edges happen. One bit of the header
-// switches to raw bytes instead.
+// # How it works
+//
+// The fuzzer knows nothing about prefixes and tables: it generates and
+// mutates byte slices and keeps those that reach new code. So every byte
+// slice is read as a small program, a stream of instructions: insert this
+// prefix, delete that one, run a transaction. fuzzInput decodes the bytes,
+// with two rules:
+//
+//   - every byte slice is valid: lengths are taken modulo, nothing is
+//     rejected, the fuzzer wastes no time on inputs that are thrown away;
+//   - if the data ends inside an instruction, the program just ends there,
+//     without an error, and what was decoded so far is checked as usual.
+//
+// Beside the real table a golden table runs, a plain map that scans all
+// prefixes for every query: slow, but obviously right. Every update goes to
+// both, and at the end both must agree, see fuzzCheck.
+//
+// # Pools
+//
+// Random address bytes would almost never make two prefixes touch: two
+// random IPv4 /24 share their first octet with a chance of 1 in 256. The
+// interesting cases of the trie need prefixes that collide, overlap and
+// nest: that is where splits, merges, fringes and skip edges happen. So in
+// pool mode every address byte is mapped to one of a few values of a pool,
+// pool[b % len(pool)], like the prefixes of random.NestedPrefixes. The
+// header selects the pool, or raw mode with the bytes as they are. See
+// fuzzPools for what each pool is good for.
+//
+// # Example
+//
+// The bytes 00 | 00 00 10 06 01 07 | 02 00 18 02 01 03 05 as input of
+// FuzzTableOps, see TestFuzzInputExample:
+//
+//	00           header: pool mode, pool 0 = {0, 1, 2, 3}
+//	00           instruction 0 % 8 = Insert
+//	00 10        prefix: IPv4, length 16
+//	06 01 07     3 address bytes, length/8 + 1, mapped to the pool:
+//	             6%4 = 2, 1, 7%4 = 3: 2.1.3.0/16, masked 2.1.0.0/16
+//	02           instruction 2 = InsertPersist
+//	00 18        prefix: IPv4, length 24
+//	02 01 03 05  4 address bytes: 2, 1, 3, 5%4 = 1: 2.1.3.1/24, masked
+//	             2.1.3.0/24, below the first prefix
 
 import (
 	"fmt"
@@ -34,18 +72,32 @@ import (
 // the fuzzer fast.
 const fuzzMaxOps = 64
 
-// fuzzPools are the byte values of the addresses in pool mode.
+// fuzzPools are the byte values of the addresses in pool mode, see Pools
+// above. Each pool aims at other cases of the trie:
 var fuzzPools = [][]byte{
+	// small values: prefixes collide in almost every octet and nest
+	// densely, siblings 0/1 and 2/3 merge in pairs
 	{0, 1, 2, 3},
+
+	// the same plus the borders of an octet: 127/128 differ in the top
+	// bit, the two halves of a stride; 254/255 are the last sibling pair
 	{0, 1, 2, 3, 127, 128, 254, 255},
+
+	// for IPv6: 0x20 is the first octet of 2000::/3, the global unicast
+	// addresses, beside the top bit 0x80 and the borders
 	{0, 1, 0x20, 0x80, 0xfe, 0xff},
+
+	// only two values that differ in the top bit: long common paths that
+	// part at any octet, so skip edges are created, split and merged at
+	// every depth
 	{0, 0x80},
 }
 
-// fuzzInput decodes the fuzz data.
+// fuzzInput decodes the fuzz data, see the example at the top of this
+// file.
 //
 //	header   1 byte: bit 0 set = raw address bytes, else pool mode;
-//	         bits 1.. select the pool
+//	         bits 1.. select the pool, modulo the number of pools
 //	prefix   1 byte flags: bit 7 = IPv6; then 1 byte length, modulo
 //	         maxBits+2, so maxBits+1 gives an invalid prefix; then the
 //	         address bytes up to one byte behind the prefix length, the
@@ -620,6 +672,39 @@ LOOP:
 			t.Fatalf("version %d: content changed\n got %v\nwant %v", i, got, want)
 		}
 	}
+}
+
+// TestFuzzInputExample decodes the example at the top of this file, so the
+// example can't go stale, and runs it through FuzzTableOps.
+func TestFuzzInputExample(t *testing.T) {
+	t.Parallel()
+	data := []byte{0x00, 0x00, 0x00, 0x10, 0x06, 0x01, 0x07, 0x02, 0x00, 0x18, 0x02, 0x01, 0x03, 0x05}
+
+	in := newFuzzInput(data)
+	if in.raw || !slices.Equal(in.pool, fuzzPools[0]) {
+		t.Fatalf("header: raw %v, pool %v, want pool mode with pool 0", in.raw, in.pool)
+	}
+	for _, want := range []struct {
+		op  byte
+		pfx string
+	}{
+		{opsInsert, "2.1.0.0/16"},
+		{opsInsertPersist, "2.1.3.0/24"},
+	} {
+		op, ok := in.next()
+		if !ok || op%8 != want.op {
+			t.Fatalf("instruction %d, %v, want %d", op, ok, want.op)
+		}
+		pfx, ok := in.prefix()
+		if !ok || pfx.Masked() != netip.MustParsePrefix(want.pfx) {
+			t.Fatalf("prefix %v, %v, want %s", pfx.Masked(), ok, want.pfx)
+		}
+	}
+	if _, ok := in.next(); ok {
+		t.Fatal("bytes left after the example")
+	}
+
+	fuzzTableOps(t, data, func(string) {})
 }
 
 // TestFuzzOpsSeeds: the seeds of FuzzTableOps are aligned with the input
