@@ -960,7 +960,7 @@ func BenchmarkOverlaps(b *testing.B) {
 }
 
 // #####################################################
-//  Lite only
+//  aggregation
 // #####################################################
 
 // BenchmarkAggregatePersist aggregates the full tier1 table.

@@ -365,7 +365,8 @@ func overlapsAligned[T any](a, b subtree[T], is4 bool) bool {
 	}
 
 	// same depth; same base, if a and b were aligned from the start or
-	// by the descent above
+	// by the descent above. By construction the bases always agree here,
+	// the test is a guard against a broken invariant, not a case.
 	if !base.equalTo(b.base, d) {
 		return false
 	}

@@ -255,13 +255,17 @@
 //
 // # Aggregation
 //
-// AggregatePersist, for Lite.AggregatePersist, works bottom up on the node
-// level, as the aggregation of the former Lite: per node, prefixes and slots
-// covered by a prefix of the table are removed with the allot tables, and
-// aligned pairs of sibling prefixes or fringes are merged with
-// BitSet256.AlignedPairs. A node that shrinks to a single entry is replaced
-// in its parent slot by lastEntry, as after a Delete, so the structure
-// stays canonical across jumps, leaves and fringes.
+// AggregatePersist works bottom up on the node level. Without values, for
+// Lite.AggregatePersist, as the aggregation of the former Lite: per node,
+// prefixes and slots covered by a prefix of the table are removed with the
+// allot tables, and aligned pairs of sibling prefixes or fringes are merged
+// with BitSet256.AlignedPairs. With values, for Table.AggregatePersist,
+// the same two rules compare values, per pair and per prefix, and a covered
+// prefix or slot is removed only if its cover has an equal value, see
+// aggregateNodeValues for the order of its steps. In both, a node that
+// shrinks to a single entry is replaced in its parent slot by lastEntry, as
+// after a Delete, so the structure stays canonical across jumps, leaves and
+// fringes.
 //
 // It copies only the nodes that change, the rest is shared with the
 // original trie. A change below is detected by the returned pointer, so it

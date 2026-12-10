@@ -87,9 +87,10 @@
 - `Table.AggregatePersist`: aggregation with values. A prefix whose nearest
   covering prefix has the same value is removed, two siblings with the same
   value are merged into their parent; every address keeps its lookup, up
-  to values that are equal by an Equal method of `T`. E.g.
-  to build a compact forwarding table from a routing table with few next
-  hops. `Lite.AggregatePersist` is the same without values.
+  to values that are equal by an Equal method of `T`, which must be an
+  equivalence relation. Use it e.g. to build a compact forwarding table
+  from a routing table with few next hops. `Lite.AggregatePersist` is the
+  same without values.
 - `Table.Freeze` returns a `bart.Frozen`, an immutable copy for fast
   lookups with only `Lookup` and `Contains`: the trie compiled into flat
   arrays without pointers, with direct pointing over the first 16 bits for

@@ -290,8 +290,9 @@ func (l *Lite) String() string {
 //     192.168.0.128/25 by 192.168.0.0/24, repeatedly.
 //
 // The aggregated table gives the same results for Contains and Lookup as
-// l, but not the same stored prefixes: Get, Size, Subnets and Supernets see
-// the aggregated ones.
+// l, but not the same stored prefixes: Get, Size, All, Subnets, Supernets,
+// LookupPrefix and LookupPrefixLPM see the aggregated ones. It is the
+// smallest set of prefixes with the same Contains.
 //
 // The new table shares all unchanged nodes with l, only the changed ones
 // are copied, see AggregatePersist in internal/nodes. If nothing can be
