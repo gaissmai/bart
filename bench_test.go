@@ -473,8 +473,9 @@ func lookupSets() []struct {
 
 // BenchmarkLookup: Contains and Lookup of addresses. The README shows
 //
-//	go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/data=tier1/.*/.*/impl=Table$' .
-//	benchstat -row /ip,/probe -col /op
+//	go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Lookup/^impl=(Table|Frozen)$' .
+//	go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Contains/^impl=(Lite|LiteFrozen)$' .
+//	benchstat -row /op,/ip,/probe -col /impl
 func BenchmarkLookup(b *testing.B) {
 	for _, ds := range lookupSets() {
 		// run benchmarks the batch functions of one implementation; a
