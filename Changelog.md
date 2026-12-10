@@ -90,6 +90,17 @@
   to values that are equal by an Equal method of `T`. E.g.
   to build a compact forwarding table from a routing table with few next
   hops. `Lite.AggregatePersist` is the same without values.
+- `Table.Freeze` returns a `bart.Frozen`, an immutable copy for fast
+  lookups with only `Lookup` and `Contains`: the trie compiled into flat
+  arrays without pointers, with direct pointing over the first 16 bits for
+  an IP version with at least 1,024 prefixes. On a full Internet table a
+  lookup is about a third faster and the copy needs about a third of the
+  memory; freezing takes a few milliseconds. Meant for large tables read
+  much more often than they change: freeze a snapshot and publish it with
+  an `atomic.Pointer`. `Frozen.Contains` stops at the first match, without
+  backtracking.
+- `Lite.Freeze` returns a `bart.LiteFrozen` with only `Contains`, the same
+  for ACLs: about 40% faster than `Lite.Contains` on a full table.
 
 ### Tests and benchmarks
 

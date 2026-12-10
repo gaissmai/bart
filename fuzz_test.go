@@ -11,6 +11,7 @@ package bart
 //	go test -run='^$' -fuzz='^FuzzTableQueries$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzTableUnion$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzLiteAggregate$' -fuzztime=10m .
+//	go test -run='^$' -fuzz='^FuzzFrozen$' -fuzztime=10m .
 //
 // The fuzz input is read as a stream of small instructions, see fuzzInput.
 // Most prefixes are made of a tiny pool of byte values, like the prefixes of
