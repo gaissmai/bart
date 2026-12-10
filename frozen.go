@@ -22,7 +22,7 @@ package bart
 // The trie is exactly the trie of the table: the same nodes, slots,
 // prefixes, fringes, leaves and jumps (skips), see the terms in
 // internal/nodes/doc.go. Only the representation differs, flat arrays
-// indexed by uint32/int32 instead of pointers:
+// indexed by uint32 instead of pointers:
 //
 //	hot      []frozenHot    per node: what the descent reads, one cache line
 //	cold     []frozenCold   per node: the prefixes, read only when backtracking
@@ -127,8 +127,8 @@ const frozenDirMin = 1024
 //
 // The zero value and a nil *Frozen are not valid, use Table.Freeze.
 type Frozen[T any] struct {
-	// root node per IP version, -1 for an empty version
-	root4, root6 int32
+	// root node per IP version, noNode for an empty version
+	root4, root6 uint32
 
 	// direct pointing per IP version, nil below frozenDirMin prefixes,
 	// see the layout description at the top of this file:
@@ -180,8 +180,8 @@ type frozenLeaf[T any] struct {
 // frozenSkip is a jump of the table to the node at depth with this base.
 type frozenSkip struct {
 	base  nodes.U128 // masked to depth*8 bits, see nodes.Skip
-	depth int32
-	node  int32 // index of the target node
+	depth int        // int as in nodes.Skip, no conversion; padded anyway
+	node  uint32     // index of the target node
 }
 
 // The kind of a slot entry, in its top 2 bits; the low 30 bits are the
@@ -210,6 +210,28 @@ const (
 	dirMask  = 1<<dirShift - 1
 )
 
+// noNode is the root of an empty IP version.
+const noNode = ^uint32(0)
+
+// idx converts a length or count of the arrays to an index. Every index
+// must fit into the 29 bits of a direct pointing entry (and so into the 30
+// bits of a slot entry): with more than 2^29 elements in an array, about
+// 32 GiB of nodes, freezing panics instead of corrupting the indices. All
+// int -> uint32 conversions of Freeze go through here.
+func idx(n int) uint32 {
+	if n < 0 || n > dirMask {
+		panic("bart: table too large to freeze")
+	}
+	return uint32(n)
+}
+
+// popcount is bits.OnesCount64 as uint32, for the index arithmetic. The
+// count of a 64-bit word is at most 64, the conversion cannot overflow.
+// Inlined, it costs nothing in Lookup and Contains.
+func popcount(w uint64) uint32 {
+	return uint32(bits.OnesCount64(w)) //nolint:gosec // G115: 0..64
+}
+
 // Freeze returns an immutable copy of t for fast lookups, see [Frozen].
 // t is not changed and can still be used and modified, the frozen copy
 // shares nothing with it.
@@ -220,7 +242,7 @@ func (t *Table[T]) Freeze() *Frozen[T] {
 // freeze is Freeze with the threshold for direct pointing as parameter,
 // the tests freeze the same table with and without direct pointing.
 func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
-	f := &Frozen[T]{root4: -1, root6: -1}
+	f := &Frozen[T]{root4: noNode, root6: noNode}
 	if t.root4 != nil {
 		f.root4 = f.freezeNode(t.root4)
 		if t.size4 >= dirMin {
@@ -247,11 +269,11 @@ func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
 
 // freezeNode appends n and, recursively, everything below it to the arrays
 // and returns the index of n.
-func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) int32 {
-	// The index first: the kids below get the following indices. hot and
-	// cold may be reallocated by the recursion, so the node is assembled in
-	// local variables and stored at the end, by index.
-	idx := int32(len(f.hot))
+func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
+	// The index of n first: the kids below get the following indices. hot
+	// and cold may be reallocated by the recursion, so the node is assembled
+	// in local variables and stored at the end, by index.
+	self := idx(len(f.hot))
 	f.hot = append(f.hot, frozenHot{})
 	f.cold = append(f.cold, frozenCold{})
 
@@ -259,10 +281,10 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) int32 {
 	// is the order of Items. pfxIdx[w] counts the bits of the words below w.
 	var cold frozenCold
 	cold.prefixes = n.Prefixes.BitSet256
-	next := uint32(len(f.values))
+	next := idx(len(f.values))
 	for w := range 4 {
 		cold.pfxIdx[w] = next
-		next += uint32(bits.OnesCount64(cold.prefixes[w]))
+		next += popcount(cold.prefixes[w])
 	}
 	f.values = append(f.values, n.Prefixes.Items()...)
 
@@ -271,12 +293,12 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) int32 {
 	// behind it.
 	var hot frozenHot
 	hot.slots = n.Children.BitSet256
-	hot.npfx = uint32(n.Prefixes.Len())
-	first := uint32(len(f.entries))
+	hot.npfx = idx(n.Prefixes.Len())
+	first := idx(len(f.entries))
 	next = first
 	for w := range 4 {
 		hot.slotIdx[w] = next
-		next += uint32(bits.OnesCount64(hot.slots[w]))
+		next += popcount(hot.slots[w])
 	}
 	kids := n.Children.Items()
 	f.entries = append(f.entries, make([]uint32, len(kids))...)
@@ -285,31 +307,31 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) int32 {
 		var e uint32
 		switch kid := kid.(type) {
 		case *nodes.Node[T]:
-			e = kindNode<<kindShift | uint32(f.freezeNode(kid))
+			e = kindNode<<kindShift | f.freezeNode(kid)
 		case *nodes.Fringe[T]:
-			e = kindFringe<<kindShift | uint32(len(f.values))
+			e = kindFringe<<kindShift | idx(len(f.values))
 			f.values = append(f.values, kid.Value)
 		case *nodes.Leaf[T]:
-			e = kindLeaf<<kindShift | uint32(len(f.leaves))
+			e = kindLeaf<<kindShift | idx(len(f.leaves))
 			f.leaves = append(f.leaves, frozenLeaf[T]{kid.Prefix, kid.Value})
 		case *nodes.Skip[T]:
 			target := f.freezeNode(kid.Target())
-			e = kindSkip<<kindShift | uint32(len(f.skips))
-			f.skips = append(f.skips, frozenSkip{kid.Base(), int32(kid.Depth()), target})
+			e = kindSkip<<kindShift | idx(len(f.skips))
+			f.skips = append(f.skips, frozenSkip{kid.Base(), kid.Depth(), target})
 		default:
 			panic("logic error, wrong node type")
 		}
-		f.entries[first+uint32(i)] = e
+		f.entries[first+idx(i)] = e
 	}
 
-	f.cold[idx] = cold
-	f.hot[idx] = hot
-	return idx
+	f.cold[self] = cold
+	f.hot[self] = hot
+	return self
 }
 
 // slot returns the entry of slot octet of node n, false for an empty slot.
 // Used by directPointing; Lookup has the same code inline.
-func (f *Frozen[T]) slot(n int32, octet uint8) (uint32, bool) {
+func (f *Frozen[T]) slot(n uint32, octet uint8) (uint32, bool) {
 	h := &f.hot[n]
 	wi := octet >> 6
 	bit := uint64(1) << (octet & 63)
@@ -317,26 +339,25 @@ func (f *Frozen[T]) slot(n int32, octet uint8) (uint32, bool) {
 	if w&bit == 0 {
 		return 0, false
 	}
-	return f.entries[h.slotIdx[wi]+uint32(bits.OnesCount64(w&(bit-1)))], true
+	return f.entries[h.slotIdx[wi]+popcount(w&(bit-1))], true
 }
 
 // lpm returns the longest prefix of node n covering octet, as value index
 // + 1, 0 for none. Used by directPointing; Lookup has the same code inline.
-func (f *Frozen[T]) lpm(n int32, octet uint8) uint32 {
+func (f *Frozen[T]) lpm(n uint32, octet uint8) uint32 {
 	c := &f.cold[n]
 	top, hit := c.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)])
 	if !hit {
 		return 0
 	}
 	wi := top >> 6
-	rank := bits.OnesCount64(c.prefixes[wi] & (uint64(1)<<(top&63) - 1))
-	return c.pfxIdx[wi] + uint32(rank) + 1
+	return c.pfxIdx[wi] + popcount(c.prefixes[wi]&(uint64(1)<<(top&63)-1)) + 1
 }
 
 // directPointing computes dir and fallback for the trie at root, see the
 // layout description at the top of this file: for every key of the first
 // two octets it does the walk of Lookup through depth 0 and 1 once.
-func (f *Frozen[T]) directPointing(root int32) (dir, fallback []uint32) {
+func (f *Frozen[T]) directPointing(root uint32) (dir, fallback []uint32) {
 	dir = make([]uint32, 1<<16)
 	fallback = make([]uint32, 1<<16)
 
@@ -382,7 +403,7 @@ func (f *Frozen[T]) directPointing(root int32) (dir, fallback []uint32) {
 				// no jump check needed.
 				if sk.depth == 2 {
 					fallback[key] = best
-					return dirNode<<dirShift | uint32(sk.node)
+					return dirNode<<dirShift | sk.node
 				}
 			}
 			fallback[key] = best
@@ -405,7 +426,7 @@ func (f *Frozen[T]) directPointing(root int32) (dir, fallback []uint32) {
 			case e0>>kindShift == kindNode:
 				// depth 1: the node in root slot o0, slot o1; its
 				// prefixes are longer than those of the root
-				n1 := int32(e0 & idxMask)
+				n1 := e0 & idxMask
 				best1 := f.lpm(n1, uint8(o1))
 				if best1 == 0 {
 					best1 = best0
@@ -434,7 +455,7 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	if len(octets) == 4 {
 		n, dir, fallback = f.root4, f.dir4, f.fallback4
 	}
-	if octets == nil || n < 0 {
+	if octets == nil || n == noNode {
 		return val, false // invalid ip or empty version
 	}
 
@@ -451,7 +472,7 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 		case dirValue:
 			return f.values[e&dirMask], true
 		case dirNode:
-			n, d = int32(e&dirMask), 2
+			n, d = e&dirMask, 2
 		case dirLeaf:
 			lf := &f.leaves[e&dirMask]
 			if len(octets) == 16 {
@@ -463,18 +484,18 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 			return f.fallbackValue(fallback[key])
 		default: // dirSkip
 			sk := &f.skips[e&dirMask]
-			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, int(sk.depth)) {
+			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
 				return f.fallbackValue(fallback[key])
 			}
-			n, d = sk.node, int(sk.depth)
+			n, d = sk.node, sk.depth
 		}
 	}
 
 	// Node index + 1 by depth, as in Table.Lookup. 0 marks a depth without
 	// a node: skipped by a jump, or depth 0 and 1 with direct pointing,
-	// whose match is fallback[key]. int32 instead of pointers: no write
-	// barrier.
-	var stack [16]int32
+	// whose match is fallback[key]. uint32 instead of pointers: no write
+	// barrier. noNode + 1 cannot occur, an index is at most dirMask.
+	var stack [16]uint32
 
 	// ---- phase 1: descend ----
 	hot, entries := f.hot, f.entries
@@ -492,11 +513,11 @@ LOOP:
 		if w&bit == 0 {
 			break // empty slot
 		}
-		e := entries[h.slotIdx[wi]+uint32(bits.OnesCount64(w&(bit-1)))]
+		e := entries[h.slotIdx[wi]+popcount(w&(bit-1))]
 
 		switch e >> kindShift {
 		case kindNode:
-			n, d = int32(e&idxMask), d+1
+			n, d = e&idxMask, d+1
 
 		case kindFringe:
 			// a fringe is longer than any prefix in the nodes passed
@@ -515,11 +536,11 @@ LOOP:
 
 		default: // kindSkip
 			sk := &f.skips[e&idxMask]
-			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, int(sk.depth)) {
+			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
 				// ip is not below the jump target, nothing deeper
 				break LOOP
 			}
-			n, d = sk.node, int(sk.depth)
+			n, d = sk.node, sk.depth
 		}
 	}
 
@@ -539,8 +560,7 @@ LOOP:
 			continue
 		}
 		wi := top >> 6
-		rank := bits.OnesCount64(c.prefixes[wi] & (uint64(1)<<(top&63) - 1))
-		return f.values[c.pfxIdx[wi]+uint32(rank)], true
+		return f.values[c.pfxIdx[wi]+popcount(c.prefixes[wi]&(uint64(1)<<(top&63)-1))], true
 	}
 
 	// nothing below depth 2 matched: the match of depth 0 and 1, if any
@@ -559,7 +579,7 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 	if len(octets) == 4 {
 		n, dir, fallback = f.root4, f.dir4, f.fallback4
 	}
-	if octets == nil || n < 0 {
+	if octets == nil || n == noNode {
 		return false // invalid ip or empty version
 	}
 
@@ -581,7 +601,7 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 		}
 		switch e >> dirShift {
 		case dirNode:
-			n, d = int32(e&dirMask), 2
+			n, d = e&dirMask, 2
 		case dirLeaf:
 			lf := &f.leaves[e&dirMask]
 			if len(octets) == 16 {
@@ -590,10 +610,10 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 			return lf.prefix.Contains(ip)
 		default: // dirSkip
 			sk := &f.skips[e&dirMask]
-			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, int(sk.depth)) {
+			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
 				return false
 			}
-			n, d = sk.node, int(sk.depth)
+			n, d = sk.node, sk.depth
 		}
 	}
 
@@ -615,11 +635,11 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 		if w&bit == 0 {
 			return false
 		}
-		e := entries[h.slotIdx[wi]+uint32(bits.OnesCount64(w&(bit-1)))]
+		e := entries[h.slotIdx[wi]+popcount(w&(bit-1))]
 
 		switch e >> kindShift {
 		case kindNode:
-			n, d = int32(e&idxMask), d+1
+			n, d = e&idxMask, d+1
 
 		case kindFringe:
 			return true
@@ -633,10 +653,10 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 
 		default: // kindSkip
 			sk := &f.skips[e&idxMask]
-			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, int(sk.depth)) {
+			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
 				return false
 			}
-			n, d = sk.node, int(sk.depth)
+			n, d = sk.node, sk.depth
 		}
 	}
 }
