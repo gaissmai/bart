@@ -94,9 +94,9 @@ const (
 // are copied anyway and need no care. A Clone method on T is not required
 // for this; it is only used by [Table.Clone].
 //
-// Don't mix persistent and in place updates (Insert, Delete, Modify,
-// Union) on versions that share nodes: an in place update would change
-// the other versions.
+// Don't mix persistent updates or transactions with in place updates
+// (Insert, Delete, Modify, Union) on versions that share nodes: an in place
+// update would change the other versions.
 //
 // # Copies
 //
@@ -1081,7 +1081,10 @@ func (t *Table[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 //
 // Versions from persistent updates or transactions share most of their
 // nodes. Shared parts are equal without comparing them, so comparing two
-// versions costs only the parts where they differ.
+// versions costs only the parts where they differ. For values that are not
+// equal to themselves, e.g. a NaN, or that are not comparable, the result
+// then depends on the sharing: a shared value counts as equal and does not
+// panic, the same value in an unshared part is compared.
 func (t *Table[T]) Equal(o *Table[T]) bool {
 	if t == o {
 		return true

@@ -101,8 +101,7 @@
 //  3. A leaf is never a fringe candidate in its slot (L != 8(d+1)) and never
 //     belongs into the prefix table of its node (s > d).
 //  4. The structure is canonical: it depends only on the set of prefixes,
-//     not on the order of inserts and deletes. Equal and Union will rely on
-//     this.
+//     not on the order of inserts and deletes. Equal relies on this.
 //
 // Insert keeps the invariants by splitting, Delete by merging.
 //
@@ -122,7 +121,8 @@
 //	before:  root ── slot 0x20 ── leaf 2001:db8::1/128
 //	insert:  2001:db8::2/128
 //
-//	common octets: 15, both end in stride 16, so k = 15
+//	common octets: 15, both end below depth 15, so k = 15, the deepest
+//	depth (maxDepth)
 //
 //	after:   root ── slot 0x20 ── skip(depth 15, base 2001:db8::/120)
 //	                                 └── mid (depth 15)
@@ -291,8 +291,8 @@
 //	            the search ended, and the ancestors from the root
 //	insertFrom  the insert loop, starting at any node on the path
 //	Store       update in place, or insertFrom where Find ended
-//	Delete      remove at the found place, then merge bottom up along the
-//	            recorded path
+//	Delete      remove at the found place, then merge that node into its
+//	            parent if needed, the parent comes from the recorded path
 //
 // Insert is insertFrom at the root, Delete is Find plus Delete, Get is
 // Find plus Value. Modify in bart.Table combines them in one descent: Find,
@@ -358,10 +358,11 @@
 // object into the slot, as a persistent update does. Tracking them would
 // cost a map entry per changed value to save a small allocation.
 //
-// A node removed by a merge leaves the set (release). It is no longer
-// reachable from the new root; kept in the set it would stay alive until
-// the transaction ends and be counted by Owned. So the set holds exactly
-// the owned nodes of the current trie.
+// A node removed by a merge leaves the set (release), and so does a root
+// left empty by a delete, which the transaction drops (TxnWriter.Delete).
+// Neither is reachable from the new root; kept in the set it would stay
+// alive until the transaction ends and be counted by Owned. So the set
+// holds exactly the owned nodes of the current trie.
 //
 // The set grows with the number of nodes the transaction touches. A
 // transaction over most of a large table holds a map entry for most of its

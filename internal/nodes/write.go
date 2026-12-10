@@ -243,8 +243,10 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 			//    octet k, so mid must decide on that octet,
 			//  - strideCount: or pfx ends earlier, then it goes into the
 			//    prefix table of mid,
-			//  - kid.depth: k can't reach the jump target, otherwise the
-			//    jump would have covered pfx above.
+			//  - kid.depth: never chosen, one of the two above is always
+			//    smaller (otherwise the jump would have covered pfx
+			//    above); a bound for the reader and against a broken
+			//    invariant, not a case of its own.
 			// Also k > d: pfx and the jump share the slot octet d.
 			k := min(commonOctets(a, kid.base), kid.depth, strideCount) // d < k < kid.depth
 			mid := w.newNode()
@@ -252,9 +254,9 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 			// The old jump continues below mid, at its own octet k.
 			// Base and depth of a skip are absolute, so the same object
 			// stays valid, the jump just got shorter. Neither the skip nor
-			// its target is changed, so neither needs to be writable. If mid is directly
-			// above the target, the jump vanishes and a plain edge is used
-			// (invariant 2).
+			// its target is changed, so neither needs to be writable. If
+			// mid is directly above the target, the jump vanishes and a
+			// plain edge is used (invariant 2).
 			if kid.depth == k+1 {
 				mid.Children.InsertAt(kid.base.octet(k), kid.node) // the jump vanishes
 			} else {
@@ -283,8 +285,10 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 			//  - commonOctets: their paths diverge at octet k,
 			//  - strideCount, leaf strideCount: or one of them ends
 			//    earlier and goes into the prefix table of mid,
-			//  - maxDepth: or both are host routes differing only in the
-			//    last octet, then both become fringes at maxDepth.
+			//  - maxDepth: never chosen, two different prefixes have at
+			//    most 15 common octets; two host routes differing only in
+			//    the last octet get k = 15 from commonOctets and become
+			//    fringes there. A bound for the reader, not a case.
 			// Also k > d: both share the slot octet d.
 			//
 			// This is the decisive difference to BART: BART pushes the leaf
@@ -364,7 +368,7 @@ type Found[T any] struct {
 	idx   uint8 // ART index of a table prefix
 
 	// path holds the ancestors of node, from the root down; sp is their
-	// number. Delete needs them to merge bottom up.
+	// number. Delete needs the parent of the node it merges.
 	path [maxTreeDepth]frame[T]
 	sp   int
 }
@@ -476,8 +480,9 @@ func (f *Found[T]) Store(val T) (existed bool) {
 	return f.store(&w, val)
 }
 
-// Delete removes the found prefix in place and restores invariant 1 bottom
-// up along the recorded path. The prefix must exist.
+// Delete removes the found prefix in place and restores invariant 1 by
+// merging the node it changed into its parent, if needed, see Merge in the
+// package documentation. The prefix must exist.
 func (f *Found[T]) Delete() {
 	var w writer[T]
 	f.delete(&w)
@@ -668,10 +673,17 @@ func (tw *TxnWriter[T]) Store(f *Found[T], val T) (newRoot *Node[T], existed boo
 }
 
 // Delete deletes the prefix found with Find on the current root of the
-// transaction, it must exist. It returns the root after the delete.
+// transaction, it must exist. It returns the root after the delete. A root
+// that is empty afterwards leaves the owned set: the caller drops it (an
+// empty IP version has no root), kept in the set it would stay alive until
+// the transaction ends and be counted by Owned.
 func (tw *TxnWriter[T]) Delete(f *Found[T]) (newRoot *Node[T]) {
 	tw.mustBeOpen()
-	return f.deleteWith(&tw.w)
+	newRoot = f.deleteWith(&tw.w)
+	if newRoot.IsEmpty() {
+		tw.w.release(newRoot)
+	}
+	return newRoot
 }
 
 // Owned returns the number of nodes the transaction created or copied.
@@ -683,7 +695,6 @@ func (tw *TxnWriter[T]) Owned() int {
 // any further use.
 func (tw *TxnWriter[T]) Close() {
 	tw.w.owned = nil
-	tw.w.persist = false
 	tw.closed = true
 }
 
