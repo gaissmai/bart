@@ -168,6 +168,10 @@ Standing on the shoulders of giants. Credits go to:
 - Donald E. Knuth for the Allotment Routing Table ([ART](https://github.com/hariguchi/art/tree/master/orig)) algorithm, and
 - Yoichi Hariguchi, who [deciphered it](https://github.com/hariguchi/art/blob/master/docs/art.pdf).
 
+The full Internet routing table used by the tests and benchmarks is a
+snapshot of the table of [bgp.tools](https://bgp.tools), used with their
+permission.
+
 ## License
 
 MIT

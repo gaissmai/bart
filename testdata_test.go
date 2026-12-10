@@ -14,7 +14,12 @@ import (
 	"sync"
 )
 
-// location of the full tier1 routing info
+// The full tier1 routing table: a snapshot of the table of bgp.tools
+// (https://bgp.tools/kb/api, table.jsonl), fetched on 2026-12-09 and used
+// with their permission. Only the prefixes seen by at least 1,000 of their
+// collectors, no ASNs or other fields; one prefix per line, IPv4 then IPv6,
+// each in numeric order, gzip. About 1.08M IPv4 and 263k IPv6 prefixes.
+// See internal/tests/testdata/README.md to refresh it.
 const (
 	prefixFile = "./internal/tests/testdata/prefixes.txt.gz"
 	n          = 1024
