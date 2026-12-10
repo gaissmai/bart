@@ -15,14 +15,15 @@ import (
 // n and its number of prefixes, see Table.AggregatePersist in package
 // bart: covered prefixes are removed, sibling pairs are merged into their
 // parent, repeatedly, as long as the lookup of every address gives a value
-// equal to the one before, equal by value.Equal. n may be nil. size must be the number of prefixes
-// below n: if nothing changes it is returned as it is, without counting
-// again.
+// equal to the one before, equal by value.Equal. n may be nil. size must be
+// the number of prefixes below n: if nothing changes it is returned as it
+// is, without counting again.
 //
 // There are two implementations. Without values, T is struct{} as in Lite,
 // every prefix covers its subnets and every pair merges: the steps below,
-// whole subtrees at once with bitsets. With values, the same steps compare
-// values, see aggregateNodeValues. Which one runs is decided once, here.
+// whole subtrees at once with bitsets. With values, the same rules compare
+// values, in an order of their own, see aggregateNodeValues. Which one runs
+// is decided once, here.
 //
 // The trie below n is not changed: nodes that change are copied, subtrees
 // without changes are shared with the result. If nothing changes at all,

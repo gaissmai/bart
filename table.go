@@ -1134,10 +1134,11 @@ func (t *Table[T]) Union(o *Table[T]) {
 	}
 }
 
-// AggregatePersist returns a new table with fewer prefixes and the same
-// lookups: for every address, [Table.Contains] gives the same result as
-// with t, and [Table.Lookup] a value equal to the one with t, equal as
-// defined below. t isn't changed. The rules, applied repeatedly:
+// AggregatePersist returns a new table with the same lookups and fewer or
+// equally many prefixes: for every address, [Table.Contains] gives the
+// same result as with t, and [Table.Lookup] a value equal to the one with
+// t, equal as defined below. t isn't changed. The rules, applied bottom up
+// node by node, repeatedly:
 //
 //  1. Covered: a prefix whose nearest covering prefix has the same value is
 //     removed, its addresses find that one, e.g. 10.1.0.0/16 next to
@@ -1149,7 +1150,9 @@ func (t *Table[T]) Union(o *Table[T]) {
 //     halves cover all of its addresses.
 //
 // Values are compared as in [Table.Equal]: with an Equal method if T has
-// one, otherwise with ==. A merged prefix gets the value of its first
+// one, otherwise with ==. Equal must be an equivalence relation, reflexive,
+// symmetric and transitive: with an Equal like |a-b| <= 1 the prefixes of
+// 0, 1 and 2 would all collapse into the 0, and the lookup promise breaks. A merged prefix gets the value of its first
 // half, the addresses of a removed prefix find the value of its cover. So
 // if the Equal method of T ignores a part of the value, e.g. a metric,
 // Lookup may afterwards return one of the equal values in place of the
@@ -1158,8 +1161,14 @@ func (t *Table[T]) Union(o *Table[T]) {
 // table with few distinct next hops shrinks the most, a table with a
 // different value per prefix hardly.
 //
-// The stored prefixes change, so Get, Size, All, Subnets, Supernets and
-// LookupPrefix see the aggregated ones. Use it to build a compact table for
+// The rules never change the value of a cover, so the result is not always
+// the smallest table with the same lookups: 10.0.0.0/24 with A and its four
+// /26 with B, B, B, A become 10.0.0.0/24 with A, 10.0.0.0/25 and
+// 10.0.0.128/26 with B; 10.0.0.0/24 with B and 10.0.0.192/26 with A would do
+// too. Without values, for [Lite], it is the smallest.
+//
+// The stored prefixes change, so Get, Size, All, Subnets, Supernets,
+// LookupPrefix and LookupPrefixLPM see the aggregated ones. Use it to build a compact table for
 // lookups, a forwarding table, from a full one.
 //
 // The new table shares all unchanged nodes with t, only the changed ones

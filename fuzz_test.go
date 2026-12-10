@@ -974,8 +974,10 @@ func FuzzTableAggregate(f *testing.F) {
 		fuzzCheck(t, "AggregatePersist", agg, gold)
 		snap.check(t, "source of AggregatePersist", tbl)
 
-		for pfx := range tbl.All() {
-			a := pfx.Addr()
+		// the lookup function changes only at the borders of the stored
+		// prefixes, before and after: first and last address and their
+		// neighbors, see probeAddrs
+		for _, a := range append(probeAddrs(nil, tbl, 0), probeAddrs(nil, agg, 0)...) {
 			v1, ok1 := tbl.Lookup(a)
 			v2, ok2 := agg.Lookup(a)
 			if v1 != v2 || ok1 != ok2 {
