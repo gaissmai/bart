@@ -77,6 +77,7 @@ BART offers a rich API for `Table[T]` and `Lite`:
 - **Prefix aggregation**: fast compaction of ACLs with `Lite.AggregatePersist`, and of routing tables with `Table.AggregatePersist`, which merges only prefixes with the same value, so that every lookup stays the same.
 - **Containment queries**: fast membership tests for ACLs with `Contains`.
 - **Lookups**: fast longest-prefix matching for routing tables with `Lookup` and related methods.
+- **Frozen tables**: `Table.Freeze` and `Lite.Freeze` make an immutable copy with only `Lookup` and `Contains`, about a third faster and smaller, for large tables that rarely change.
 - **Modification**: in-place updates (`Insert`, `Delete`, `Modify`, ...), persistent copy-on-write variants (`InsertPersist`, `DeletePersist`, ...), and transactions for batches of updates (`Table.Txn`, `Lite.Txn`).
 - **Overlap detection**: fast checks with `Overlaps` and related methods.
 - **Iteration**: iterators over all entries, sorted or unsorted (`All`, `AllSorted`, ...).

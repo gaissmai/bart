@@ -181,3 +181,19 @@ func (n *Node[T]) lastEntry(d int, a U128, is4 bool, pd int) any {
 	idx, _ := n.Prefixes.FirstSet() // FirstSet -> items[0]
 	return newLeafOrFringe(pd, tablePrefix(base, d, idx, is4), n.Prefixes.Items()[0])
 }
+
+// Base returns the base of the jump target, masked to Depth()*8 bits.
+func (s *Skip[T]) Base() U128 {
+	return s.base
+}
+
+// CoversBase is Skip.Covers for a base and depth stored elsewhere, e.g. in
+// a frozen table: whether a is below the node at depth with this base.
+func CoversBase(a, base U128, depth int) bool {
+	return a.equalTo(base, depth)
+}
+
+// Octet returns the octet i of a, for a frozen table.
+func (a U128) Octet(i int) uint8 {
+	return a.octet(i)
+}

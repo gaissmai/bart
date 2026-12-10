@@ -1,0 +1,235 @@
+// Copyright (c) 2026 Karl Gaissmaier
+// SPDX-License-Identifier: MIT
+
+package bart
+
+import (
+	"math"
+	"math/rand/v2"
+	"net/netip"
+	"testing"
+	"unsafe"
+
+	"github.com/gaissmai/bart/internal/tests/random"
+)
+
+// The oracle of all tests is the table itself: a frozen table must give
+// the same Lookup and Contains for every address. Every table is frozen
+// twice, with direct pointing for every IP version (threshold 0) and
+// without (threshold max), so both paths of Frozen.Lookup see the same
+// tables, independent of frozenDirMin.
+
+// checkFrozen compares tbl with both frozen copies for every probe.
+func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr) {
+	t.Helper()
+	for _, mode := range []struct {
+		name   string
+		dirMin int
+	}{{"direct pointing", 0}, {"from the root", math.MaxInt}} {
+		f := tbl.freeze(mode.dirMin)
+		for _, a := range probes {
+			v1, ok1 := tbl.Lookup(a)
+			v2, ok2 := f.Lookup(a)
+			if v1 != v2 || ok1 != ok2 {
+				t.Fatalf("%s, %s: Lookup(%v): table %d,%v, frozen %d,%v",
+					what, mode.name, a, v1, ok1, v2, ok2)
+			}
+			if c1, c2 := tbl.Contains(a), f.Contains(a); c1 != c2 {
+				t.Fatalf("%s, %s: Contains(%v): table %v, frozen %v", what, mode.name, a, c1, c2)
+			}
+		}
+	}
+}
+
+// checkLiteFrozen compares l with both frozen copies for every probe.
+func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
+	t.Helper()
+	for _, mode := range []struct {
+		name   string
+		dirMin int
+	}{{"direct pointing", 0}, {"from the root", math.MaxInt}} {
+		lf := &LiteFrozen{frozen: *l.tbl.freeze(mode.dirMin)}
+		for _, a := range probes {
+			if c1, c2 := l.Contains(a), lf.Contains(a); c1 != c2 {
+				t.Fatalf("%s, %s: Contains(%v): lite %v, frozen %v", what, mode.name, a, c1, c2)
+			}
+		}
+	}
+}
+
+// The layout promises one cache line for the hot part of a node.
+func TestFrozenHotSize(t *testing.T) {
+	t.Parallel()
+	if got := unsafe.Sizeof(frozenHot{}); got != 64 {
+		t.Fatalf("frozenHot is %d bytes, want 64, a cache line", got)
+	}
+}
+
+func TestFrozenEmpty(t *testing.T) {
+	t.Parallel()
+	var empty Table[int]
+	f := empty.Freeze()
+	for _, s := range []string{"1.2.3.4", "::1", "fe80::1%eth0"} {
+		if _, ok := f.Lookup(netip.MustParseAddr(s)); ok {
+			t.Fatalf("empty frozen table: Lookup(%s) matches", s)
+		}
+	}
+	if f.Contains(netip.Addr{}) {
+		t.Fatal("empty frozen table: the invalid address matches")
+	}
+
+	// only one IP version: the other one is empty
+	tbl := new(Table[int])
+	tbl.Insert(netip.MustParsePrefix("0.0.0.0/0"), 1)
+	checkFrozen(t, "IPv4 only", tbl, []netip.Addr{
+		netip.MustParseAddr("1.2.3.4"), netip.MustParseAddr("::"), {},
+	})
+}
+
+// The frozen table shares nothing with the table: changing the table later
+// must not change it.
+func TestFrozenIndependent(t *testing.T) {
+	t.Parallel()
+	tbl := new(Table[int])
+	tbl.Insert(netip.MustParsePrefix("10.0.0.0/8"), 1)
+	f := tbl.Freeze()
+
+	tbl.Insert(netip.MustParsePrefix("10.1.0.0/16"), 2)
+	tbl.Delete(netip.MustParsePrefix("10.0.0.0/8"))
+
+	if v, ok := f.Lookup(netip.MustParseAddr("10.1.2.3")); v != 1 || !ok {
+		t.Fatalf("frozen table changed with the table: %d,%v, want 1,true", v, ok)
+	}
+}
+
+func TestFrozenRandom(t *testing.T) {
+	t.Parallel()
+	for seed := range 300 {
+		prng := rand.New(rand.NewPCG(uint64(seed), 77))
+		tbl := new(Table[int])
+		for range 1 + prng.IntN(500) {
+			a := random.ClusterAddr(prng, prng.IntN(2) == 0)
+			tbl.Insert(netip.PrefixFrom(a, prng.IntN(a.BitLen()+1)).Masked(), prng.IntN(1000))
+		}
+		checkFrozen(t, "random", tbl, probeAddrs(prng, tbl, 300))
+		checkFrozen(t, "random, aggregated", tbl.AggregatePersist(), probeAddrs(prng, tbl, 300))
+	}
+}
+
+func TestLiteFrozenRandom(t *testing.T) {
+	t.Parallel()
+	for seed := range 300 {
+		prng := rand.New(rand.NewPCG(uint64(seed), 78))
+		l, tbl := new(Lite), new(Table[int])
+		for range 1 + prng.IntN(500) {
+			a := random.ClusterAddr(prng, prng.IntN(2) == 0)
+			pfx := netip.PrefixFrom(a, prng.IntN(a.BitLen()+1)).Masked()
+			l.Insert(pfx)
+			tbl.Insert(pfx, 0) // only for probeAddrs
+		}
+		probes := probeAddrs(prng, tbl, 300)
+		checkLiteFrozen(t, "random", l, probes)
+		checkLiteFrozen(t, "random, aggregated", l.AggregatePersist(), probes)
+	}
+
+	// the public constructor, with the default threshold
+	l := new(Lite)
+	l.Insert(netip.MustParsePrefix("10.0.0.0/8"))
+	lf := l.Freeze()
+	if !lf.Contains(netip.MustParseAddr("10.1.2.3")) || lf.Contains(netip.MustParseAddr("11.0.0.0")) {
+		t.Fatal("Lite.Freeze: wrong Contains")
+	}
+}
+
+// TestFrozenSmall: tables of 1 to 6 prefixes of any length. There the
+// direct pointing meets leaves, fringes and jumps in the root and at depth
+// 1, the special cases of directPointing.
+func TestFrozenSmall(t *testing.T) {
+	t.Parallel()
+	n := 5_000
+	if testing.Short() {
+		n = 500
+	}
+	for seed := range n {
+		prng := rand.New(rand.NewPCG(uint64(seed), 99))
+		tbl := new(Table[int])
+		is4 := prng.IntN(2) == 0
+		for range 1 + prng.IntN(6) {
+			a := random.ClusterAddr(prng, is4)
+			tbl.Insert(netip.PrefixFrom(a, prng.IntN(a.BitLen()+1)).Masked(), prng.IntN(3))
+		}
+		checkFrozen(t, "small", tbl, probeAddrs(prng, tbl, 64))
+	}
+}
+
+func TestFrozenTier1(t *testing.T) {
+	if testing.Short() {
+		t.Skip("the full table is slow")
+	}
+	t.Parallel()
+	tbl := new(Table[int])
+	for i, pfx := range append(tier1.routes4(), tier1.routes6()...) {
+		tbl.Insert(pfx, i%251)
+	}
+	prng := rand.New(rand.NewPCG(1, 1))
+	probes := probeAddrs(prng, tbl, 100_000)
+	probes = append(probes, netip.MustParseAddr("fe80::1%eth0"), netip.Addr{})
+	checkFrozen(t, "tier1", tbl, probes)
+
+	l := new(Lite)
+	for pfx := range tbl.All() {
+		l.Insert(pfx)
+	}
+	checkLiteFrozen(t, "tier1", l, probes)
+}
+
+// FuzzFrozen builds a table and a Lite from the fuzz input, optionally
+// aggregates them, and compares both frozen copies of each with them: for the first and last address
+// of every prefix, their neighbors, and the addresses of the rest of the
+// input, with zones and invalid addresses.
+func FuzzFrozen(f *testing.F) {
+	for _, seed := range fuzzAggregateSeeds() {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in := newFuzzInput(data)
+
+		cnt, ok := in.next()
+		if !ok {
+			return
+		}
+		tbl, l := new(Table[int]), new(Lite)
+		for range int(cnt % 64) {
+			pfx, ok := in.prefix()
+			if !ok {
+				return
+			}
+			vb, ok := in.next()
+			if !ok {
+				return
+			}
+			tbl.Insert(pfx, int(vb%3))
+			l.Insert(pfx)
+		}
+		if cnt&0x80 != 0 {
+			tbl = tbl.AggregatePersist()
+			l = l.AggregatePersist()
+		}
+
+		var probes []netip.Addr
+		for pfx := range tbl.All() {
+			first, last := pfx.Masked().Addr(), lastAddr(pfx)
+			probes = append(probes, first, last, first.Prev(), last.Next())
+		}
+		for {
+			a, ok := in.addr()
+			if !ok {
+				break
+			}
+			probes = append(probes, a)
+		}
+		checkFrozen(t, "fuzz", tbl, probes)
+		checkLiteFrozen(t, "fuzz", l, probes)
+	})
+}
