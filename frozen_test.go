@@ -146,6 +146,63 @@ func TestFrozenChain(t *testing.T) {
 	}
 }
 
+// A default route and a jump from the root: a lookup that finds nothing
+// below the jump, or whose address is not below it, must end with the
+// default route. With direct pointing it comes from fallback[key] or a
+// final dir entry, without from the covered bit of the root slot.
+func TestFrozenDefaultRootSkip(t *testing.T) {
+	t.Parallel()
+	tbl := new(Table[int])
+	for i, s := range []string{
+		"0.0.0.0/0", "::/0",
+		// below 10.1.2.0/24 and 2001:db8:1:2::/64: a jump from the root
+		"10.1.2.0/28", "10.1.2.128/25",
+		"2001:db8:1:2:3::/80", "2001:db8:1:2:4::/80",
+	} {
+		tbl.Insert(netip.MustParsePrefix(s), i)
+	}
+	// the value expected, the index of the prefix above: 0 and 1 are the
+	// default routes
+	cases := []struct {
+		addr string
+		want int
+	}{
+		{"10.1.2.5", 2}, {"10.1.2.200", 3}, // below the jump, a match there
+		{"10.1.2.64", 0},                 // below the jump, no match there
+		{"10.1.3.1", 0}, {"10.1.9.9", 0}, // first two octets fit, the jump not
+		{"10.2.0.1", 0}, // second octet differs from the jump base
+		{"11.0.0.1", 0}, // no jump at all
+		{"2001:db8:1:2:3::1", 4}, {"2001:db8:1:2:5::1", 1},
+		{"2001:db8:1:3::1", 1}, {"2001:db9::1", 1},
+	}
+	// the test is only meaningful with the jumps in the root slots 10 and
+	// 0x20, assert them
+	f := tbl.Freeze()
+	for _, r := range []struct {
+		root  uint32
+		octet uint8
+	}{{f.root4, 10}, {f.root6, 0x20}} {
+		if e, ok := f.slot(r.root, r.octet); !ok || e>>kindShift != kindSkip {
+			t.Fatalf("root slot %d: no jump", r.octet)
+		}
+	}
+
+	var probes []netip.Addr
+	for _, mode := range []int{0, math.MaxInt} {
+		f := tbl.freeze(mode)
+		for _, tc := range cases {
+			a := netip.MustParseAddr(tc.addr)
+			if got, ok := f.Lookup(a); !ok || got != tc.want {
+				t.Errorf("dirMin %d, Lookup(%s) = %d, %v, want %d", mode, tc.addr, got, ok, tc.want)
+			}
+		}
+	}
+	for _, tc := range cases {
+		probes = append(probes, netip.MustParseAddr(tc.addr))
+	}
+	checkFrozen(t, "default route and root jump", tbl, probes)
+}
+
 func TestFrozenEmpty(t *testing.T) {
 	t.Parallel()
 	var empty Table[int]
