@@ -45,6 +45,11 @@ package bart
 //	leaves   []frozenLeaf   prefix and value of each leaf
 //	skips    []frozenSkip   base, depth and target node of each jump
 //
+// hot and cold are named after hot/cold splitting (Chilimbi, Davidson and
+// Larus, "Cache-Conscious Structure Definition", PLDI 1999): the fields
+// every level reads are packed into one cache line, the prefixes, which
+// only the end of a lookup needs, are kept apart and take no space in it.
+//
 // A node is an index into hot and cold, both have the same length. The
 // slots of a node are a contiguous run in entries, the prefix values a
 // contiguous run in values, both in bitset order. Instead of a pointer to
