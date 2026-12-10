@@ -1150,9 +1150,10 @@ func (t *Table[T]) Union(o *Table[T]) {
 //     halves cover all of its addresses.
 //
 // Values are compared as in [Table.Equal]: with an Equal method if T has
-// one, otherwise with ==. Equal must be an equivalence relation, reflexive,
-// symmetric and transitive: with an Equal like |a-b| <= 1 the prefixes of
-// 0, 1 and 2 would all collapse into the 0, and the lookup promise breaks. A merged prefix gets the value of its first
+// one, otherwise with ==. Equal must be transitive: if a equals b and b
+// equals c, a must equal c. The rules are applied step by step; an Equal
+// with a tolerance, e.g. |a-b| <= 1, could chain 2, 1 and 0 and change a
+// lookup from 2 to 0. A merged prefix gets the value of its first
 // half, the addresses of a removed prefix find the value of its cover. So
 // if the Equal method of T ignores a part of the value, e.g. a metric,
 // Lookup may afterwards return one of the equal values in place of the
