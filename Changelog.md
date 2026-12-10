@@ -93,17 +93,17 @@
 - `Table.Freeze` returns a `bart.Frozen`, an immutable copy for fast
   lookups with only `Lookup` and `Contains`: the trie compiled into flat
   arrays without pointers, with direct pointing over the first 16 bits for
-  an IP version with at least 1,024 prefixes. On a full Internet table a
-  lookup is about 30% faster for IPv4 and 15-25% for IPv6, and the copy
-  needs half the memory for IPv4, two thirds for IPv6; freezing the full
-  IPv4 table takes about 50 ms with pointer values. Meant for large tables
-  read
-  much more often than they change: freeze a snapshot and publish it with
-  an `atomic.Pointer`. `Frozen.Contains` stops at the first match, without
-  backtracking.
+  an IP version with at least 1,024 prefixes, and a bit in each slot
+  entry that tells whether the node holds a match, so a lookup needs no
+  backtracking. On a full Internet table a lookup is 35-40% faster for
+  IPv4 and 25-30% for IPv6, and the copy needs half the memory for IPv4,
+  two thirds for IPv6; freezing the full IPv4 table takes about 50 ms with
+  pointer values. Meant for large tables read much more often than they
+  change: freeze a snapshot and publish it with an `atomic.Pointer`.
+  `Frozen.Contains` stops at the first match.
 - `Lite.Freeze` returns a `bart.LiteFrozen` with only `Contains`, the same
   for ACLs: on a full table about 25% faster than `Lite.Contains` for
-  IPv4 and 13-15% for IPv6, with a third of the memory for IPv4; freezing
+  IPv4 and 16% for IPv6, with a third of the memory for IPv4; freezing
   the full IPv4 table takes about 14 ms.
 
 ### Tests and benchmarks

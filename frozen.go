@@ -25,6 +25,12 @@ package bart
 // direct pointing would cost a copy of the arrays on every persistent
 // update and would touch every mutating function; frozen it is built once.
 //
+// The second gain is the backtracking: Table.Lookup reads the prefixes of
+// every node passed on its way back up. A frozen table knows from a bit in
+// each slot entry, the covered bit, which nodes hold a match, and reads
+// the prefixes of at most two nodes: Lookup of an address without a match
+// another -20%, on IPv6 host routes -42%, see below.
+//
 // # Layout
 //
 // The trie is exactly the trie of the table: the same nodes, slots,
@@ -128,8 +134,8 @@ import (
 const frozenDirMin = 1024
 
 // Frozen is an immutable copy of a Table for fast lookups, made by
-// [Table.Freeze]. On a full Internet table a lookup is about 30% faster
-// for IPv4 and 15-25% for IPv6 than on the table, and the frozen table
+// [Table.Freeze]. On a full Internet table a lookup is 35-40% faster for
+// IPv4 and 25-30% for IPv6 than on the table, and the frozen table
 // needs half the memory for IPv4 and two thirds for IPv6, less with small
 // values: a frozen Lite needs a third of the memory of the Lite for IPv4.
 //
