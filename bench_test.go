@@ -47,6 +47,10 @@ import (
 //    Overlaps) run through the small interface benchTable. Both
 //    implementations pay the same for its call, a few nanoseconds against
 //    operations of 100 ns and more.
+//  - Frozen and LiteFrozen, from Table.Freeze and Lite.Freeze, have only
+//    lookups: they appear as impl=Frozen and impl=LiteFrozen in
+//    BenchmarkLookup and BenchmarkMem, frozen from the table of their impl,
+//    and BenchmarkFreeze measures the freezing.
 //  - The lookups use POPCNT. With the default GOAMD64=v1 the compiler checks
 //    the CPU feature before every use, build with GOAMD64=v3 or higher for
 //    the numbers that matter.
@@ -95,15 +99,23 @@ type benchTable interface {
 	overlaps4(benchTable) bool
 	overlaps6(benchTable) bool
 	probes() probeOps
+	freeze() frozenBench // Table.Freeze or Lite.Freeze
+}
+
+// frozenBench is a frozen table: only lookups. The batch functions it has
+// not are nil, LiteFrozen has no Lookup.
+type frozenBench interface {
+	probes() probeOps
 }
 
 // benchImpls are the benchmarked implementations.
 var benchImpls = []struct {
-	name string
-	mk   func() benchTable
+	name   string
+	frozen string // impl name of the frozen copy
+	mk     func() benchTable
 }{
-	{"Table", func() benchTable { return tableBench{new(Table[*benchRoute])} }},
-	{"Lite", func() benchTable { return liteBench{new(Lite)} }},
+	{"Table", "Frozen", func() benchTable { return tableBench{new(Table[*benchRoute])} }},
+	{"Lite", "LiteFrozen", func() benchTable { return liteBench{new(Lite)} }},
 }
 
 // load inserts the routes into t and returns it.
@@ -465,20 +477,29 @@ func lookupSets() []struct {
 //	benchstat -row /ip,/probe -col /op
 func BenchmarkLookup(b *testing.B) {
 	for _, ds := range lookupSets() {
-		for _, impl := range benchImpls {
-			ops := load(impl.mk(), ds.routes).probes()
-			b.Run(ds.name+"/op=Contains/impl="+impl.name, func(b *testing.B) {
+		// run benchmarks the batch functions of one implementation; a
+		// frozen Lite has no Lookup
+		run := func(name string, ops probeOps) {
+			b.Run(ds.name+"/op=Contains/impl="+name, func(b *testing.B) {
 				for i := 0; b.Loop(); i += batchSize {
 					benchSink = ops.contains(ds.ips, i)
 				}
 				perOp(b)
 			})
-			b.Run(ds.name+"/op=Lookup/impl="+impl.name, func(b *testing.B) {
+			if ops.lookup == nil {
+				return
+			}
+			b.Run(ds.name+"/op=Lookup/impl="+name, func(b *testing.B) {
 				for i := 0; b.Loop(); i += batchSize {
 					benchSink = ops.lookup(ds.ips, i)
 				}
 				perOp(b)
 			})
+		}
+		for _, impl := range benchImpls {
+			tbl := load(impl.mk(), ds.routes)
+			run(impl.name, tbl.probes())
+			run(impl.frozen, tbl.freeze().probes())
 		}
 	}
 }
@@ -609,6 +630,38 @@ func BenchmarkMem(b *testing.B) {
 				}
 				b.ReportMetric(float64(endMem.HeapAlloc-startMem.HeapAlloc)/float64(len(ds.routes)), "bytes/pfx")
 				b.ReportMetric(0, "ns/op") // suppressed, see above
+			})
+
+			// the frozen copy alone, per prefix of the source table
+			src := load(impl.mk(), ds.routes)
+			b.Run(ds.name+"/impl="+impl.frozen, func(b *testing.B) {
+				var startMem, endMem runtime.MemStats
+				for b.Loop() {
+					runtime.GC()
+					runtime.ReadMemStats(&startMem)
+					frozen := src.freeze()
+					runtime.GC()
+					runtime.ReadMemStats(&endMem)
+					runtime.KeepAlive(frozen)
+				}
+				b.ReportMetric(float64(endMem.HeapAlloc-startMem.HeapAlloc)/float64(len(ds.routes)), "bytes/pfx")
+				b.ReportMetric(0, "ns/op") // suppressed, see above
+			})
+			runtime.KeepAlive(src)
+		}
+	}
+}
+
+// BenchmarkFreeze: Table.Freeze and Lite.Freeze of a full table.
+func BenchmarkFreeze(b *testing.B) {
+	for _, ds := range insertSets() {
+		for _, impl := range benchImpls {
+			src := load(impl.mk(), ds.routes)
+			b.Run(ds.name+"/impl="+impl.name, func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					src.freeze()
+				}
 			})
 		}
 	}
@@ -935,4 +988,53 @@ func BenchmarkAggregatePersist(b *testing.B) {
 			_ = tbl.AggregatePersist()
 		}
 	})
+}
+
+// #####################################################
+//  frozen tables
+// #####################################################
+
+func (x tableBench) freeze() frozenBench { return frozenTableBench{x.t.Freeze()} }
+func (x liteBench) freeze() frozenBench  { return frozenLiteBench{x.l.Freeze()} }
+
+// frozenTableBench is frozenBench for Frozen[*benchRoute].
+type frozenTableBench struct{ f *Frozen[*benchRoute] }
+
+func (x frozenTableBench) probes() probeOps {
+	f := x.f
+	return probeOps{
+		contains: func(ips []netip.Addr, start int) (hits int) {
+			for k := start; k < start+batchSize; k++ {
+				if f.Contains(ips[k&mask]) {
+					hits++
+				}
+			}
+			return hits
+		},
+		lookup: func(ips []netip.Addr, start int) (hits int) {
+			for k := start; k < start+batchSize; k++ {
+				if _, ok := f.Lookup(ips[k&mask]); ok {
+					hits++
+				}
+			}
+			return hits
+		},
+	}
+}
+
+// frozenLiteBench is frozenBench for LiteFrozen: only Contains.
+type frozenLiteBench struct{ lf *LiteFrozen }
+
+func (x frozenLiteBench) probes() probeOps {
+	lf := x.lf
+	return probeOps{
+		contains: func(ips []netip.Addr, start int) (hits int) {
+			for k := start; k < start+batchSize; k++ {
+				if lf.Contains(ips[k&mask]) {
+					hits++
+				}
+			}
+			return hits
+		},
+	}
 }
