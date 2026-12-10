@@ -13,20 +13,26 @@ The `bart` package provides **Balanced Routing Tables (BART)** for high-performa
 
 - **ACL** (access control lists): quickly decide whether an IP address matches any of millions of CIDR rules.
 - **RIB** (routing information bases): handle very large routing tables with low memory overhead and fast lookups.
+- **FIB** (forwarding information bases): freeze a routing table into an immutable copy with even faster lookups and less memory.
 
 BART is designed for workloads where speed and memory efficiency matter most, which makes it well suited for firewalls, routers, and network telemetry systems.
+
+How BART works, from multibit tries to frozen tables, is explained step by step in the [BART wiki](https://github.com/gaissmai/bart/wiki).
 
 ## Overview
 
 BART is a multibit trie with a fixed stride of 8 bits. A fast mapping function, derived from Donald E. Knuth’s **Allotment Routing Table** (ART) algorithm, maps the prefixes of each trie level into a complete binary tree.
 
-BART offers two table variants for different use cases:
+BART offers two table variants for different use cases, and a frozen copy of each:
 - **`bart.Table[T]`**: stores a payload of type `T` with each prefix.
 - **`bart.Lite`**: a payload-free variant for ACLs and other prefix sets, a thin wrapper around `Table[struct{}]`.
+- **`bart.Frozen[T]`** and **`bart.LiteFrozen`**: immutable copies made by `Table.Freeze` and `Lite.Freeze`, with only `Lookup` and `Contains`. The table is the RIB, updated as routes change; the frozen copy is the FIB, compiled from it for lookups and replaced as a whole.
 
 Popcount-compressed sparse arrays provide **level compression**, and a **novel leaf and fringe compression** reduces the memory consumption further. Compared to classical ART, the memory consumption drops by nearly two orders of magnitude, while the lookup times remain comparable.
 
 On top of that, BART uses **internal path compression**: a node may hang directly below an ancestor several levels up, the skipped octets are stored on the edge. Long common paths, such as IPv6 host routes or IPv4-mapped IPv6 prefixes, no longer create chains of nodes. There are never more nodes than prefixes, whatever their distribution, and the structure depends only on the stored prefixes, not on the order of the updates.
+
+A frozen table holds the same trie, compiled into flat arrays without pointers. **Direct pointing** resolves the first 16 bits of an address with one array access, and a bit in each slot tells whether the node holds a match, so a lookup never backtracks. On the full Internet table, a frozen lookup is 15 to 40% faster, and the frozen copy needs half the memory for IPv4 and two thirds for IPv6, see [Benchmarks](#benchmarks).
 
 ## Getting Started
 
@@ -88,6 +94,8 @@ BART offers a rich API for `Table[T]` and `Lite`:
 ## Concurrency Model
 
 Readers can use immutable table snapshots without any locking. Writers serialize their updates with a mutex: a writer loads the current snapshot, builds a modified copy with the `Persist` methods, and publishes the returned table through an atomic pointer. For a batch of updates, a transaction (`Table.Txn`, `Lite.Txn`) builds the next snapshot much cheaper than one `Persist` call per update: it copies each node at most once. In-place updates such as `Insert` and `Delete` require a lock that is shared by readers and writers.
+
+For a forwarding table, the writer can publish a frozen copy instead: it keeps the `Table` for its updates, calls `Freeze` after a batch and stores the result in the atomic pointer; the readers use `Frozen.Lookup` without any lock. Freezing the full IPv4 Internet table takes about 50 ms, so freeze after a batch of updates, not after each one.
 
 The snapshots of a `Table` share their values. If the value type is or contains a pointer, a slice or a map, never change a stored value in place; store a new value instead.
 
@@ -198,6 +206,12 @@ Standing on the shoulders of giants. Credits go to:
 The full Internet routing table used by the tests and benchmarks is a
 snapshot of the table of [bgp.tools](https://bgp.tools), used with their
 permission.
+
+Claude, the AI assistant by [Anthropic](https://www.anthropic.com), helped
+with proofs of concept, benchmarks, and the documentation, since the author
+is not a native English speaker. Without Claude, the many proofs of
+concept and the benchmarks they needed would not have been possible in
+this time.
 
 ## License
 
