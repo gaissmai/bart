@@ -229,6 +229,17 @@ func idx(n int) uint32 {
 	return uint32(n)
 }
 
+// run returns the index of the first element of a run of n elements that
+// starts at index start, the runs of prefix values and slot entries of a
+// node. Not only the start, every index of the run must fit: the last one
+// is checked too, an index equal to dirMask is still valid.
+func run(start, n int) uint32 {
+	if n > 0 {
+		idx(start + n - 1) // panics if the last index does not fit
+	}
+	return idx(start)
+}
+
 // popcount is bits.OnesCount64 as uint32, for the index arithmetic. The
 // count of a 64-bit word is at most 64, the conversion cannot overflow.
 // Inlined, it costs nothing in Lookup and Contains.
@@ -292,7 +303,7 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 	// is the order of Items. pfxIdx[w] counts the bits of the words below w.
 	var cold frozenCold
 	cold.prefixes = n.Prefixes.BitSet256
-	next := idx(len(f.values))
+	next := run(len(f.values), n.Prefixes.Len())
 	for w := range 4 {
 		cold.pfxIdx[w] = next
 		next += popcount(cold.prefixes[w])
@@ -306,7 +317,7 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 	var hot frozenHot
 	hot.slots = n.Children.BitSet256
 	hot.npfx = idx(n.Prefixes.Len())
-	first := idx(len(f.entries))
+	first := run(len(f.entries), n.Children.Len())
 	next = first
 	for w := range 4 {
 		hot.slotIdx[w] = next

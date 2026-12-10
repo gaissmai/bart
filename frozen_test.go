@@ -65,6 +65,36 @@ func TestFrozenHotSize(t *testing.T) {
 	}
 }
 
+// The index checks of Freeze at their limit: a real table of 2^29
+// elements in one array is out of reach for a test.
+func TestFrozenIdx(t *testing.T) {
+	t.Parallel()
+	panics := func(f func()) (p bool) {
+		defer func() { p = recover() != nil }()
+		f()
+		return false
+	}
+	for _, tc := range []struct {
+		name string
+		f    func()
+		want bool
+	}{
+		{"idx(0)", func() { idx(0) }, false},
+		{"idx(dirMask)", func() { idx(dirMask) }, false},
+		{"idx(dirMask+1)", func() { idx(dirMask + 1) }, true},
+		{"idx(-1)", func() { idx(-1) }, true},
+		{"run(dirMask, 0)", func() { run(dirMask, 0) }, false},
+		{"run(dirMask, 1)", func() { run(dirMask, 1) }, false},
+		{"run(dirMask-1, 2)", func() { run(dirMask-1, 2) }, false},
+		{"run(dirMask, 2)", func() { run(dirMask, 2) }, true},
+		{"run(dirMask-10, 256)", func() { run(dirMask-10, 256) }, true},
+	} {
+		if got := panics(tc.f); got != tc.want {
+			t.Errorf("%s: panics %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestFrozenEmpty(t *testing.T) {
 	t.Parallel()
 	var empty Table[int]
