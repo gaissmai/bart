@@ -8,13 +8,21 @@ package bart
 //
 // # Why a second structure
 //
-// Profiles of Table.Lookup on a full Internet table show that the time is
-// spent per trie level: test the slot bit, popcount for the rank, load the
-// slot, branch on its kind. A flat layout without pointers alone saved
-// only 3% (but two thirds of the memory). What pays is fewer levels:
+// A lookup descends the trie level by level, an IPv4 lookup in a full
+// Internet table about three levels. The time goes into the change from
+// one level to the next: where the next node is in memory is only known
+// after the current node is read, the slot bit tested, the rank counted
+// and the slot loaded. These loads depend on each other and cannot
+// overlap, every level costs at least one full memory access; the work
+// inside a node sits on that critical path.
+//
+// A flat layout without pointers removes the extra loads inside a level,
+// the interface value and the heap object of a fringe or leaf: that alone
+// saved only 3% (but two thirds of the memory), the change of level stays,
+// through an index instead of a pointer. What pays is fewer level changes:
 // direct pointing over the first 16 bits removes two of the about three
-// levels of an IPv4 lookup, -35% on a warm lookup. In a mutable, persistent
-// Table direct pointing would cost a copy of the arrays on every persistent
+// levels of an IPv4 lookup, about -30%. In a mutable, persistent Table
+// direct pointing would cost a copy of the arrays on every persistent
 // update and would touch every mutating function; frozen it is built once.
 //
 // # Layout
