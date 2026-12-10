@@ -24,6 +24,10 @@
   finding a child or a prefix in a node needs one popcount instead of four.
   This replaces the per-node cache of `bart.Fast`.
 - Each trie node grows by up to 16 bytes.
+- `Equal` and `AggregatePersist` decide on the type `T` whether values are
+  compared with an `Equal(T) bool` method or with `==`, as `Clone` does,
+  not on the dynamic type of each stored value. For an interface type
+  `T`, e.g. `Table[any]`, it is always `==` now.
 - In place updates (`Insert`, `Delete`, `Modify`, `Union`) of a `Table` or
   `Lite` that was copied by value panic now, instead of silently changing
   the nodes of the original too. A `Txn` panics on any use of a copy. See

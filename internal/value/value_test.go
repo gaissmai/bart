@@ -386,3 +386,22 @@ func TestCloneFnFactory(t *testing.T) {
 		t.Run(tt.name, tt.run)
 	}
 }
+
+// eqAny has an Equal(any) bool method that ignores the metric.
+type eqAny struct{ nh, metric int }
+
+func (a eqAny) Equal(b any) bool { o, ok := b.(eqAny); return ok && a.nh == o.nh }
+
+// TestEqual_InterfaceT: for an interface type T the decision is made on T,
+// not on the stored values, as for Clone: always ==, even if a value has
+// an Equal(any) bool method.
+func TestEqual_InterfaceT(t *testing.T) {
+	t.Parallel()
+	a, b := eqAny{1, 10}, eqAny{1, 20}
+	if Equal[any](a, b) {
+		t.Error("T = any: Equal method of the value used, want ==")
+	}
+	if !Equal[any](a, a) {
+		t.Error("T = any: == of equal values is false")
+	}
+}
