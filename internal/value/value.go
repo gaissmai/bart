@@ -15,8 +15,10 @@
 // # Value Equality
 //
 // The [Equal] function enables custom equality logic for payload values,
-// used by Table.Equal. When T implements an `Equal(T) bool` method, [Equal]
-// uses that implementation.
+// used by Table.Equal and AggregatePersist. When T implements an
+// `Equal(T) bool` method, [Equal] uses that implementation. The decision is
+// made on the type T, as for Clone, not on the dynamic type of a value: for
+// an interface type T, e.g. any, it is always ==.
 //
 // # Value Cloning
 //
@@ -39,7 +41,11 @@ func IsEmptyStruct[T any]() bool {
 // Equal compares two values of type T for equality.
 //
 // If T implements an `Equal(T) bool` method, its custom equality logic is used.
-// Otherwise, values are compared directly using the == operator.
+// Otherwise, values are compared directly using the == operator. Whether T
+// implements it is decided on T itself, with its zero value, as in
+// CloneFnFactory: for an interface type T, e.g. any, the zero value is nil
+// and == is used, whatever the stored values implement. So the method
+// can't change from value to value.
 //
 // If T is not comparable at runtime (such as a slice or map without an Equal
 // method), a runtime panic will occur.
@@ -47,8 +53,10 @@ func IsEmptyStruct[T any]() bool {
 // Note: If T implements Equal(T) bool with a pointer receiver, the Equal
 // method should handle nil receivers gracefully.
 func Equal[T any](v1, v2 T) bool {
-	if eq, ok := any(v1).(interface{ Equal(T) bool }); ok {
-		return eq.Equal(v2)
+	var zero T
+	if _, ok := any(zero).(interface{ Equal(T) bool }); ok {
+		// T has the method, so has v1: the same concrete type
+		return any(v1).(interface{ Equal(T) bool }).Equal(v2)
 	}
 
 	return any(v1) == any(v2)
