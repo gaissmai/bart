@@ -1075,9 +1075,15 @@ func (t *Table[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 
 // Equal reports whether t and o hold the same prefixes with equal values.
 //
-// If T has a method Equal(T) bool, it compares the values, otherwise ==;
-// a value type that is not comparable and has no Equal method panics. If
-// Equal has a pointer receiver, it should handle nil receivers.
+// Values are compared with a method Equal(T) bool of the value if it has
+// one, otherwise with ==. The method is looked up on the dynamic type of
+// the value, so for a concrete T it is the method of T, for an interface
+// type T, e.g. Table[any], the method of the type actually stored, which
+// may differ from value to value: a value with Equal(any) bool uses it, a
+// value without uses ==. The method of the first value decides, a.Equal(b);
+// with mixed types in one table make Equal symmetric across them. A value
+// that is not comparable and has no Equal method panics. If Equal has a
+// pointer receiver, it should handle nil receivers.
 //
 // Versions from persistent updates or transactions share most of their
 // nodes. Shared parts are equal without comparing them, so comparing two
@@ -1168,7 +1174,7 @@ func (t *Table[T]) Union(o *Table[T]) {
 // are copied. If nothing can be aggregated, it returns t itself. For
 // [Lite], with no values, it is [Lite.AggregatePersist].
 //
-// Values are compared with == unless T has an Equal method, as in
+// Values are compared with == unless the value has an Equal method, see
 // [Table.Equal]; all of the above holds for ==. With an Equal method:
 //
 //   - Lookup gives a value equal by Equal, not necessarily the identical
