@@ -10,6 +10,8 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/gaissmai/bart/internal/art"
+	"github.com/gaissmai/bart/internal/lpm"
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
@@ -91,6 +93,55 @@ func TestFrozenIdx(t *testing.T) {
 	} {
 		if got := panics(tc.f); got != tc.want {
 			t.Errorf("%s: panics %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The covered bit of every slot entry is the test of Contains for the node
+// and the octet of the slot; and idxMask leaves it out of the index.
+func TestFrozenCovered(t *testing.T) {
+	t.Parallel()
+	if entryCovered&idxMask != 0 || entryCovered>>kindShift != 0 || idxMask != dirMask {
+		t.Fatal("covered bit overlaps the kind or the index")
+	}
+	for seed := range 50 {
+		prng := rand.New(rand.NewPCG(uint64(seed), 79))
+		tbl := new(Table[int])
+		for range 1 + prng.IntN(2000) {
+			a := random.ClusterAddr(prng, prng.IntN(2) == 0)
+			tbl.Insert(netip.PrefixFrom(a, prng.IntN(a.BitLen()+1)).Masked(), 0)
+		}
+		f := tbl.Freeze()
+		for n := range f.hot {
+			c := &f.cold[n]
+			for octet := range f.hot[n].slots.All() {
+				e, ok := f.slot(uint32(n), octet)
+				if !ok {
+					t.Fatalf("seed %d, node %d, slot %d: no entry", seed, n, octet)
+				}
+				want := c.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)])
+				if got := e&entryCovered != 0; got != want {
+					t.Fatalf("seed %d, node %d, slot %d: covered %v, want %v", seed, n, octet, got, want)
+				}
+			}
+		}
+	}
+}
+
+// The synthetic chains of the benchmarks: deep paths, prefixes beside the
+// path on every level but none covering it, a match only at the end or
+// none.
+func TestFrozenChain(t *testing.T) {
+	t.Parallel()
+	for _, is4 := range []bool{true, false} {
+		for _, match := range []bool{true, false} {
+			routes, probe := chain(is4, match)
+			tbl := new(Table[int])
+			for i, pfx := range routes {
+				tbl.Insert(pfx, i)
+			}
+			prng := rand.New(rand.NewPCG(1, 80))
+			checkFrozen(t, "chain", tbl, append(probeAddrs(prng, tbl, 300), probe))
 		}
 	}
 }
