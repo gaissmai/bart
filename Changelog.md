@@ -96,7 +96,7 @@
   an IP version with at least 1,024 prefixes, and a bit in each slot
   entry that tells whether the node holds a match, so a lookup needs no
   backtracking. On a full Internet table a lookup is 35-40% faster for
-  IPv4 and 25-30% for IPv6, and the copy needs half the memory for IPv4,
+  IPv4 and 23-33% for IPv6, and the copy needs half the memory for IPv4,
   two thirds for IPv6; freezing the full IPv4 table takes about 50 ms with
   pointer values. Meant for large tables read much more often than they
   change: freeze a snapshot and publish it with an `atomic.Pointer`.

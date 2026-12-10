@@ -82,9 +82,10 @@ package bart
 //	               with, for key = octet0<<8 | octet1: a final value, a
 //	               miss, the node at depth 2 to continue with, or a leaf or
 //	               jump to check first
-//	fallback[key]  the longest prefix match of depth 0 and 1 for key, as
-//	               value index + 1, 0 for none: the answer if nothing deeper
-//	               matches
+//	fallback[key]  for a key whose walk goes on (a node, leaf or jump):
+//	               the longest prefix match of depth 0 and 1, as value
+//	               index + 1, 0 for none, the answer if nothing deeper
+//	               matches. For a final entry it is not needed and 0.
 //
 // Both are computed once by directPointing, by doing the walk of Lookup
 // for depth 0 and 1 for all 65,536 keys. Together they cost 512 KiB per IP
@@ -105,8 +106,9 @@ package bart
 //   - without best: the match of depth 0 and 1, fallback[key] with direct
 //     pointing, else none
 //
-// So cold is read at most twice, and never for a node without a match.
-// With direct pointing the descent starts at depth 2.
+// So cold is read for at most two nodes: the end node, which may miss,
+// and best, which always hits. With direct pointing the descent starts at
+// depth 2, or at the target of a jump.
 //
 // # Contains
 //
@@ -140,11 +142,12 @@ const frozenDirMin = 1024
 
 // Frozen is an immutable copy of a Table for fast lookups, made by
 // [Table.Freeze]. On a full Internet table a lookup is 35-40% faster for
-// IPv4 and 25-30% for IPv6 than on the table, and the frozen table
+// IPv4 and 23-33% for IPv6 than on the table, and the frozen table
 // needs half the memory for IPv4 and two thirds for IPv6, less with small
 // values: a frozen Lite needs a third of the memory of the Lite for IPv4.
 //
-// The trie of the table is compiled into flat arrays without pointers.
+// The trie of the table is compiled into flat arrays, linked by indices
+// instead of pointers.
 // For an IP version with at least 1,024 prefixes, direct pointing resolves
 // the first 16 bits of an address with one array access, at a cost of
 // 512 KiB; below, a lookup starts at the root.
@@ -167,7 +170,7 @@ const frozenDirMin = 1024
 //
 // Combined with [Table.AggregatePersist], rib.AggregatePersist().Freeze(),
 // the frozen table is smaller again and every lookup gives the same result,
-// see there.
+// up to values that are equal by an Equal method of T, see there.
 //
 // The frozen table has its own trie, but its values are copies by
 // assignment: a pointer value points to the same object as in the table,
@@ -181,8 +184,9 @@ type Frozen[T any] struct {
 	// direct pointing per IP version, nil below frozenDirMin prefixes,
 	// see the layout description at the top of this file:
 	// dir: what to do after the first two octets, see the dir* constants;
-	// fallback: the longest match of depth 0 and 1 as value index + 1,
-	// 0 for none, the answer if nothing deeper matches
+	// fallback: for a key whose walk goes on, the longest match of depth
+	// 0 and 1 as value index + 1, 0 for none, the answer if nothing deeper
+	// matches
 	dir4, dir6           []uint32
 	fallback4, fallback6 []uint32
 
@@ -328,8 +332,9 @@ func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
 		}
 	}
 
-	// The arrays grew by append, with spare capacity of up to a quarter;
-	// a frozen table never grows, copy them to their exact length.
+	// The arrays grew by append and have spare capacity, up to a quarter
+	// for large arrays, up to half for small ones; a frozen table never
+	// grows, copy them to their exact length.
 	f.hot = slices.Clone(f.hot)
 	f.cold = slices.Clone(f.cold)
 	f.entries = slices.Clone(f.entries)
@@ -598,8 +603,6 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	hot, entries := f.hot, f.entries
 LOOP:
 	for {
-		d &= 15 // BCE
-
 		// slot lookup, see the layout: test, popcount, add
 		h := &hot[n]
 		octet := octets[d]
@@ -714,7 +717,7 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 
 	hot, entries := f.hot, f.entries
 	for {
-		octet := octets[d&15] // BCE
+		octet := octets[d]
 
 		// the slot, as in Lookup
 		h := &hot[n]
