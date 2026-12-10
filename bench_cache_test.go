@@ -27,12 +27,16 @@ var cacheSweepSink int
 //	           every lookup waits for the previous one (latency). The
 //	           values are 0, the compiler can't know.
 //
-// Both use Table[int].Lookup, so the two columns differ only in the
-// dependency, not in the work per lookup. Contains would stop at the first
-// covering prefix, Lookup always descends to the longest match.
+// Both use Lookup, so the two columns differ only in the dependency, not
+// in the work per lookup. Contains would stop at the first covering
+// prefix, Lookup always descends to the longest match.
+//
+//	impl=Table:  Table[int].Lookup
+//	impl=Frozen: the same table frozen, Frozen[int].Lookup: half the
+//	             memory and direct pointing, fewer levels to wait for
 //
 //	go test -run='^$' -bench='^BenchmarkCacheSweep$' -cpu=1 -count=6 .
-//	benchstat -row /probes -col /op
+//	benchstat -row /probes -col /impl,/op
 func BenchmarkCacheSweep(b *testing.B) {
 	routes := tier1.routes4()
 
@@ -40,6 +44,7 @@ func BenchmarkCacheSweep(b *testing.B) {
 	for _, pfx := range routes {
 		tbl.Insert(pfx, 0)
 	}
+	frz := tbl.Freeze()
 
 	// probes: random addresses in random stored prefixes, all hits
 	prng := rand.New(rand.NewPCG(7, 7))
@@ -54,17 +59,33 @@ func BenchmarkCacheSweep(b *testing.B) {
 		mask := p - 1
 		name := "probes=" + strconv.Itoa(p)
 
-		b.Run(name+"/op=lookup", func(b *testing.B) {
+		b.Run(name+"/impl=Table/op=lookup", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
 				cacheSweepSink = sweepLookup(tbl, ips, i, mask)
 			}
 			perOp(b)
 		})
 
-		b.Run(name+"/op=chase", func(b *testing.B) {
+		b.Run(name+"/impl=Table/op=chase", func(b *testing.B) {
 			k := 0
 			for b.Loop() {
 				k = sweepChase(tbl, ips, k, mask)
+			}
+			cacheSweepSink = k
+			perOp(b)
+		})
+
+		b.Run(name+"/impl=Frozen/op=lookup", func(b *testing.B) {
+			for i := 0; b.Loop(); i += batchSize {
+				cacheSweepSink = sweepLookupFrozen(frz, ips, i, mask)
+			}
+			perOp(b)
+		})
+
+		b.Run(name+"/impl=Frozen/op=chase", func(b *testing.B) {
+			k := 0
+			for b.Loop() {
+				k = sweepChaseFrozen(frz, ips, k, mask)
 			}
 			cacheSweepSink = k
 			perOp(b)
@@ -77,7 +98,9 @@ func BenchmarkCacheSweep(b *testing.B) {
 // prefixes (random lengths /16 to /56 in 2000::/3), from about 0.8 MiB to
 // more than 300 MiB. The largest tables exceed every L3, so the DRAM step
 // shows up as well. The metric B is the heap of the table in bytes,
-// benchstat scales it to KiB and MiB.
+// benchstat scales it to KiB and MiB. impl=Frozen freezes the table of
+// each size, B is then the heap of the frozen copy: the DRAM step moves to
+// larger tables.
 //
 // Both variants use Lookup, which always descends to the longest match.
 // Contains would stop at the first covering prefix, and in a synthetic
@@ -91,7 +114,7 @@ func BenchmarkCacheSweep(b *testing.B) {
 // minutes, most of it for the inserts.
 //
 //	go test -run='^$' -bench='^BenchmarkCacheSweepSize$' -cpu=1 -count=6 -timeout=60m .
-//	benchstat -row /prefixes -col /op
+//	benchstat -row /prefixes -col /impl,/op
 func BenchmarkCacheSweepSize(b *testing.B) {
 	const (
 		minPrefixes = 1 << 13
@@ -126,7 +149,7 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 		mask := numProbes - 1
 		name := "prefixes=" + strconv.Itoa(n)
 
-		b.Run(name+"/op=lookup", func(b *testing.B) {
+		b.Run(name+"/impl=Table/op=lookup", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
 				cacheSweepSink = sweepLookup(tbl, ips, i, mask)
 			}
@@ -134,7 +157,7 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 			b.ReportMetric(tableBytes, "B")
 		})
 
-		b.Run(name+"/op=chase", func(b *testing.B) {
+		b.Run(name+"/impl=Table/op=chase", func(b *testing.B) {
 			k := 0
 			for b.Loop() {
 				k = sweepChase(tbl, ips, k, mask)
@@ -143,6 +166,36 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 			perOp(b)
 			b.ReportMetric(tableBytes, "B")
 		})
+
+		// the frozen copy of this size, its heap measured on its own; it
+		// is dropped before the table grows, so that the next tableBytes
+		// does not count it
+		runtime.GC()
+		runtime.ReadMemStats(&ms)
+		beforeFreeze := ms.HeapAlloc
+		frz := tbl.Freeze()
+		runtime.GC()
+		runtime.ReadMemStats(&ms)
+		frozenBytes := float64(ms.HeapAlloc - beforeFreeze)
+
+		b.Run(name+"/impl=Frozen/op=lookup", func(b *testing.B) {
+			for i := 0; b.Loop(); i += batchSize {
+				cacheSweepSink = sweepLookupFrozen(frz, ips, i, mask)
+			}
+			perOp(b)
+			b.ReportMetric(frozenBytes, "B")
+		})
+
+		b.Run(name+"/impl=Frozen/op=chase", func(b *testing.B) {
+			k := 0
+			for b.Loop() {
+				k = sweepChaseFrozen(frz, ips, k, mask)
+			}
+			cacheSweepSink = k
+			perOp(b)
+			b.ReportMetric(frozenBytes, "B")
+		})
+		runtime.KeepAlive(frz)
 	}
 }
 
@@ -163,6 +216,27 @@ func sweepLookup(t *Table[int], ips []netip.Addr, start, mask int) (hits int) {
 func sweepChase(t *Table[int], ips []netip.Addr, k, mask int) int {
 	for range batchSize {
 		v, _ := t.Lookup(ips[k])
+		k = (k + 1 + v) & mask
+	}
+	return k
+}
+
+// sweepLookupFrozen and sweepChaseFrozen are sweepLookup and sweepChase
+// for a frozen table. A copy, not a generic function or an interface: a
+// generic method call on a pointer type and an interface call are both
+// indirect, the comparison of Table and Frozen would include that cost.
+func sweepLookupFrozen(f *Frozen[int], ips []netip.Addr, start, mask int) (hits int) {
+	for k := start; k < start+batchSize; k++ {
+		if _, ok := f.Lookup(ips[k&mask]); ok {
+			hits++
+		}
+	}
+	return hits
+}
+
+func sweepChaseFrozen(f *Frozen[int], ips []netip.Addr, k, mask int) int {
+	for range batchSize {
+		v, _ := f.Lookup(ips[k])
 		k = (k + 1 + v) & mask
 	}
 	return k
