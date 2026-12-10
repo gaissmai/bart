@@ -125,6 +125,10 @@ const frozenDirMin = 1024
 // the frozen table is smaller again and every lookup gives the same result,
 // see there.
 //
+// The frozen table has its own trie, but its values are copies by
+// assignment: a pointer value points to the same object as in the table,
+// see Table.Freeze.
+//
 // The zero value and a nil *Frozen are not valid, use Table.Freeze.
 type Frozen[T any] struct {
 	// root node per IP version, noNode for an empty version
@@ -233,8 +237,15 @@ func popcount(w uint64) uint32 {
 }
 
 // Freeze returns an immutable copy of t for fast lookups, see [Frozen].
-// t is not changed and can still be used and modified, the frozen copy
-// shares nothing with it.
+// t is not changed and can still be used and modified: the frozen copy has
+// its own trie and shares no nodes with t.
+//
+// The values are copied by assignment, as by every method except
+// [Table.Clone]; a Clone method of T is not used. If T is or holds a
+// pointer, e.g. Table[*Route], t and the frozen copy share what it points
+// to: a change of such a shared object in place is visible through
+// [Frozen.Lookup] too. Do not modify shared values in place, store new
+// ones in t and freeze again, as the snapshot pattern of Frozen does.
 func (t *Table[T]) Freeze() *Frozen[T] {
 	return t.freeze(frozenDirMin)
 }
@@ -286,6 +297,7 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 		cold.pfxIdx[w] = next
 		next += popcount(cold.prefixes[w])
 	}
+	// copied by assignment, pointees are shared, see Table.Freeze
 	f.values = append(f.values, n.Prefixes.Items()...)
 
 	// The slots: the run of entries of this node is reserved before the
@@ -681,7 +693,7 @@ type LiteFrozen struct {
 
 // Freeze returns an immutable copy of l for fast Contains, see [Frozen]
 // and [LiteFrozen]. l is not changed and can still be used and modified,
-// the frozen copy shares nothing with it.
+// the frozen copy shares nothing with it, a Lite has no values.
 func (l *Lite) Freeze() *LiteFrozen {
 	return &LiteFrozen{frozen: *l.tbl.Freeze()}
 }
