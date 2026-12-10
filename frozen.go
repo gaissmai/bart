@@ -144,6 +144,11 @@ const frozenDirMin = 1024
 // needs half the memory for IPv4 and two thirds for IPv6, less with small
 // values: a frozen Lite needs a third of the memory of the Lite for IPv4.
 //
+// The trie of the table is compiled into flat arrays without pointers.
+// For an IP version with at least 1,024 prefixes, direct pointing resolves
+// the first 16 bits of an address with one array access, at a cost of
+// 512 KiB; below, a lookup starts at the root.
+//
 // A frozen table never changes. It is meant for large tables that are read
 // much more often than they change, e.g. a forwarding table: keep the Table
 // for updates, freeze a snapshot and publish it, e.g. with atomic.Pointer;
