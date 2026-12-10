@@ -77,7 +77,7 @@ BART offers a rich API for `Table[T]` and `Lite`:
 - **Prefix aggregation**: fast compaction of ACLs with `Lite.AggregatePersist`, and of routing tables with `Table.AggregatePersist`, which merges only prefixes with the same value, so that every lookup stays the same.
 - **Containment queries**: fast membership tests for ACLs with `Contains`.
 - **Lookups**: fast longest-prefix matching for routing tables with `Lookup` and related methods.
-- **Frozen tables**: `Table.Freeze` and `Lite.Freeze` make an immutable copy with only `Lookup` and `Contains`, about a third faster and smaller, for large tables that rarely change.
+- **Frozen tables**: `Table.Freeze` and `Lite.Freeze` make an immutable copy with only `Lookup` and `Contains`, faster and smaller, for large tables that rarely change.
 - **Modification**: in-place updates (`Insert`, `Delete`, `Modify`, ...), persistent copy-on-write variants (`InsertPersist`, `DeletePersist`, ...), and transactions for batches of updates (`Table.Txn`, `Lite.Txn`).
 - **Overlap detection**: fast checks with `Overlaps` and related methods.
 - **Iteration**: iterators over all entries, sorted or unsorted (`All`, `AllSorted`, ...).
@@ -115,23 +115,50 @@ In hot-path operations on these fixed-size bitsets (`[4]uint64`), loops are unro
 
 The [benchmarks](https://github.com/gaissmai/iprbench) compare `bart` extensively with other IP routing table implementations.
 
-Query performance of `Table.Contains` and `Table.Lookup` against the Tier-1 full Internet routing table, probed with random IP addresses that match or miss. The payload is a pointer to a shared route, `Table[*T]`, the usual case:
+Lookups against the full Internet routing table, probed with random IP addresses that match or miss. First `Table.Lookup` against the same table frozen with `Table.Freeze`; the payload is a pointer to a shared route, `Table[*T]`, the usual case:
 
 ```text
-$ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/data=tier1/.*/.*/impl=Table$' -cpu=1 -count=6 | tee table.bm
-$ benchstat -row /ip,/probe -col /op table.bm
+$ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Lookup/^impl=(Table|Frozen)$' -cpu=1 -count=6 | tee lookup.bm
+$ benchstat -row /op,/ip,/probe -col /impl lookup.bm
 goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-         │  Contains   │               Lookup                │
-         │   sec/op    │    sec/op     vs base               │
-v4 match   9.274n ± 1%   14.925n ± 2%  +60.93% (p=0.002 n=6)
-v4 miss    10.28n ± 2%    13.53n ± 1%  +31.55% (p=0.002 n=6)
-v6 match   15.05n ± 2%    24.36n ± 3%  +61.77% (p=0.002 n=6)
-v6 miss    13.07n ± 2%    17.85n ± 2%  +36.52% (p=0.002 n=6)
-geomean    11.71n         17.21n       +47.05%
+                │    Table     │               Frozen               │
+                │    sec/op    │   sec/op     vs base               │
+Lookup v4 match   14.000n ± 1%   9.634n ± 4%  -31.19% (p=0.002 n=6)
+Lookup v4 miss    13.525n ± 2%   9.342n ± 2%  -30.93% (p=0.002 n=6)
+Lookup v6 match    25.51n ± 2%   19.32n ± 4%  -24.25% (p=0.002 n=6)
+Lookup v6 miss     18.89n ± 1%   16.31n ± 1%  -13.66% (p=0.002 n=6)
+geomean            17.38n        12.98n       -25.33%
 ```
+
+The same for ACLs, `Lite.Contains` against the frozen copy of `Lite.Freeze`:
+
+```text
+$ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Contains/^impl=(Lite|LiteFrozen)$' -cpu=1 -count=6 | tee contains.bm
+$ benchstat -row /op,/ip,/probe -col /impl contains.bm
+goos: linux
+goarch: amd64
+pkg: github.com/gaissmai/bart
+cpu: AMD EPYC 9275F 24-Core Processor
+                  │     Lite     │             LiteFrozen             │
+                  │    sec/op    │   sec/op     vs base               │
+Contains v4 match    9.145n ± 2%   6.798n ± 2%  -25.66% (p=0.002 n=6)
+Contains v4 miss    10.300n ± 2%   7.603n ± 1%  -26.18% (p=0.002 n=6)
+Contains v6 match    15.57n ± 0%   13.57n ± 1%  -12.91% (p=0.002 n=6)
+Contains v6 miss     14.11n ± 1%   12.05n ± 2%  -14.56% (p=0.002 n=6)
+geomean              11.99n        9.588n       -20.06%
+```
+
+The frozen copies also need less memory, in bytes per prefix of the same table (`go test -run='^$' -bench='^BenchmarkMem$/^data=tier1-[46]$/'`):
+
+|      | Table | Frozen | Lite | LiteFrozen |
+|------|------:|-------:|-----:|-----------:|
+| IPv4 |  27.8 |   13.9 | 18.6 |        5.9 |
+| IPv6 |  45.9 |   30.7 | 36.7 |       23.1 |
+
+The table holds 1,079,475 IPv4 and 263,049 IPv6 prefixes, a snapshot of [bgp.tools](https://bgp.tools), see [Credit](#credit).
 
 ## Compatibility Guarantees
 

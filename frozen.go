@@ -112,14 +112,18 @@ import (
 const frozenDirMin = 1024
 
 // Frozen is an immutable copy of a Table for fast lookups, made by
-// [Table.Freeze]. A lookup is about a third faster than on the table, and
-// a frozen table needs about a third of the memory.
+// [Table.Freeze]. On a full Internet table a lookup is about 30% faster
+// for IPv4 and 15-25% for IPv6 than on the table, and the frozen table
+// needs half the memory for IPv4 and two thirds for IPv6, less with small
+// values: a frozen Lite needs a third of the memory of the Lite for IPv4.
 //
 // A frozen table never changes. It is meant for large tables that are read
 // much more often than they change, e.g. a forwarding table: keep the Table
 // for updates, freeze a snapshot and publish it, e.g. with atomic.Pointer;
 // the readers use the frozen table without locks while the next one is
-// made. Freezing a full Internet table takes a few milliseconds.
+// made. Freezing the full IPv4 Internet table takes about 50 ms with
+// pointer values, 14 ms for a Lite: freeze after a batch of updates, not
+// after each one.
 //
 //	var fib atomic.Pointer[bart.Frozen[*Route]]
 //
