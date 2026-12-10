@@ -118,37 +118,37 @@ The [benchmarks](https://github.com/gaissmai/iprbench) compare `bart` extensivel
 Lookups against the full Internet routing table, probed with random IP addresses that match or miss. First `Table.Lookup` against the same table frozen with `Table.Freeze`; the payload is a pointer to a shared route, `Table[*T]`, the usual case:
 
 ```text
-$ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Lookup/^impl=(Table|Frozen)$' -cpu=1 -count=6 | tee lookup.bm
+$ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Lookup/^impl=(Table|Frozen)$' -count=10 | tee lookup.bm
 $ benchstat -row /op,/ip,/probe -col /impl lookup.bm
 goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-                │    Table     │               Frozen               │
-                │    sec/op    │   sec/op     vs base               │
-Lookup v4 match   14.000n ± 1%   9.634n ± 4%  -31.19% (p=0.002 n=6)
-Lookup v4 miss    13.525n ± 2%   9.342n ± 2%  -30.93% (p=0.002 n=6)
-Lookup v6 match    25.51n ± 2%   19.32n ± 4%  -24.25% (p=0.002 n=6)
-Lookup v6 miss     18.89n ± 1%   16.31n ± 1%  -13.66% (p=0.002 n=6)
-geomean            17.38n        12.98n       -25.33%
+                │    Table     │               Frozen                │
+                │    sec/op    │   sec/op     vs base                │
+Lookup v4 match   13.740n ± 2%   8.743n ± 2%  -36.37% (p=0.000 n=10)
+Lookup v4 miss    13.335n ± 2%   7.941n ± 1%  -40.45% (p=0.000 n=10)
+Lookup v6 match    25.16n ± 1%   19.29n ± 1%  -23.35% (p=0.000 n=10)
+Lookup v6 miss     18.66n ± 1%   12.58n ± 1%  -32.56% (p=0.000 n=10)
+geomean            17.13n        11.39n       -33.47%
 ```
 
 The same for ACLs, `Lite.Contains` against the frozen copy of `Lite.Freeze`:
 
 ```text
-$ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Contains/^impl=(Lite|LiteFrozen)$' -cpu=1 -count=6 | tee contains.bm
+$ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Contains/^impl=(Lite|LiteFrozen)$' -count=10 | tee contains.bm
 $ benchstat -row /op,/ip,/probe -col /impl contains.bm
 goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-                  │     Lite     │             LiteFrozen             │
-                  │    sec/op    │   sec/op     vs base               │
-Contains v4 match    9.145n ± 2%   6.798n ± 2%  -25.66% (p=0.002 n=6)
-Contains v4 miss    10.300n ± 2%   7.603n ± 1%  -26.18% (p=0.002 n=6)
-Contains v6 match    15.57n ± 0%   13.57n ± 1%  -12.91% (p=0.002 n=6)
-Contains v6 miss     14.11n ± 1%   12.05n ± 2%  -14.56% (p=0.002 n=6)
-geomean              11.99n        9.588n       -20.06%
+                  │     Lite     │             LiteFrozen              │
+                  │    sec/op    │   sec/op     vs base                │
+Contains v4 match    9.147n ± 1%   6.892n ± 2%  -24.65% (p=0.000 n=10)
+Contains v4 miss    10.020n ± 1%   7.611n ± 2%  -24.04% (p=0.000 n=10)
+Contains v6 match    15.73n ± 1%   13.19n ± 1%  -16.12% (p=0.000 n=10)
+Contains v6 miss     14.13n ± 2%   11.79n ± 1%  -16.53% (p=0.000 n=10)
+geomean              11.95n        9.505n       -20.44%
 ```
 
 The frozen copies also need less memory, in bytes per prefix of the same table (`go test -run='^$' -bench='^BenchmarkMem$/^data=tier1-[46]$/'`):
