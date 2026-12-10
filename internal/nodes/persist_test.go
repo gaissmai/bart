@@ -320,6 +320,28 @@ func TestTxnWriterReleasesMerged(t *testing.T) {
 	}
 }
 
+// TestTxnWriterReleasesEmptyRoot: a root left empty by a delete leaves the
+// set of owned nodes, the transaction drops it. Without the release every
+// empty-then-refill cycle in one transaction kept one more dead node.
+func TestTxnWriterReleasesEmptyRoot(t *testing.T) {
+	t.Parallel()
+	tw := NewTxnWriter[int]()
+	var root *Node[int]
+	for cycle := range 3 {
+		root, _ = tw.Insert(root, mpp("10.0.0.0/8"), cycle)
+		var f Found[int]
+		root.Find(mpp("10.0.0.0/8"), &f)
+		root = tw.Delete(&f)
+		if !root.IsEmpty() {
+			t.Fatalf("cycle %d: root not empty after the delete", cycle)
+		}
+		if got := tw.Owned(); got != 0 {
+			t.Fatalf("cycle %d: %d owned nodes, want 0", cycle, got)
+		}
+		root = nil // as Txn does: an empty IP version has no root
+	}
+}
+
 // TestTxnWriterCopiesOnce: repeated updates on the same path copy the
 // nodes of that path once, not once per update.
 func TestTxnWriterCopiesOnce(t *testing.T) {

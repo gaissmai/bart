@@ -32,8 +32,10 @@ import (
 //	current.Store(tx.Commit())
 //
 // The table the transaction started from stays unchanged during and after
-// the transaction, readers may keep using it. Get, Lookup and Contains on
-// the transaction see its current state.
+// the transaction, readers may keep using it. It must not be updated in
+// place while the transaction is open or while the committed table is in
+// use: they share nodes, see Table. Get, Lookup and Contains on the
+// transaction see its current state.
 //
 // A Txn must only be used by one goroutine. Commit returns the new table
 // and ends the transaction; any further use panics. To discard a
