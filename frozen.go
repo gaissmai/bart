@@ -170,7 +170,7 @@ const frozenDirMin = 1024
 //
 // Combined with [Table.AggregatePersist], rib.AggregatePersist().Freeze(),
 // the frozen table is smaller again and every lookup gives the same result,
-// up to values that are equal by an Equal method of T, see there.
+// up to values that are equal by an Equal method of the values, see there.
 //
 // The frozen table has its own trie, but its values are copies by
 // assignment: a pointer value points to the same object as in the table,
