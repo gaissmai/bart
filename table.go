@@ -1135,10 +1135,13 @@ func (t *Table[T]) Union(o *Table[T]) {
 }
 
 // AggregatePersist returns a new table with the same lookups and fewer or
-// equally many prefixes: for every address, [Table.Contains] gives the
-// same result as with t, and [Table.Lookup] a value equal to the one with
-// t, equal as defined below. t isn't changed. The rules, applied bottom up
-// node by node, repeatedly:
+// equally many prefixes: for every address, [Table.Contains] and
+// [Table.Lookup] give the same result as with t. t isn't changed. Use it
+// to build a compact table for lookups, a forwarding table, from a full
+// one: a routing table with few distinct next hops shrinks the most, a
+// table with a different value per prefix hardly.
+//
+// The rules, applied bottom up node by node, repeatedly:
 //
 //  1. Covered: a prefix whose nearest covering prefix has the same value is
 //     removed, its addresses find that one, e.g. 10.1.0.0/16 next to
@@ -1149,36 +1152,37 @@ func (t *Table[T]) Union(o *Table[T]) {
 //     192.168.0.0/24. A parent already stored is overwritten: the two
 //     halves cover all of its addresses.
 //
-// Values are compared as in [Table.Equal]: with an Equal method if T has
-// one, otherwise with ==. Equal must be symmetric and transitive: if a
-// equals b, b equals a, and if also b equals c, a equals c. The rules are
-// applied step by step and compare in both directions, a merge the first
-// half with the second, a removal a prefix with its cover. An Equal with a
-// tolerance, e.g. |a-b| <= 1, could chain 2, 1 and 0 and change a lookup
-// from 2 to 0; an Equal like "is a subset of" could merge {} and {y} into
-// {}, then remove it below a cover {x}, and change a lookup from {y} to
-// {x}. A merged prefix gets the value of its first
-// half, the addresses of a removed prefix find the value of its cover. So
-// if the Equal method of T ignores a part of the value, e.g. a metric,
-// Lookup may afterwards return one of the equal values in place of the
-// other: the result is a representative of the values equal by Equal,
-// not necessarily the identical value. With == it is identical. A routing
-// table with few distinct next hops shrinks the most, a table with a
-// different value per prefix hardly.
-//
-// The rules never change the value of a cover, so the result is not always
-// the smallest table with the same lookups: 10.0.0.0/24 with A and its four
+// The rules don't pick a new value for a cover just to save exceptions
+// below it; a cover only changes when its two halves merge (rule 2). So
+// the result is not always the smallest table with the same lookups: 10.0.0.0/24 with A and its four
 // /26 with B, B, B, A become 10.0.0.0/24 with A, 10.0.0.0/25 and
 // 10.0.0.128/26 with B; 10.0.0.0/24 with B and 10.0.0.192/26 with A would do
-// too. Without values, for [Lite], it is the smallest.
+// too. The smallest table is found by ORTC (Draves et al., "Constructing
+// Optimal IP Routing Tables", INFOCOM 1999), which does retune covers.
+// Without values, for [Lite], the rules give the smallest table.
 //
 // The stored prefixes change, so Get, Size, All, Subnets, Supernets,
-// LookupPrefix and LookupPrefixLPM see the aggregated ones. Use it to build a compact table for
-// lookups, a forwarding table, from a full one.
+// LookupPrefix and LookupPrefixLPM see the aggregated ones.
 //
 // The new table shares all unchanged nodes with t, only the changed ones
 // are copied. If nothing can be aggregated, it returns t itself. For
 // [Lite], with no values, it is [Lite.AggregatePersist].
+//
+// Values are compared with == unless T has an Equal method, as in
+// [Table.Equal]; all of the above holds for ==. With an Equal method:
+//
+//   - Lookup gives a value equal by Equal, not necessarily the identical
+//     one. A merged prefix gets the value of its first half, the addresses
+//     of a removed prefix find the value of its cover: if Equal ignores a
+//     part of the value, e.g. a metric, Lookup may afterwards return the
+//     route of the cover with the same next hop but another metric.
+//   - Equal must be symmetric and transitive: if a equals b, b equals a,
+//     and if also b equals c, a equals c. The rules are applied step by
+//     step and compare in both directions, a merge the first half with the
+//     second, a removal a prefix with its cover. An Equal with a tolerance,
+//     e.g. |a-b| <= 1, could chain 2, 1 and 0 and change a lookup from 2 to
+//     0; an Equal like "is a subset of" could merge {} and {y} into {},
+//     then remove it below a cover {x}, and change a lookup from {y} to {x}.
 func (t *Table[T]) AggregatePersist() *Table[T] {
 	root4, size4 := t.root4.AggregatePersist(true, t.size4)
 	root6, size6 := t.root6.AggregatePersist(false, t.size6)
