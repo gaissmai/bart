@@ -95,14 +95,18 @@ const (
 // for this; it is only used by [Table.Clone].
 //
 // Don't mix persistent updates or transactions with in place updates
-// (Insert, Delete, Modify, Union) on versions that share nodes: an in place
-// update would change the other versions.
+// (Insert, Delete, Modify, Union, Difference) on versions that share nodes:
+// an in place update would change the other versions. This holds for the
+// argument of Union and Difference too: t.Union(o) and t.Difference(o)
+// with an o that shares nodes with t, e.g. o from a persistent update of
+// t, give wrong results, corrupt o and may panic.
 //
 // # Copies
 //
 // A copy of a Table by value shares all nodes with the original, but
 // counts the prefixes separately. An in place update of one of them
-// (Insert, Delete, Modify, Union) changes the nodes of the other too, and
+// (Insert, Delete, Modify, Union, Difference) changes the nodes of the
+// other too, and
 // the sizes no longer match the content. To get an independent copy, use
 // [Table.Clone]; to get a new version, use the persistent methods or
 // [Table.Txn].
@@ -559,7 +563,7 @@ func (t *Table[T]) shallowCopy() *Table[T] {
 //     UnionPersist, DifferencePersist, AggregatePersist or [Txn.Commit]
 //     may share nodes with other versions and must not be updated in
 //     place. Its clone shares nothing, in place updates (Insert, Delete,
-//     Modify, Union) are allowed on it again.
+//     Modify, Union, Difference) are allowed on it again.
 //   - Snapshots of a table that is only updated in place, also when the
 //     values are changed in place, e.g. counters: the clone keeps the state
 //     of the moment, if T has a Clone method, see below.
@@ -1077,9 +1081,11 @@ func (t *Table[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 //
 // If T has a method Equal(T) bool, it compares the values, otherwise ==.
 // This is decided on T, as for Clone: for an interface type T, e.g.
-// Table[any], it is always ==, whatever the stored values implement. A
-// value type that is not comparable and has no Equal method panics. If
-// Equal has a pointer receiver, it should handle nil receivers. An Equal
+// Table[any], it is always ==, whatever the stored values implement. With
+// a value type that is not comparable and has no Equal method, it panics
+// as soon as two values are compared. If T is a pointer type, a nil value
+// calls Equal with a nil receiver: with a pointer receiver Equal should
+// handle that, with a value receiver it panics. An Equal
 // method on a pointer type allocates nothing; on a value type, e.g. a
 // struct, every comparison allocates a few bytes, the value is boxed into
 // an interface for the method call. This holds for AggregatePersist too.
@@ -1128,7 +1134,10 @@ func (t *Table[T]) Overlaps6(o *Table[T]) bool {
 // Clone method on T is not used.
 //
 // Union inserts the prefixes of o one by one; it is meant for occasional
-// use, not optimized for speed.
+// use, not optimized for speed. o must not share nodes with t, e.g. o from
+// a persistent update of t: the inserts would change o while it is read,
+// with wrong results, a corrupted o and possibly a panic. Use UnionPersist
+// or a clone of o then.
 func (t *Table[T]) Union(o *Table[T]) {
 	t.copyCheck()
 	if t == o {
@@ -1159,10 +1168,10 @@ func (t *Table[T]) Union(o *Table[T]) {
 //
 // The rules don't pick a new value for a cover just to save exceptions
 // below it; a cover only changes when its two halves merge (rule 2). So
-// the result is not always the smallest table with the same lookups: 10.0.0.0/24 with A and its four
-// /26 with B, B, B, A become 10.0.0.0/24 with A, 10.0.0.0/25 and
-// 10.0.0.128/26 with B; 10.0.0.0/24 with B and 10.0.0.192/26 with A would do
-// too. The smallest table is found by ORTC (Draves et al., "Constructing
+// the result is not always the smallest table with the same lookups:
+// 10.0.0.0/24 with A and its four /26 with B, B, B, A become 10.0.0.0/24
+// with A, 10.0.0.0/25 and 10.0.0.128/26 with B; 10.0.0.0/24 with B and
+// 10.0.0.192/26 with A would do too. The smallest table is found by ORTC (Draves et al., "Constructing
 // Optimal IP Routing Tables", INFOCOM 1999), which does retune covers.
 // Without values, for [Lite], the rules give the smallest table.
 //
@@ -1174,7 +1183,9 @@ func (t *Table[T]) Union(o *Table[T]) {
 // [Lite], with no values, it is [Lite.AggregatePersist].
 //
 // Values are compared with == unless T has an Equal method, see
-// [Table.Equal]; all of the above holds for ==. With an Equal method:
+// [Table.Equal]; all of the above holds for ==. As there, a type that is
+// neither comparable nor has an Equal method panics as soon as two values
+// are compared. With an Equal method:
 //
 //   - Lookup gives a value equal by Equal, not necessarily the identical
 //     one. A merged prefix gets the value of its first half, the addresses
@@ -1218,8 +1229,12 @@ func (t *Table[T]) UnionPersist(o *Table[T]) *Table[T] {
 // don't matter. See [Table.DifferencePersist] for how prefixes are split
 // and which values the parts get.
 //
-// It works prefix by prefix of o, as Union does, so its cost grows with
-// the size of o, not of t. As for Union, o must not share nodes with t.
+// It works prefix by prefix of o, as Union does: its cost grows with the
+// size of o and the number of prefixes of t inside o, not with the size of
+// t. As for Union, o must not share nodes with t, e.g. o from a persistent
+// update of t: the changes would change o while it is read, with wrong
+// results, a corrupted o and possibly a panic. Use DifferencePersist or a
+// clone of o then.
 func (t *Table[T]) Difference(o *Table[T]) {
 	t.copyCheck()
 	if t == o {
@@ -1255,7 +1270,8 @@ func (t *Table[T]) Difference(o *Table[T]) {
 //
 // Use it to remove e.g. bogons from a routing table, or denied networks
 // from an access list, see [Lite.DifferencePersist]. It works prefix by
-// prefix of o, so its cost grows with the size of o, not of t.
+// prefix of o, so its cost grows with the size of o and the number of
+// prefixes of t inside o, not with the size of t.
 //
 // It runs as a transaction, see [Table.Txn]: the new table shares all
 // unchanged nodes with t, values are shared, as with Union. If no address
@@ -1265,6 +1281,9 @@ func (t *Table[T]) DifferencePersist(o *Table[T]) *Table[T] {
 	// d == t tells cheaply that nothing changed, as with UnionPersist.
 	if !t.Overlaps(o) {
 		return t
+	}
+	if t == o {
+		return new(Table[T]) // all of t is in o
 	}
 	tx := t.Txn()
 	differenceInto(tx, func() *Table[T] { v := tx.view(); return &v }, o)
@@ -1342,7 +1361,7 @@ func differenceInto[T any](ed prefixEditor[T], view func() *Table[T], o *Table[T
 			longer = c.Bits()
 		}
 
-		// siblings are disjoint from the deleted prefixes, the order of
+		// no sibling is one of the deleted prefixes, so the order of
 		// deletes and inserts doesn't matter
 		for _, pfx := range dels {
 			ed.Delete(pfx)
