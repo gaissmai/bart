@@ -492,6 +492,37 @@ func fuzzUnionSeeds() [][]byte {
 	}
 }
 
+// fuzzDifferenceSeeds: seeds in the format of FuzzTableDifference, raw
+// addresses, then t and o, each a count and its prefixes. They remove
+// prefixes, split covers, remove everything and nothing.
+func fuzzDifferenceSeeds() [][]byte {
+	b := func(v ...byte) []byte { return v }
+	tbl := func(pfxs ...string) []byte {
+		out := b(byte(len(pfxs)))
+		for _, s := range pfxs {
+			out = append(out, encPfx(s)...)
+		}
+		return out
+	}
+	t := tbl("10.0.0.0/8", "10.1.0.0/16", "10.1.2.0/23", "10.1.7.0/24", "192.168.0.0/16",
+		"2001:db8::/32", "2001:db8:1::/48")
+	return [][]byte{
+		{},
+		// remove a prefix without a cover, and one t doesn't hold
+		seed(b(1), t, tbl("192.168.0.0/16", "172.16.0.0/12")),
+		// remove stored prefixes below covers: the covers are split
+		seed(b(1), t, tbl("10.1.7.0/24", "2001:db8:1::/48")),
+		// split covers: siblings along the path, nested covers
+		seed(b(1), t, tbl("10.1.3.0/24", "10.200.0.0/16", "2001:db8:5::/48")),
+		// a cover and prefixes inside the removed range
+		seed(b(1), t, tbl("10.1.0.0/17", "2001:db8::/33")),
+		// everything, nothing, and from an empty table
+		seed(b(1), t, tbl("0.0.0.0/0", "::/0")),
+		seed(b(1), t, tbl()),
+		seed(b(1), tbl(), t),
+	}
+}
+
 // FuzzTableOps applies a sequence of updates to a table and to the golden
 // table: in place, persistent, Modify, transactions and Clone. Every
 // persistent version and the base of every transaction is kept with a
@@ -1123,7 +1154,7 @@ func FuzzLiteAggregate(f *testing.F) {
 // lookup of t, or nothing inside o, and leave t and o unchanged; the in
 // place variant on clones must give the same.
 func FuzzTableDifference(f *testing.F) {
-	for _, seed := range fuzzUnionSeeds() {
+	for _, seed := range fuzzDifferenceSeeds() {
 		f.Add(seed)
 	}
 
