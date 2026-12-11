@@ -206,11 +206,13 @@ func ExampleTable_customValue() {
 //
 // This example demonstrates how multiple goroutines perform lock-free, concurrent reads
 // via an atomic pointer, while synchronizing writers with a mutex to ensure exclusive access.
+// The writers update in batches, each batch as one transaction ([bart.Table.Txn]),
+// and publish the committed table.
 // This concurrency pattern is useful when reads are frequent and writes are rare
 // or take a long time in comparison to reads,
 // providing high performance for concurrent workloads.
 //
-// The versions share their values. If the payload V is or contains a
+// The versions share their values. If the payload T is or contains a
 // pointer, never change a stored value in place, store a new one instead.
 func ExampleTable_concurrent() {
 	var tblAtomicPtr atomic.Pointer[bart.Table[*testVal]]
@@ -261,13 +263,15 @@ func ExampleTable_concurrent() {
 			tblMutex.Lock()
 			cur := tblAtomicPtr.Load()
 
-			// batch of inserts
-			next := cur
+			// a batch of inserts as one transaction: each node is copied
+			// at most once, cur stays unchanged for the readers; a
+			// single update would be cur.InsertPersist
+			tx := cur.Txn()
 			for _, pfx := range examplePrefixes {
-				next = next.InsertPersist(pfx, &testVal{data: 0})
+				tx.Insert(pfx, &testVal{data: 0})
 			}
 
-			tblAtomicPtr.Store(next)
+			tblAtomicPtr.Store(tx.Commit())
 			tblMutex.Unlock()
 		}
 	}()
@@ -283,13 +287,13 @@ func ExampleTable_concurrent() {
 			tblMutex.Lock()
 			cur := tblAtomicPtr.Load()
 
-			// batch of deletes
-			next := cur
+			// a batch of deletes, the same way
+			tx := cur.Txn()
 			for _, pfx := range examplePrefixes {
-				next = next.DeletePersist(pfx)
+				tx.Delete(pfx)
 			}
 
-			tblAtomicPtr.Store(next)
+			tblAtomicPtr.Store(tx.Commit())
 			tblMutex.Unlock()
 		}
 	}()
