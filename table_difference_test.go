@@ -22,6 +22,32 @@ func randomDiffTable(prng *rand.Rand, s diffSpace, n int) *Table[int] {
 	return t
 }
 
+// refDifference is the first, simpler algorithm, as the reference: over
+// all prefixes of t, each one touched by o is replaced by its halves, its
+// halves' halves and so on, as far as o touches them; each part gets the
+// value of the longest prefix of t covering it.
+func refDifference(t, o *Table[int]) *Table[int] {
+	res := new(Table[int])
+	var split func(pfx netip.Prefix)
+	split = func(pfx netip.Prefix) {
+		if !o.OverlapsPrefix(pfx) {
+			val, _ := t.LookupPrefix(pfx)
+			res.Insert(pfx, val)
+			return
+		}
+		if _, covered := o.LookupPrefix(pfx); covered {
+			return
+		}
+		lo, hi := halves(pfx)
+		split(lo)
+		split(hi)
+	}
+	for pfx := range t.All() {
+		split(pfx)
+	}
+	return res
+}
+
 func TestTableDifferencePersist(t *testing.T) {
 	t.Parallel()
 	prng := rand.New(rand.NewPCG(44, 45))
@@ -32,6 +58,12 @@ func TestTableDifferencePersist(t *testing.T) {
 			before := tbl.Clone()
 
 			d := tbl.DifferencePersist(o)
+
+			// exactly the prefixes and values of the reference
+			if ref := refDifference(tbl, o); !d.Equal(ref) {
+				t.Fatalf("%v round %d: result differs from the reference:\n%s\nwant:\n%s",
+					s.base, round, d.String(), ref.String())
+			}
 
 			check := func(ip netip.Addr) {
 				t.Helper()
@@ -65,6 +97,18 @@ func TestTableDifferencePersist(t *testing.T) {
 			}
 			if !tbl.Overlaps(o) && d != tbl {
 				t.Fatalf("%v round %d: no overlap, but a new table", s.base, round)
+			}
+
+			// in place: the same result, o unchanged; a clone, in place
+			// updates must not touch nodes shared with other versions
+			oBefore := o.Clone()
+			inPlace := tbl.Clone()
+			inPlace.Difference(o)
+			if !inPlace.Equal(d) {
+				t.Fatalf("%v round %d: Difference differs from DifferencePersist", s.base, round)
+			}
+			if !o.Equal(oBefore) {
+				t.Fatalf("%v round %d: o changed", s.base, round)
 			}
 		}
 	}
