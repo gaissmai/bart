@@ -1079,7 +1079,10 @@ func (t *Table[T]) OverlapsPrefix(pfx netip.Prefix) bool {
 // This is decided on T, as for Clone: for an interface type T, e.g.
 // Table[any], it is always ==, whatever the stored values implement. A
 // value type that is not comparable and has no Equal method panics. If
-// Equal has a pointer receiver, it should handle nil receivers.
+// Equal has a pointer receiver, it should handle nil receivers. An Equal
+// method on a pointer type allocates nothing; on a value type, e.g. a
+// struct, every comparison allocates a few bytes, the value is boxed into
+// an interface for the method call. This holds for AggregatePersist too.
 //
 // Versions from persistent updates or transactions share most of their
 // nodes. Shared parts are equal without comparing them, so comparing two
