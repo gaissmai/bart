@@ -17,9 +17,9 @@ import (
 // on are zero. Then setting octet d gives the address without any further
 // masking.
 
-// basePrefix returns the base of a node at depth d as prefix: the leading
+// BasePrefix returns the base of a node at depth d as prefix: the leading
 // d octets of base, length 8d. Example: depth 2 → 10.1.0.0/16.
-func basePrefix(base U128, d int, is4 bool) netip.Prefix {
+func BasePrefix(base U128, d int, is4 bool) netip.Prefix {
 	return netip.PrefixFrom(base.addr(is4), d*8)
 }
 

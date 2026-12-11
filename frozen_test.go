@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"net/netip"
+	"strings"
 	"testing"
 	"unsafe"
 
@@ -29,6 +30,14 @@ func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr
 		dirMin int
 	}{{"direct pointing", 0}, {"from the root", math.MaxInt}} {
 		f := tbl.freeze(mode.dirMin)
+
+		// the whole structure, not only the probes: the tree of the frozen
+		// copy, read from its arrays, is the tree of the table
+		if got, want := f.dumpString(), tbl.dumpString(); got != want {
+			t.Fatalf("%s, %s: the frozen tree differs from the table:\n%s\nwant:\n%s",
+				what, mode.name, got, want)
+		}
+
 		for _, a := range probes {
 			v1, ok1 := tbl.Lookup(a)
 			v2, ok2 := f.Lookup(a)
@@ -51,10 +60,71 @@ func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
 		dirMin int
 	}{{"direct pointing", 0}, {"from the root", math.MaxInt}} {
 		lf := &LiteFrozen{frozen: *l.tbl.freeze(mode.dirMin)}
+		if got, want := lf.frozen.dumpString(), l.tbl.dumpString(); got != want {
+			t.Fatalf("%s, %s: the frozen tree differs from the lite:\n%s\nwant:\n%s",
+				what, mode.name, got, want)
+		}
 		for _, a := range probes {
 			if c1, c2 := l.Contains(a), lf.Contains(a); c1 != c2 {
 				t.Fatalf("%s, %s: Contains(%v): lite %v, frozen %v", what, mode.name, a, c1, c2)
 			}
+		}
+	}
+}
+
+// TestFrozenDump: the dump with notes, arrays and direct pointing of a
+// small table, as an example of the format and to keep the notes right:
+// covered slots, the indices into the arrays.
+func TestFrozenDump(t *testing.T) {
+	t.Parallel()
+	tbl := new(Table[int])
+	for i, s := range []string{"10.0.0.0/8", "10.1.0.0/16", "10.2.3.0/24", "10.2.3.128/25", "192.168.0.0/16"} {
+		tbl.Insert(mpp(s), i)
+	}
+
+	var sb strings.Builder
+	tbl.Freeze().dump(&sb, frozenDumpOptions[int]{notes: true, arrays: true})
+	want := `IPv4  size 5  nodes 3  skips 1  leaves 1  fringes 1
+direct pointing: no, fewer than 1024 prefixes
+● 0.0.0.0/0  depth 0  n#0
+├─[10] node  10.0.0.0/8  depth 1  n#1
+│  │     10.0.0.0/8  v#0
+│  ├─[1] fringe  10.1.0.0/16  v#1 covered
+│  └─[2] skip 3 ⇒ node  10.2.3.0/24  depth 3  s#0 n#2 covered
+│           10.2.3.0/24  v#2
+│           10.2.3.128/25  v#3
+└─[192] leaf  192.168.0.0/16  l#0
+
+arrays  hot 3 × 64 B  cold 3 × 48 B  entries 4  values 4  leaves 1  skips 1
+n#0  slots [10 192]  slotIdx [0 1 1 1]  npfx 0  prefixes []  pfxIdx [0 0 0 0]  IPv4 root
+      slot 10  e#0  node n#1
+      slot 192  e#1  leaf l#0
+n#1  slots [1 2]  slotIdx [2 4 4 4]  npfx 1  prefixes [1]  pfxIdx [0 1 1 1]
+      prefix 1  v#0
+      slot 1  e#2  fringe v#1 covered
+      slot 2  e#3  skip s#0 covered
+n#2  slots []  slotIdx [4 4 4 4]  npfx 2  prefixes [1 3]  pfxIdx [2 4 4 4]
+      prefix 1  v#2
+      prefix 3  v#3
+l#0  192.168.0.0/16
+s#0  n#2  10.2.3.0/24  depth 3
+
+`
+	if got := sb.String(); got != want {
+		t.Errorf("dump:\n%s\nwant:\n%s", got, want)
+	}
+
+	// direct pointing, forced: the summary and the runs
+	sb.Reset()
+	tbl.freeze(0).dump(&sb, frozenDumpOptions[int]{dir: true, dirRuns: true})
+	for _, line := range []string{
+		"dir  65536 entries  miss 65024 value 255 node 0 leaf 256 skip 1  fallback set 1",
+		"  [10.2]  skip s#0  fallback v#0",
+		"  [10.3..10.255]  value v#0  (253 entries)",
+		"  [192.0..192.255]  leaf l#0  (256 entries)",
+	} {
+		if !strings.Contains(sb.String(), line) {
+			t.Errorf("direct pointing dump without %q:\n%s", line, sb.String())
 		}
 	}
 }

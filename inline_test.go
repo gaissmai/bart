@@ -40,9 +40,9 @@ var allowedCalls = map[string]struct {
 	},
 	"bitset.(*BitSet256).AllEnumerate": {
 		// the iterator closures of sparse.All and AllPtr, in the not
-		// inlined copies of sparse and in Stats, Dump, Clone and the
-		// test helper CheckInvariants
-		regexp.MustCompile(`^sparse\.\(\*Array256\)\.All(Ptr)?\.|\.(statsRec|dumpRec|Clone|CheckInvariants)\.`),
+		// inlined copies of sparse and in Stats, Dump (nodeView.DumpSlots),
+		// Clone and the test helper CheckInvariants
+		regexp.MustCompile(`^sparse\.\(\*Array256\)\.All(Ptr)?\.|\.(statsRec|DumpSlots|Clone|CheckInvariants)\.`),
 		"range-over-func in sparse.All, only used off the hot path",
 	},
 }

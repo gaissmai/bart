@@ -12,7 +12,7 @@ func TestPrefixHelpers(t *testing.T) {
 	t.Parallel()
 	base := ToU128(mpa("10.1.0.0")) // node at depth 2, base 10.1.0.0/16
 
-	if got := basePrefix(base, 2, true); got != mpp("10.1.0.0/16") {
+	if got := BasePrefix(base, 2, true); got != mpp("10.1.0.0/16") {
 		t.Errorf("basePrefix = %v, want 10.1.0.0/16", got)
 	}
 	// the example in the doc comment
@@ -30,7 +30,7 @@ func TestPrefixHelpers(t *testing.T) {
 	}{{mpa("10.1.0.0"), 2}, {mpa("2001:db8::"), 4}, {mpa("0.0.0.0"), 0}} {
 		b := ToU128(x.base)
 		is4 := x.base.Is4()
-		bp := basePrefix(b, x.d, is4)
+		bp := BasePrefix(b, x.d, is4)
 		for idx := 1; idx <= 255; idx++ {
 			p := tablePrefix(b, x.d, uint8(idx), is4)
 			if p != p.Masked() || !bp.Contains(p.Addr()) || p.Bits() < bp.Bits() || p.Bits() > bp.Bits()+7 {
