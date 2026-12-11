@@ -81,7 +81,7 @@ BART offers a rich API for `Table[T]` and `Lite`:
 - **Overlap detection**: fast checks with `Overlaps` and related methods.
 - **Iteration**: iterators over all entries, sorted or unsorted (`All`, `AllSorted`, ...).
 - **Subnets and supernets**: iterators over the subnets in CIDR order (`Subnets`) and over the supernets from the most to the least specific (`Supernets`).
-- **Comparison, union and difference**: `Equal` and `Union` of two tables, and for ACLs `Lite.DifferencePersist`, the addresses of one table without those of another, e.g. allowed minus denied networks.
+- **Comparison, union and difference**: `Equal` and `Union` of two tables, and `DifferencePersist`, a table without the addresses of another, e.g. a routing table minus bogons or allowed minus denied networks.
 - **Serialization**: a hierarchical tree diagram (`Fprint`).
 
 ## Concurrency Model

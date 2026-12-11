@@ -1212,6 +1212,132 @@ func (t *Table[T]) UnionPersist(o *Table[T]) *Table[T] {
 	return tx.Commit()
 }
 
+// DifferencePersist returns a new table without the addresses of o: for
+// every address ip that o doesn't contain, the result's Lookup gives the
+// same as t.Lookup(ip), for every address that o contains it finds
+// nothing. The values of o don't matter, only its prefixes. t and o aren't
+// changed.
+//
+// A prefix of t that o doesn't touch stays as it is. A prefix of t that o
+// covers completely is removed. A prefix of t that covers prefixes of o is
+// split into the smallest set of prefixes around them:
+//
+//	10.0.0.0/8 minus 10.1.0.0/16 =
+//	  10.0.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/13,
+//	  10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/10, 10.128.0.0/9
+//
+// Each of the new prefixes gets the value of the longest prefix of t that
+// covers it, not simply the value of the prefix that was split: with
+// 10.0.0.0/8 → A and 10.1.0.0/16 → B, minus 10.1.2.0/24, the new
+// 10.1.3.0/24 gets B, as every address in it had B before.
+//
+// So the result may hold prefixes that are in neither table, and more
+// prefixes than t: removing one /32 from 0.0.0.0/0 leaves 32 prefixes, one
+// /128 from ::/0 leaves 128. The result is not aggregated, see
+// [Table.AggregatePersist].
+//
+// Use it to remove e.g. bogons from a routing table, or denied networks
+// from an access list, see [Lite.DifferencePersist].
+//
+// It runs as a transaction, see [Table.Txn]: the new table shares all
+// unchanged nodes with t, values are shared, as with Union. If no address
+// of t is contained in o, it returns t itself.
+func (t *Table[T]) DifferencePersist(o *Table[T]) *Table[T] {
+	// Nothing in common: the difference is t, returned without a copy, so
+	// d == t tells cheaply that nothing changed, as with UnionPersist.
+	if !t.Overlaps(o) {
+		return t
+	}
+
+	// All changes go to a private version, t stays as it is. Each node is
+	// copied at most once, untouched ones stay shared with t; single
+	// DeletePersist and InsertPersist calls would copy the path to the
+	// root for every call.
+	tx := t.Txn()
+
+	// Over all prefixes of t, in any order, so All, not AllSorted. The
+	// loop reads the unchanged t, not the transaction, so it doesn't
+	// matter that the transaction deletes and inserts meanwhile.
+	for pfx := range t.All() {
+		// Does o touch pfx at all, does a prefix of o cover pfx or lie in
+		// it? If not, pfx stays as it is and is not copied.
+		if o.OverlapsPrefix(pfx) {
+			// Replace pfx by its parts that o doesn't touch: nothing if o
+			// covers it, else the halves of the halves. pfx itself is never
+			// inserted again, o touches it.
+			//
+			// Nested prefixes of t, e.g. 10.0.0.0/8 and 10.1.0.0/16, are
+			// both split; inside the longer one both yield the same parts,
+			// and as each part takes its value from t, not from the prefix
+			// that was split, the order doesn't matter.
+			tx.Delete(pfx)
+			t.subtractPrefix(tx, pfx, o)
+		}
+	}
+
+	// the new table; t is as before
+	return tx.Commit()
+}
+
+// subtractPrefix inserts into tx the parts of pfx that contain no address
+// of o: pfx itself if o doesn't touch it, nothing if o covers it, else the
+// parts of its two halves. The halving yields the largest prefixes inside
+// pfx that touch no prefix of o, the smallest set of prefixes for pfx
+// minus o. It stops where o has nothing below, so it goes at most the
+// address length deep per prefix of o.
+//
+// 10.0.0.0/8 minus 10.1.0.0/16: the /8 is touched, its halves are
+// 10.0.0.0/9, touched, and 10.128.0.0/9, free, inserted. 10.0.0.0/9 splits
+// into 10.0.0.0/10, touched, and 10.64.0.0/10, free, and so on down to
+// 10.0.0.0/16, free, and 10.1.0.0/16, covered by o, left out: 8 prefixes.
+//
+// A part gets the value of the longest prefix of t covering it, the one
+// every address of the part found in t: inside a nested longer prefix of
+// t that is the longer one, and a part equal to an untouched prefix of t
+// keeps its value.
+func (t *Table[T]) subtractPrefix(tx *Txn[T], pfx netip.Prefix, o *Table[T]) {
+	// free: no address of o in pfx, keep all of it
+	if !o.OverlapsPrefix(pfx) {
+		val, _ := t.LookupPrefix(pfx) // always found, pfx lies in a prefix of t
+		tx.Insert(pfx, val)
+		return
+	}
+
+	// covered: o covers all of pfx, leave it out. This is also the case for
+	// a single address that o holds, so a split below never starts at the
+	// full length.
+	if _, covered := o.LookupPrefix(pfx); covered {
+		return
+	}
+
+	// touched: o holds prefixes inside pfx, but not all of it; split and
+	// decide for each half
+	lo, hi := halves(pfx)
+	t.subtractPrefix(tx, lo, o)
+	t.subtractPrefix(tx, hi, o)
+}
+
+// halves returns the two halves of pfx, one bit longer. pfx must be
+// shorter than the address length and masked.
+//
+// The halves differ in the first bit after the prefix, bit number bits,
+// counted from the most significant bit of the address: lo has it 0, as
+// pfx itself, hi has it 1. E.g. 10.0.0.0/8 has the halves 10.0.0.0/9 and
+// 10.128.0.0/9.
+func halves(pfx netip.Prefix) (lo, hi netip.Prefix) {
+	bits := pfx.Bits()
+	addr := pfx.Addr().AsSlice()
+
+	// Set bit number bits: it is in byte bits/8, at position bits%8 from
+	// the left of that byte, 0x80 is the leftmost bit of a byte. For
+	// 10.0.0.0/8: byte 1, position 0, mask 0x80 = 10000000₂, so
+	// 10.0.0.0 becomes 10.128.0.0. For a /9: byte 1, position 1, 0x40.
+	addr[bits/8] |= 0x80 >> (bits % 8)
+
+	hiAddr, _ := netip.AddrFromSlice(addr)
+	return netip.PrefixFrom(pfx.Addr(), bits+1), netip.PrefixFrom(hiAddr, bits+1)
+}
+
 // All returns an iterator over all prefixes and values of the table, IPv4
 // first, in no particular order; it is faster than [Table.AllSorted].
 //
