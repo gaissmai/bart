@@ -28,9 +28,9 @@
   compared with an `Equal(T) bool` method or with `==`, as `Clone` does,
   not on the dynamic type of each stored value. For an interface type
   `T`, e.g. `Table[any]`, it is always `==` now.
-- In place updates (`Insert`, `Delete`, `Modify`, `Union`, `Difference`) of a `Table` or
-  `Lite` that was copied by value panic now, instead of silently changing
-  the nodes of the original too. A `Txn` panics on any use of a copy. See
+- In place updates (`Insert`, `Delete`, `Modify`, `Union`,
+  `Difference`) of a `Table` or `Lite` that was copied by value panic
+  now, instead of silently changing the nodes of the original too. A `Txn` panics on any use of a copy. See
   "Copies" in the documentation of `Table` and `Txn`.
 - An update of the table or transaction from inside a `Modify` callback
   (`Insert`, `Delete`, `Modify`, `Union`, `Difference`, and `Commit` for
@@ -85,8 +85,9 @@
   split into the smallest set of prefixes around them, each part gets the
   value of the longest prefix covering it. The new table shares the
   untouched nodes. It works prefix by prefix of the other table, its
-  cost grows with that table, not with the receiver: a full routing table
-  minus a thousand prefixes takes a few ms. `Table.Difference` does the
+  cost grows with that table and the prefixes of the receiver inside it,
+  not with the size of the receiver: a full routing table minus a
+  thousand prefixes takes a few ms. `Table.Difference` does the
   same in place, and
   `Lite.DifferencePersist` and `Lite.Difference` for access lists, e.g.
   allowed minus denied networks.

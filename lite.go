@@ -25,8 +25,9 @@ import (
 // writes must be externally synchronized, or use persistent updates: the
 // ...Persist methods and transactions ([Lite.Txn]) return a new table and
 // leave the receiver unchanged, see Persistent updates in [Table]. Don't
-// mix them with the in place updates (Insert, Delete, Modify, Union) on
-// tables that share nodes.
+// mix them with the in place updates (Insert, Delete, Modify, Union,
+// Difference) on tables that share nodes, also not for the argument o of
+// Union and Difference.
 //
 // IPv4-mapped IPv6 addresses and prefixes, e.g. ::ffff:192.0.2.0/120, are
 // IPv6 for the table, they are not unmapped. Unmap them before use if they
@@ -312,8 +313,9 @@ func (l *Lite) AggregatePersist() *Lite {
 }
 
 // Difference removes the addresses of o from l, in place: afterwards l
-// contains exactly the addresses it contained before and o doesn't. See
-// [Lite.DifferencePersist] and [Table.Difference].
+// contains exactly the addresses it contained before and o doesn't. o
+// must not share nodes with l, see [Table.Difference]; see also
+// [Lite.DifferencePersist].
 func (l *Lite) Difference(o *Lite) {
 	l.tbl.Difference(&o.tbl)
 }

@@ -10,6 +10,7 @@ package bart
 //	go test -run='^$' -fuzz='^FuzzTableOps$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzTableQueries$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzTableUnion$' -fuzztime=10m .
+//	go test -run='^$' -fuzz='^FuzzTableDifference$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzTableAggregate$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzLiteAggregate$' -fuzztime=10m .
 //	go test -run='^$' -fuzz='^FuzzFrozen$' -fuzztime=10m .
@@ -1112,5 +1113,75 @@ func FuzzLiteAggregate(f *testing.F) {
 		if again := agg.AggregatePersist(); again != agg {
 			t.Fatalf("aggregating an aggregated table changed it")
 		}
+	})
+}
+
+// FuzzTableDifference: two tables from the input, t with values and o,
+// then DifferencePersist and Difference. The result must equal
+// refDifference, the simple algorithm of table_difference_test.go, pass
+// fuzzCheck against its golden table, give for every border address the
+// lookup of t, or nothing inside o, and leave t and o unchanged; the in
+// place variant on clones must give the same.
+func FuzzTableDifference(f *testing.F) {
+	for _, seed := range fuzzUnionSeeds() {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in := newFuzzInput(data)
+
+		read := func(base int) (*Table[int], bool) {
+			cnt, ok := in.next()
+			if !ok {
+				return nil, false
+			}
+			tbl := new(Table[int])
+			for i := range int(cnt % 32) {
+				pfx, ok := in.prefix()
+				if !ok {
+					return nil, false
+				}
+				tbl.Insert(pfx, base+i%4) // few values, many equal ones
+			}
+			return tbl, true
+		}
+		tbl, ok1 := read(0)
+		o, ok2 := read(100)
+		if !ok1 || !ok2 {
+			return
+		}
+		snapT, snapO := snapshotOf(tbl), snapshotOf(o)
+
+		d := tbl.DifferencePersist(o)
+
+		ref := refDifference(tbl, o)
+		if !d.Equal(ref) {
+			t.Fatalf("result differs from the reference:\n%s\nwant:\n%s", d, ref)
+		}
+		gold := golden.Table[int]{}
+		for pfx, val := range ref.All() {
+			goldInsert(gold, pfx, val)
+		}
+		fuzzCheck(t, "DifferencePersist", d, gold)
+
+		for _, a := range append(probeAddrs(nil, tbl, 0), probeAddrs(nil, o, 0)...) {
+			want, wantOK := tbl.Lookup(a)
+			if o.Contains(a) {
+				want, wantOK = 0, false
+			}
+			if got, gotOK := d.Lookup(a); got != want || gotOK != wantOK {
+				t.Fatalf("Lookup(%s) = %d, %v, want %d, %v", a, got, gotOK, want, wantOK)
+			}
+		}
+
+		snapT.check(t, "t after DifferencePersist", tbl)
+		snapO.check(t, "o after DifferencePersist", o)
+
+		inPlace := tbl.Clone()
+		inPlace.Difference(o)
+		if !inPlace.Equal(d) {
+			t.Fatalf("Difference differs from DifferencePersist")
+		}
+		snapO.check(t, "o after Difference", o)
 	})
 }
