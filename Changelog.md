@@ -78,10 +78,13 @@
 
 ### Added
 
-- `Lite.DifferencePersist` returns a table with exactly the addresses of
-  one `Lite` that are not in another, e.g. allowed minus denied networks:
-  a prefix covering prefixes of the other is split into the smallest set
-  of prefixes around them. The new table shares the untouched nodes.
+- `Table.DifferencePersist` returns a table without the addresses of
+  another, e.g. a routing table minus bogons: every other address looks
+  up the same value as before. A prefix covering prefixes of the other is
+  split into the smallest set of prefixes around them, each part gets the
+  value of the longest prefix covering it. The new table shares the
+  untouched nodes. `Lite.DifferencePersist` is the same for access lists,
+  e.g. allowed minus denied networks.
 - `Table.Txn` starts a transaction (`bart.Txn`) for batches of updates:
   `Insert`, `Delete`, `Modify` and `Union` on a private version that copies
   each node at most once, reads with `Get`, `Lookup`, `LookupPrefix`,
