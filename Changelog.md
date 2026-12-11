@@ -78,6 +78,10 @@
 
 ### Added
 
+- `Lite.DifferencePersist` returns a table with exactly the addresses of
+  one `Lite` that are not in another, e.g. allowed minus denied networks:
+  a prefix covering prefixes of the other is split into the smallest set
+  of prefixes around them. The new table shares the untouched nodes.
 - `Table.Txn` starts a transaction (`bart.Txn`) for batches of updates:
   `Insert`, `Delete`, `Modify` and `Union` on a private version that copies
   each node at most once, reads with `Get`, `Lookup`, `LookupPrefix`,

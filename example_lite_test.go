@@ -5,6 +5,7 @@ package bart_test
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -64,6 +65,29 @@ func ExampleLite_AggregatePersist() {
 // This concurrency pattern is useful when reads are frequent and writes are rare
 // or take a long time in comparison to reads,
 // providing high performance for concurrent workloads.
+func ExampleLite_DifferencePersist() {
+	allowed := new(bart.Lite)
+	allowed.Insert(netip.MustParsePrefix("10.0.0.0/8"))
+	allowed.Insert(netip.MustParsePrefix("192.168.0.0/24"))
+
+	denied := new(bart.Lite)
+	denied.Insert(netip.MustParsePrefix("10.1.0.0/16"))
+	denied.Insert(netip.MustParsePrefix("192.168.0.0/16"))
+
+	for pfx := range allowed.DifferencePersist(denied).AllSorted() {
+		fmt.Println(pfx)
+	}
+	// Output:
+	// 10.0.0.0/16
+	// 10.2.0.0/15
+	// 10.4.0.0/14
+	// 10.8.0.0/13
+	// 10.16.0.0/12
+	// 10.32.0.0/11
+	// 10.64.0.0/10
+	// 10.128.0.0/9
+}
+
 func ExampleLite_concurrent() {
 	var liteAtomicPtr atomic.Pointer[bart.Lite]
 	var liteMutex sync.Mutex
