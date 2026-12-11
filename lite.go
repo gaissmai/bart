@@ -311,6 +311,118 @@ func (l *Lite) AggregatePersist() *Lite {
 	return agg
 }
 
+// DifferencePersist returns a new table that contains exactly the
+// addresses contained in l and not in o: for every address ip, the
+// result's Contains is l.Contains(ip) && !o.Contains(ip). l and o aren't
+// changed.
+//
+// A prefix of l that o doesn't touch stays as it is. A prefix of l that o
+// covers completely is removed. A prefix of l that covers prefixes of o is
+// split into the smallest set of prefixes around them:
+//
+//	10.0.0.0/8 minus 10.1.0.0/16 =
+//	  10.0.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/13,
+//	  10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/10, 10.128.0.0/9
+//
+// So the result may hold prefixes that are in neither table, and more
+// prefixes than l: removing one /32 from 0.0.0.0/0 leaves 32 prefixes, one
+// /128 from ::/0 leaves 128. The result is not aggregated, call
+// [Lite.AggregatePersist] for the smallest table with the same Contains.
+//
+// Use it for access lists, e.g. allowed networks minus denied ones, or a
+// routing table minus bogons. The difference of the stored prefixes
+// instead, compared exactly, is a loop over o with Delete.
+//
+// The new table shares all unchanged nodes with l. If no address of l is
+// contained in o, it returns l.
+func (l *Lite) DifferencePersist(o *Lite) *Lite {
+	// Nothing in common: the difference is l, returned without a copy, so
+	// d == l tells cheaply that nothing changed, as with UnionPersist.
+	if !l.Overlaps(o) {
+		return l
+	}
+
+	// All changes go to a private version, l stays as it is. Each node is
+	// copied at most once, untouched ones stay shared with l; single
+	// DeletePersist and InsertPersist calls would copy the path to the
+	// root for every call.
+	tx := l.Txn()
+
+	// Over all prefixes of l, in any order, so All, not AllSorted. The
+	// loop reads the unchanged l, not the transaction, so it doesn't
+	// matter that the transaction deletes and inserts meanwhile.
+	for pfx := range l.All() {
+		// Does o touch pfx at all, does a prefix of o cover pfx or lie in
+		// it? If not, pfx stays as it is and is not copied.
+		if o.OverlapsPrefix(pfx) {
+			// Replace pfx by its parts that o doesn't touch: nothing if o
+			// covers it, else the halves of the halves. pfx itself is never
+			// inserted again, o touches it.
+			//
+			// Nested prefixes of l, e.g. 10.0.0.0/8 and 10.1.0.0/16, need
+			// nothing of their own: both are split, the parts of the
+			// longer one lie in those of the shorter one too, inserting a
+			// prefix twice does no harm, and no address of o stays
+			// reachable through any of them.
+			tx.Delete(pfx)
+			subtractPrefix(tx, pfx, o)
+		}
+	}
+
+	// the new table; l is as before
+	return tx.Commit()
+}
+
+// subtractPrefix inserts into tx the parts of pfx that contain no address
+// of o: pfx itself if o doesn't touch it, nothing if o covers it, else the
+// parts of its two halves. The halving yields the largest prefixes inside
+// pfx that touch no prefix of o, the smallest set of prefixes for pfx
+// minus o. It stops where o has nothing below, so it goes at most the
+// address length deep per prefix of o.
+//
+// 10.0.0.0/8 minus 10.1.0.0/16: the /8 is touched, its halves are
+// 10.0.0.0/9, touched, and 10.128.0.0/9, free, inserted. 10.0.0.0/9 splits
+// into 10.0.0.0/10, touched, and 10.64.0.0/10, free, and so on down to
+// 10.0.0.0/16, free, and 10.1.0.0/16, covered by o, left out: 8 prefixes.
+func subtractPrefix(tx *LiteTxn, pfx netip.Prefix, o *Lite) {
+	switch {
+	case !o.OverlapsPrefix(pfx):
+		// free: no address of o in pfx, keep all of it
+		tx.Insert(pfx)
+	case o.LookupPrefix(pfx):
+		// covered: o covers all of pfx, leave it out. This is also the
+		// case for a single address that o holds, so a split below never
+		// starts at the full length.
+	default:
+		// touched: o holds prefixes inside pfx, but not all of it;
+		// split and decide for each half
+		lo, hi := halves(pfx)
+		subtractPrefix(tx, lo, o)
+		subtractPrefix(tx, hi, o)
+	}
+}
+
+// halves returns the two halves of pfx, one bit longer. pfx must be
+// shorter than the address length and masked.
+//
+// The halves differ in the first bit after the prefix, bit number bits,
+// counted from the most significant bit of the address: lo has it 0, as
+// pfx itself, hi has it 1. E.g. 10.0.0.0/8 has the halves 10.0.0.0/9 and
+// 10.128.0.0/9.
+func halves(pfx netip.Prefix) (lo, hi netip.Prefix) {
+	bits := pfx.Bits()
+	addr := pfx.Addr().AsSlice()
+
+	// Set bit number bits: it is in byte bits/8, at position bits%8 from
+	// the left of that byte, 0x80 is the leftmost bit of a byte. For
+	// 10.0.0.0/8: byte 1, position 0, mask 0x80 = 10000000₂, so
+	// 10.0.0.0 becomes 10.128.0.0. For a /9: byte 1, position 1, 0x40.
+	addr[bits/8] |= 0x80 >> (bits % 8)
+
+	hiAddr, _ := netip.AddrFromSlice(addr)
+	return netip.PrefixFrom(pfx.Addr(), bits+1), netip.PrefixFrom(hiAddr, bits+1)
+}
+
 // dropSeq2 converts a Seq2[netip.Prefix, V] into a Seq[netip.Prefix] by
 // discarding the value.
 func dropSeq2[T any](seq2 iter.Seq2[netip.Prefix, T]) iter.Seq[netip.Prefix] {
