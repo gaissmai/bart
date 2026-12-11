@@ -98,6 +98,11 @@ func TestLiteDifferencePersist(t *testing.T) {
 			if !l.Overlaps(o) && d != l {
 				t.Fatalf("%v round %d: no overlap, but a new table", s.base, round)
 			}
+			inPlace := l.Clone()
+			inPlace.Difference(o)
+			if !inPlace.Equal(d) {
+				t.Fatalf("%v round %d: Difference differs from DifferencePersist", s.base, round)
+			}
 		}
 	}
 }

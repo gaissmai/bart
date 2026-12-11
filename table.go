@@ -42,10 +42,10 @@ const (
 //
 // The methods by purpose:
 //
-//	changes in place     Insert, Delete, Modify, Union
+//	changes in place     Insert, Delete, Modify, Union, Difference
 //	persistent changes   InsertPersist, DeletePersist, ModifyPersist,
-//	                     UnionPersist, AggregatePersist, see Persistent
-//	                     updates
+//	                     UnionPersist, DifferencePersist,
+//	                     AggregatePersist, see Persistent updates
 //	batches              Txn, see [Txn]
 //	exact match          Get
 //	longest prefix match Contains, Lookup, LookupPrefix, LookupPrefixLPM
@@ -556,10 +556,10 @@ func (t *Table[T]) shallowCopy() *Table[T] {
 // Use it for:
 //
 //   - Decoupling: a table from InsertPersist, DeletePersist, ModifyPersist,
-//     UnionPersist, AggregatePersist or [Txn.Commit] may share nodes with
-//     other versions and must not be updated in place. Its clone shares
-//     nothing, in place updates (Insert, Delete, Modify, Union) are allowed
-//     on it again.
+//     UnionPersist, DifferencePersist, AggregatePersist or [Txn.Commit]
+//     may share nodes with other versions and must not be updated in
+//     place. Its clone shares nothing, in place updates (Insert, Delete,
+//     Modify, Union) are allowed on it again.
 //   - Snapshots of a table that is only updated in place, also when the
 //     values are changed in place, e.g. counters: the clone keeps the state
 //     of the moment, if T has a Clone method, see below.
@@ -1212,6 +1212,23 @@ func (t *Table[T]) UnionPersist(o *Table[T]) *Table[T] {
 	return tx.Commit()
 }
 
+// Difference removes the addresses of o from t, in place: afterwards, for
+// every address that o doesn't contain, Lookup gives the same as before,
+// for every address that o contains it finds nothing. The values of o
+// don't matter. See [Table.DifferencePersist] for how prefixes are split
+// and which values the parts get.
+//
+// It works prefix by prefix of o, as Union does, so its cost grows with
+// the size of o, not of t. As for Union, o must not share nodes with t.
+func (t *Table[T]) Difference(o *Table[T]) {
+	t.copyCheck()
+	if t == o {
+		t.root4, t.root6, t.size4, t.size6 = nil, nil, 0, 0
+		return
+	}
+	differenceInto(t, func() *Table[T] { return t }, o)
+}
+
 // DifferencePersist returns a new table without the addresses of o: for
 // every address ip that o doesn't contain, the result's Lookup gives the
 // same as t.Lookup(ip), for every address that o contains it finds
@@ -1237,7 +1254,8 @@ func (t *Table[T]) UnionPersist(o *Table[T]) *Table[T] {
 // [Table.AggregatePersist].
 //
 // Use it to remove e.g. bogons from a routing table, or denied networks
-// from an access list, see [Lite.DifferencePersist].
+// from an access list, see [Lite.DifferencePersist]. It works prefix by
+// prefix of o, so its cost grows with the size of o, not of t.
 //
 // It runs as a transaction, see [Table.Txn]: the new table shares all
 // unchanged nodes with t, values are shared, as with Union. If no address
@@ -1248,73 +1266,91 @@ func (t *Table[T]) DifferencePersist(o *Table[T]) *Table[T] {
 	if !t.Overlaps(o) {
 		return t
 	}
-
-	// All changes go to a private version, t stays as it is. Each node is
-	// copied at most once, untouched ones stay shared with t; single
-	// DeletePersist and InsertPersist calls would copy the path to the
-	// root for every call.
 	tx := t.Txn()
-
-	// Over all prefixes of t, in any order, so All, not AllSorted. The
-	// loop reads the unchanged t, not the transaction, so it doesn't
-	// matter that the transaction deletes and inserts meanwhile.
-	for pfx := range t.All() {
-		// Does o touch pfx at all, does a prefix of o cover pfx or lie in
-		// it? If not, pfx stays as it is and is not copied.
-		if o.OverlapsPrefix(pfx) {
-			// Replace pfx by its parts that o doesn't touch: nothing if o
-			// covers it, else the halves of the halves. pfx itself is never
-			// inserted again, o touches it.
-			//
-			// Nested prefixes of t, e.g. 10.0.0.0/8 and 10.1.0.0/16, are
-			// both split; inside the longer one both yield the same parts,
-			// and as each part takes its value from t, not from the prefix
-			// that was split, the order doesn't matter.
-			tx.Delete(pfx)
-			t.subtractPrefix(tx, pfx, o)
-		}
-	}
-
-	// the new table; t is as before
+	differenceInto(tx, func() *Table[T] { v := tx.view(); return &v }, o)
 	return tx.Commit()
 }
 
-// subtractPrefix inserts into tx the parts of pfx that contain no address
-// of o: pfx itself if o doesn't touch it, nothing if o covers it, else the
-// parts of its two halves. The halving yields the largest prefixes inside
-// pfx that touch no prefix of o, the smallest set of prefixes for pfx
-// minus o. It stops where o has nothing below, so it goes at most the
-// address length deep per prefix of o.
-//
-// 10.0.0.0/8 minus 10.1.0.0/16: the /8 is touched, its halves are
-// 10.0.0.0/9, touched, and 10.128.0.0/9, free, inserted. 10.0.0.0/9 splits
-// into 10.0.0.0/10, touched, and 10.64.0.0/10, free, and so on down to
-// 10.0.0.0/16, free, and 10.1.0.0/16, covered by o, left out: 8 prefixes.
-//
-// A part gets the value of the longest prefix of t covering it, the one
-// every address of the part found in t: inside a nested longer prefix of
-// t that is the longer one, and a part equal to an untouched prefix of t
-// keeps its value.
-func (t *Table[T]) subtractPrefix(tx *Txn[T], pfx netip.Prefix, o *Table[T]) {
-	// free: no address of o in pfx, keep all of it
-	if !o.OverlapsPrefix(pfx) {
-		val, _ := t.LookupPrefix(pfx) // always found, pfx lies in a prefix of t
-		tx.Insert(pfx, val)
-		return
-	}
+// prefixEditor is what differenceInto changes: a Table in place or a Txn.
+type prefixEditor[T any] interface {
+	Insert(pfx netip.Prefix, val T)
+	Delete(pfx netip.Prefix)
+}
 
-	// covered: o covers all of pfx, leave it out. This is also the case for
-	// a single address that o holds, so a split below never starts at the
-	// full length.
-	if _, covered := o.LookupPrefix(pfx); covered {
-		return
+// differenceInto removes the addresses of o from the table behind ed. view
+// returns the current state of that table for reading; for a Txn it is a
+// view on its current roots, the state after the previous prefixes of o.
+//
+// For each prefix q of o, in any order:
+//
+//   - every prefix of the table inside q, q itself included, is deleted;
+//   - every prefix C of the table that covers q, longer ones first, is
+//     replaced by the siblings along the path from C down to q: at every
+//     length from C to q the half that doesn't lead to q. They cover C
+//     minus q exactly, and each is the largest prefix inside C beside q.
+//
+// 10.0.0.0/8 minus 10.1.0.0/16: the path from /8 to /16 has 8 steps, the
+// siblings are 10.128.0.0/9, 10.64.0.0/10, ..., 10.0.0.0/16.
+//
+// Afterwards the table is again correct without the addresses of q, and
+// the next q works on that state; so the order of o doesn't matter.
+func differenceInto[T any](ed prefixEditor[T], view func() *Table[T], o *Table[T]) {
+	type entry struct {
+		pfx netip.Prefix
+		val T
 	}
+	var dels []netip.Prefix
+	var adds []entry
 
-	// touched: o holds prefixes inside pfx, but not all of it; split and
-	// decide for each half
-	lo, hi := halves(pfx)
-	t.subtractPrefix(tx, lo, o)
-	t.subtractPrefix(tx, hi, o)
+	for q := range o.All() {
+		v := view()
+		if !v.OverlapsPrefix(q) {
+			continue // nothing of the table in q, nothing above it
+		}
+
+		// Collect first, change afterwards: the table must not change
+		// while its iterators run.
+		dels, adds = dels[:0], adds[:0]
+
+		for pfx := range v.Subnets(q) {
+			dels = append(dels, pfx)
+		}
+
+		// The covers come longest first. A cover C only fills the steps
+		// down to the next longer cover, below that the longer one fills
+		// them: its value is the right one there. In the steps of C no
+		// other prefix of the table covers a sibling, any such prefix
+		// would cover q too and be a cover in between, so a sibling gets
+		// the value of C, unless the table holds the sibling itself.
+		longer := q.Bits()
+		for c, val := range v.Supernets(q) {
+			if c.Bits() == q.Bits() {
+				continue // q itself, in the subnets above
+			}
+			dels = append(dels, c)
+			for bits := c.Bits(); bits < longer; bits++ {
+				lo, hi := halves(netip.PrefixFrom(q.Addr(), bits).Masked())
+				sibling := hi
+				if hi.Contains(q.Addr()) {
+					sibling = lo
+				}
+				if _, ok := v.Get(sibling); ok {
+					continue // stored itself, keeps its value
+				}
+				adds = append(adds, entry{sibling, val})
+			}
+			longer = c.Bits()
+		}
+
+		// siblings are disjoint from the deleted prefixes, the order of
+		// deletes and inserts doesn't matter
+		for _, pfx := range dels {
+			ed.Delete(pfx)
+		}
+		for _, e := range adds {
+			ed.Insert(e.pfx, e.val)
+		}
+	}
 }
 
 // halves returns the two halves of pfx, one bit longer. pfx must be

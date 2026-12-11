@@ -28,12 +28,13 @@
   compared with an `Equal(T) bool` method or with `==`, as `Clone` does,
   not on the dynamic type of each stored value. For an interface type
   `T`, e.g. `Table[any]`, it is always `==` now.
-- In place updates (`Insert`, `Delete`, `Modify`, `Union`) of a `Table` or
+- In place updates (`Insert`, `Delete`, `Modify`, `Union`, `Difference`) of a `Table` or
   `Lite` that was copied by value panic now, instead of silently changing
   the nodes of the original too. A `Txn` panics on any use of a copy. See
   "Copies" in the documentation of `Table` and `Txn`.
 - An update of the table or transaction from inside a `Modify` callback
-  (`Insert`, `Delete`, `Modify`, `Union`, and `Commit` for a `Txn`)
+  (`Insert`, `Delete`, `Modify`, `Union`, `Difference`, and `Commit` for
+  a `Txn`)
   panics now. Before, it could lose the entry or corrupt the trie, because
   `Modify` stored at the position it had found before the callback. Reads
   in the callback stay allowed.
@@ -83,8 +84,12 @@
   up the same value as before. A prefix covering prefixes of the other is
   split into the smallest set of prefixes around them, each part gets the
   value of the longest prefix covering it. The new table shares the
-  untouched nodes. `Lite.DifferencePersist` is the same for access lists,
-  e.g. allowed minus denied networks.
+  untouched nodes. It works prefix by prefix of the other table, its
+  cost grows with that table, not with the receiver: a full routing table
+  minus a thousand prefixes takes a few ms. `Table.Difference` does the
+  same in place, and
+  `Lite.DifferencePersist` and `Lite.Difference` for access lists, e.g.
+  allowed minus denied networks.
 - `Table.Txn` starts a transaction (`bart.Txn`) for batches of updates:
   `Insert`, `Delete`, `Modify` and `Union` on a private version that copies
   each node at most once, reads with `Get`, `Lookup`, `LookupPrefix`,

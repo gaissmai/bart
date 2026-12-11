@@ -311,6 +311,13 @@ func (l *Lite) AggregatePersist() *Lite {
 	return agg
 }
 
+// Difference removes the addresses of o from l, in place: afterwards l
+// contains exactly the addresses it contained before and o doesn't. See
+// [Lite.DifferencePersist] and [Table.Difference].
+func (l *Lite) Difference(o *Lite) {
+	l.tbl.Difference(&o.tbl)
+}
+
 // DifferencePersist returns a new table that contains exactly the
 // addresses contained in l and not in o: for every address ip, the
 // result's Contains is l.Contains(ip) && !o.Contains(ip). l and o aren't
