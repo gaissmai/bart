@@ -225,9 +225,13 @@ type frozenCold struct {
 
 // frozenLeaf is a leaf of the table: the complete prefix, a leaf may sit in
 // a slot above the stride it ends in.
+//
+// The value comes first, as in nodes.Leaf: a zero-size last field gets
+// padding, so that its address does not point past the struct. With the
+// value last a leaf of a LiteFrozen would take 40 bytes instead of 32.
 type frozenLeaf[T any] struct {
-	prefix netip.Prefix
 	value  T
+	prefix netip.Prefix
 }
 
 // frozenSkip is a jump of the table to the node at depth with this base.
@@ -400,7 +404,7 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 			f.values = append(f.values, kid.Value)
 		case *nodes.Leaf[T]:
 			e |= kindLeaf<<kindShift | idx(len(f.leaves))
-			f.leaves = append(f.leaves, frozenLeaf[T]{kid.Prefix, kid.Value})
+			f.leaves = append(f.leaves, frozenLeaf[T]{kid.Value, kid.Prefix})
 		case *nodes.Skip[T]:
 			target := f.freezeNode(kid.Target())
 			e |= kindSkip<<kindShift | idx(len(f.skips))
