@@ -17,12 +17,6 @@ import (
 	"github.com/gaissmai/bart/internal/value"
 )
 
-// maxDepth2 is the maximum trie depth of Table, 16 octets for IPv6.
-const maxDepth2 = 16
-
-// depthMask2 is used for bounds check elimination of depth indexed arrays.
-const depthMask2 = maxDepth2 - 1
-
 // Table is an IPv4 and IPv6 routing table with payload T.
 //
 // It is a BART multibit trie with 8-bit strides, leaf and fringe
@@ -626,9 +620,8 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 		return false // invalid ip or empty table
 	}
 
-	// No mask d &= depthMask2: there is no depth indexed array here.
-	// octets has 4 or 16 bytes, the bounds check of octets[d] stays either
-	// way (-d=ssa/check_bce).
+	// octets has 4 or 16 bytes, the bounds check of octets[d] stays
+	// (-d=ssa/check_bce): the compiler cannot know which.
 	d := 0
 	for {
 		octet := octets[d]
@@ -858,25 +851,29 @@ func (t *Table[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx netip
 	// descent ends earlier anyway, there are no nodes at that depth.
 	lastDepth, lastBits := bits>>3, uint8(bits&7)
 
-	var stack [maxDepth2]*nodes.Node[T]
+	// best and its depth: the deepest node left on the way down whose
+	// prefixes cover the octet of its depth, as in Lookup. Above lastDepth
+	// pfx has all 8 bits of that octet, a prefix covering the octet covers
+	// pfx.
+	var best *nodes.Node[T]
+	var bestDepth int
 
-	// ---- phase 1: descend, at most down to lastDepth ----
+	// One walk down, at most to lastDepth, no stack: see Lookup.
 	d := 0
 LOOP:
-	for {
-		d &= depthMask2 // BCE
-		stack[d] = n
-		if d == lastDepth {
-			break // all children are longer than pfx
-		}
+	for d != lastDepth { // at lastDepth all children are longer than pfx
+		octet := octets[d]
 
-		anyKid, found := n.Children.Get(octets[d])
+		anyKid, found := n.Children.Get(octet)
 		if !found {
 			break
 		}
 
 		switch kid := anyKid.(type) {
 		case *nodes.Node[T]:
+			if n.Prefixes.Covers(octet) {
+				best, bestDepth = n, d
+			}
 			n, d = kid, d+1
 
 		case *nodes.Fringe[T]:
@@ -901,6 +898,10 @@ LOOP:
 			if kid.Depth() > lastDepth || !kid.Covers(nodes.OctetsToU128(octets)) {
 				break LOOP
 			}
+			// leaving n downwards, as for a node
+			if n.Prefixes.Covers(octet) {
+				best, bestDepth = n, d
+			}
 			n, d = kid.Target(), kid.Depth()
 
 		default:
@@ -908,36 +909,34 @@ LOOP:
 		}
 	}
 
-	// ---- phase 2: backtrack for the longest prefix match ----
-	for ; d >= 0; d-- {
-		d &= depthMask2 // BCE
-		n = stack[d]
-		if n == nil || n.Prefixes.Len() == 0 {
-			continue
-		}
-
-		// At lastDepth only the prefixes covering the last bits of pfx
-		// qualify: the index of pfx in this stride. Above, pfx covers the
-		// whole octet, so the index of the octet, as in Lookup.
-		var idx uint8
+	// The walk ends in n at depth d, its prefixes are the deepest. At
+	// lastDepth only the prefixes covering the last bits of pfx qualify:
+	// the index of pfx in this stride. Above, pfx covers the whole octet,
+	// so the index of the octet, as in Lookup.
+	var top uint8
+	hit := false
+	if n.Prefixes.Len() != 0 {
+		idx := art.OctetToIdx(octets[d])
 		if d == lastDepth {
 			idx = art.PfxToIdx(octets[d], lastBits)
-		} else {
-			idx = art.OctetToIdx(octets[d])
 		}
-
-		top, hit := n.Prefixes.AndTop(&lpm.LookupTbl[idx])
-		if !hit {
-			continue
-		}
-		val = n.Prefixes.MustGet(top)
-		if withLPM {
-			// the length from depth and index, the address from pfx
-			lpmPfx = netip.PrefixFrom(ip, int(art.PfxBits(d, top))).Masked()
-		}
-		return lpmPfx, val, true
+		top, hit = n.Prefixes.AndTop(&lpm.LookupTbl[idx])
 	}
-	return lpmPfx, val, false
+	if !hit {
+		if best == nil {
+			return lpmPfx, val, false
+		}
+		// best always hits, its octet is covered
+		n, d = best, bestDepth
+		top, _ = n.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
+	}
+
+	val = n.Prefixes.MustGet(top)
+	if withLPM {
+		// the length from depth and index, the address from pfx
+		lpmPfx = netip.PrefixFrom(ip, int(art.PfxBits(d, top))).Masked()
+	}
+	return lpmPfx, val, true
 }
 
 // Supernets returns an iterator over all stored prefixes that cover the
