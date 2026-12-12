@@ -83,7 +83,9 @@ func (w *writer[T]) release(n *Node[T]) {
 // track the leaves it created, so it always takes a new one as well.
 func (w *writer[T]) leafWithValue(l *Leaf[T], val T) *Leaf[T] {
 	if w.persist || w.owned != nil {
-		return &Leaf[T]{Value: val, Prefix: l.Prefix}
+		c := *l
+		c.Value = val
+		return &c
 	}
 	l.Value = val
 	return l
@@ -273,7 +275,7 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 
 		case *Leaf[T]:
 			// Same prefix: just update the value.
-			if kid.Prefix == pfx {
+			if kid.Prefix() == pfx {
 				n.Children.InsertAt(octet, w.leafWithValue(kid, val))
 				return true
 			}
@@ -294,8 +296,8 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 			// This is the decisive difference to BART: BART pushes the leaf
 			// down one level and loops, which builds a chain of nodes for
 			// every common octet. Here the split lands directly at depth k.
-			la := ToU128(kid.Prefix.Addr())
-			k := min(commonOctets(a, la), strideCount, kid.Prefix.Bits()>>3, maxDepth) // k > d
+			la := ToU128(kid.Prefix().Addr())
+			k := min(commonOctets(a, la), strideCount, kid.Prefix().Bits()>>3, maxDepth) // k > d
 			mid := w.newNode()
 			mid.placeLeaf(k, kid, la)
 			n.Children.InsertAt(octet, newEdge(mid, d, k, a))
@@ -435,7 +437,7 @@ func (n *Node[T]) Find(pfx netip.Prefix, f *Found[T]) {
 
 		case *Leaf[T]:
 			// a leaf holds exactly one prefix, it must be pfx
-			if kid.Prefix == pfx {
+			if kid.Prefix() == pfx {
 				f.loc, f.octet = locLeaf, octet
 			}
 			return

@@ -41,9 +41,49 @@ type Skip[T any] struct {
 
 // leaf is a single prefix with its value, stored as far up in the trie as
 // possible. Like a skip it is valid in every slot along its path.
+//
+// The prefix is stored as base and length, not as netip.Prefix: the check
+// in a lookup is then Covers on the octets the lookup already holds, like
+// the check of a jump. No netip.Prefix.Contains (not inlinable, the only
+// real call left in the walk), no zone of the address to strip, and the
+// netip.Addr of the query is dead after AsSlice instead of live over the
+// whole walk. And a leaf holds no pointer, netip.Addr does: 24 instead of
+// 32 bytes for a Lite. Prefix converts back for the other users.
+//
+// Measured in Dec 2026 on the EPYC 9275F: Table.Lookup 2-8% faster warm,
+// 14% more throughput over the whole table. Two earlier replacements of
+// Contains that kept netip.Prefix in the leaf brought nothing: they still
+// had to convert the stored prefix, or kept the address live.
 type Leaf[T any] struct {
-	Value  T
-	Prefix netip.Prefix
+	Value T
+	base  U128  // masked to bits
+	bits  uint8 // the prefix length
+	is4   bool  // for Prefix, the lookups know the IP version anyway
+}
+
+// NewLeaf returns a leaf for the masked prefix pfx.
+func NewLeaf[T any](pfx netip.Prefix, val T) *Leaf[T] {
+	return &Leaf[T]{Value: val, base: ToU128(pfx.Addr()), bits: uint8(pfx.Bits()), is4: pfx.Addr().Is4()} //nolint:gosec // G115: 0..128
+}
+
+// Prefix returns the prefix of the leaf.
+func (l *Leaf[T]) Prefix() netip.Prefix {
+	return netip.PrefixFrom(l.base.addr(l.is4), int(l.bits))
+}
+
+// Bits returns the prefix length of the leaf.
+func (l *Leaf[T]) Bits() int {
+	return int(l.bits)
+}
+
+// Base returns the address of the leaf prefix as U128, for a frozen table.
+func (l *Leaf[T]) Base() U128 {
+	return l.base
+}
+
+// Covers reports whether the prefix of the leaf covers the address a.
+func (l *Leaf[T]) Covers(a U128) bool {
+	return CoversBits(a, l.base, l.bits)
 }
 
 // fringe is a single prefix of length 8(d+1) in a slot of a node at depth d.
@@ -112,7 +152,7 @@ func newLeafOrFringe[T any](d int, pfx netip.Prefix, val T) any {
 	if isFringe(d, pfx.Bits()) {
 		return &Fringe[T]{Value: val}
 	}
-	return &Leaf[T]{Value: val, Prefix: pfx}
+	return NewLeaf(pfx, val)
 }
 
 // placeLeaf puts the existing leaf l into the new and empty node n at depth
@@ -124,7 +164,7 @@ func newLeafOrFringe[T any](d int, pfx netip.Prefix, val T) any {
 // reused, a leaf stores its absolute prefix and is valid in any slot on its
 // path.
 func (n *Node[T]) placeLeaf(d int, l *Leaf[T], la U128) {
-	pfxLen := l.Prefix.Bits()
+	pfxLen := l.Bits()
 	strideCount, modBits := divMod8(pfxLen)
 	switch {
 	case strideCount == d:
@@ -167,7 +207,7 @@ func (n *Node[T]) lastEntry(d int, a U128, is4 bool, pd int) any {
 			// length 8(d+1) would be a fringe in the parent only if the
 			// parent were at depth d, which it isn't. So it becomes a leaf
 			// with the prefix reconstructed from base and slot octet.
-			return &Leaf[T]{Value: kid.Value, Prefix: fringePrefix(base, d, octet, is4)}
+			return NewLeaf(fringePrefix(base, d, octet, is4), kid.Value)
 
 		default:
 			panic("logic error, wrong node type")

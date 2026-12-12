@@ -67,7 +67,7 @@ func equalEntry[T any](a, b any) bool {
 
 	case *Leaf[T]:
 		b, ok := b.(*Leaf[T])
-		return ok && (a == b || a.Prefix == b.Prefix && value.Equal(a.Value, b.Value))
+		return ok && (a == b || a.Prefix() == b.Prefix() && value.Equal(a.Value, b.Value))
 
 	case *Fringe[T]:
 		// the prefix follows from the slot, which is the same
@@ -224,7 +224,7 @@ func overlapsSlot[T any](a, b any, d int, base U128, octet uint8, is4 bool) bool
 		case *Node[T]:
 			return overlapsAt(a, b, d+1, base.withOctet(d, octet).mask(d+1), is4)
 		case *Leaf[T]:
-			return a.overlapsPrefixAt(d+1, b.Prefix)
+			return a.overlapsPrefixAt(d+1, b.Prefix())
 		case *Fringe[T]:
 			return true
 		case *Skip[T]:
@@ -234,13 +234,13 @@ func overlapsSlot[T any](a, b any, d int, base U128, octet uint8, is4 bool) bool
 	case *Leaf[T]:
 		switch b := b.(type) {
 		case *Node[T]:
-			return b.overlapsPrefixAt(d+1, a.Prefix)
+			return b.overlapsPrefixAt(d+1, a.Prefix())
 		case *Leaf[T]:
-			return a.Prefix.Overlaps(b.Prefix)
+			return a.Prefix().Overlaps(b.Prefix())
 		case *Fringe[T]:
 			return true
 		case *Skip[T]:
-			return subtreeOverlapsPrefix(skipSubtree(b), a.Prefix, is4)
+			return subtreeOverlapsPrefix(skipSubtree(b), a.Prefix(), is4)
 		}
 
 	case *Fringe[T]:
@@ -251,7 +251,7 @@ func overlapsSlot[T any](a, b any, d int, base U128, octet uint8, is4 bool) bool
 		case *Node[T]:
 			return overlapsAligned(skipSubtree(a), nodeSubtree(b, d, base, octet), is4)
 		case *Leaf[T]:
-			return subtreeOverlapsPrefix(skipSubtree(a), b.Prefix, is4)
+			return subtreeOverlapsPrefix(skipSubtree(a), b.Prefix(), is4)
 		case *Fringe[T]:
 			return true
 		case *Skip[T]:
@@ -342,7 +342,7 @@ func overlapsAligned[T any](a, b subtree[T], is4 bool) bool {
 			return true
 
 		case *Leaf[T]:
-			return subtreeOverlapsPrefix(b, kid.Prefix, is4)
+			return subtreeOverlapsPrefix(b, kid.Prefix(), is4)
 
 		case *Node[T]:
 			n, d, base = kid, d+1, base.withOctet(d, octet).mask(d+1)

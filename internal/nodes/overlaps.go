@@ -72,7 +72,7 @@ func (n *Node[T]) overlapsPrefixAt(d int, pfx netip.Prefix) bool {
 			return true
 
 		case *Leaf[T]:
-			return kid.Prefix.Overlaps(pfx)
+			return kid.Prefix().Overlaps(pfx)
 
 		case *Skip[T]:
 			if kid.depth <= lastDepth {

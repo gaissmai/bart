@@ -226,13 +226,10 @@ type frozenCold struct {
 // frozenLeaf is a leaf of the table: the complete prefix, a leaf may sit in
 // a slot above the stride it ends in.
 //
-// The prefix is stored as base and length, not as netip.Prefix: the check
-// in the lookup is then the same as for a jump, nodes.CoversBits on the
-// octets, without netip.Prefix.Contains (not inlinable) and without
-// stripping the zone of ip. ip is then not live over the descent, which
-// made the lookups 6% faster, see Table.Contains. And a leaf holds no
-// pointer, netip.Addr does.
-// The IP version is not stored, the lookup knows it; prefix needs it.
+// The prefix is stored as base and length, as in nodes.Leaf, see there:
+// the check in the lookup is nodes.CoversBits on the octets, ip is not
+// live over the descent. That made the frozen lookups 6% faster. The IP
+// version is not stored, the lookup knows it; prefix needs it.
 //
 // The value comes first, as in nodes.Leaf: a zero-size last field gets
 // padding, so that its address does not point past the struct.
@@ -419,8 +416,8 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 			e |= kindLeaf<<kindShift | idx(len(f.leaves))
 			f.leaves = append(f.leaves, frozenLeaf[T]{
 				value: kid.Value,
-				base:  nodes.ToU128(kid.Prefix.Addr()),
-				bits:  uint8(kid.Prefix.Bits()), //nolint:gosec // G115: 0..128
+				base:  kid.Base(),
+				bits:  uint8(kid.Bits()), //nolint:gosec // G115: 0..128
 			})
 		case *nodes.Skip[T]:
 			target := f.freezeNode(kid.Target())

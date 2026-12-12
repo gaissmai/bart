@@ -33,7 +33,9 @@ func (n *Node[T]) Clone(cloneFn func(T) T) *Node[T] {
 			*kidPtr = &Skip[T]{base: kid.base, depth: kid.depth, node: kid.node.Clone(cloneFn)}
 
 		case *Leaf[T]:
-			*kidPtr = &Leaf[T]{Value: cloneValue(kid.Value, cloneFn), Prefix: kid.Prefix}
+			c := *kid
+			c.Value = cloneValue(kid.Value, cloneFn)
+			*kidPtr = &c
 
 		case *Fringe[T]:
 			*kidPtr = &Fringe[T]{Value: cloneValue(kid.Value, cloneFn)}

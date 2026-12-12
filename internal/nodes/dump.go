@@ -212,7 +212,7 @@ func (v nodeView[T]) DumpSlots(yield func(DumpSlot[T]) bool) {
 		case *Skip[T]:
 			s.Kind, s.Node, s.Base, s.Depth = DumpSkip, nodeView[T]{kid.node}, kid.base, kid.depth
 		case *Leaf[T]:
-			s.Kind, s.Leaf, s.Value = DumpLeaf, kid.Prefix, kid.Value
+			s.Kind, s.Leaf, s.Value = DumpLeaf, kid.Prefix(), kid.Value
 		case *Fringe[T]:
 			s.Kind, s.Value = DumpFringe, kid.Value
 		default:

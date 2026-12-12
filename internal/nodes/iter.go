@@ -74,7 +74,7 @@ func (n *Node[T]) allRec(d int, base U128, is4 bool, yield func(netip.Prefix, T)
 		case *Skip[T]:
 			ok = kid.node.allRec(kid.depth, kid.base, is4, yield)
 		case *Leaf[T]:
-			ok = yield(kid.Prefix, kid.Value)
+			ok = yield(kid.Prefix(), kid.Value)
 		case *Fringe[T]:
 			ok = yield(fringePrefix(base, d, octet, is4), kid.Value)
 		default:
@@ -170,7 +170,7 @@ func (n *Node[T]) yieldSlotSorted(d int, base U128, is4 bool, octet uint8, yield
 
 	case *Leaf[T]:
 		// a leaf stores its full prefix
-		return yield(kid.Prefix, kid.Value)
+		return yield(kid.Prefix(), kid.Value)
 
 	case *Fringe[T]:
 		// a fringe stores only the value, the prefix follows from the slot
@@ -235,8 +235,8 @@ LOOP:
 			break LOOP
 
 		case *Leaf[T]:
-			if kid.Prefix.Bits() <= bits && kid.Prefix.Contains(ip) {
-				if !yield(kid.Prefix, kid.Value) {
+			if kid.Prefix().Bits() <= bits && kid.Prefix().Contains(ip) {
+				if !yield(kid.Prefix(), kid.Value) {
 					return
 				}
 			}
@@ -337,8 +337,8 @@ func (n *Node[T]) Subnets(pfx netip.Prefix, yield func(netip.Prefix, T) bool) {
 			return
 
 		case *Leaf[T]:
-			if kid.Prefix.Bits() >= bits && pfx.Contains(kid.Prefix.Addr()) {
-				yield(kid.Prefix, kid.Value)
+			if kid.Prefix().Bits() >= bits && pfx.Contains(kid.Prefix().Addr()) {
+				yield(kid.Prefix(), kid.Value)
 			}
 			return
 

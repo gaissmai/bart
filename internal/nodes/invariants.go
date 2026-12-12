@@ -60,13 +60,13 @@ func (n *Node[T]) CheckInvariants(is4 bool) (prefixes int, err error) {
 				}
 			case *Leaf[T]:
 				prefixes++
-				pfxLen := kid.Prefix.Bits()
-				if kid.Prefix != kid.Prefix.Masked() || kid.Prefix.Addr().Is4() != is4 ||
-					!ToU128(kid.Prefix.Addr()).equalTo(path, d+1) {
-					return fmt.Errorf("leaf %v misplaced below %v at %d", kid.Prefix, where, octet)
+				pfxLen := kid.Prefix().Bits()
+				if kid.Prefix() != kid.Prefix().Masked() || kid.Prefix().Addr().Is4() != is4 ||
+					!ToU128(kid.Prefix().Addr()).equalTo(path, d+1) {
+					return fmt.Errorf("leaf %v misplaced below %v at %d", kid.Prefix(), where, octet)
 				}
 				if isFringe(d, pfxLen) || pfxLen>>3 <= d {
-					return fmt.Errorf("leaf %v at depth %d must be a fringe or a table entry", kid.Prefix, d)
+					return fmt.Errorf("leaf %v at depth %d must be a fringe or a table entry", kid.Prefix(), d)
 				}
 			case *Fringe[T]:
 				prefixes++

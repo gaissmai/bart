@@ -54,7 +54,7 @@ func dump[T any](root *Node[T], is4 bool) string {
 			case *Skip[T]:
 				subs = append(subs, func() { walk(kid.node, kid.depth, kid.base, indent+"  ~") })
 			case *Leaf[T]:
-				fmt.Fprintf(&sb, " leaf=%v", kid.Prefix)
+				fmt.Fprintf(&sb, " leaf=%v", kid.Prefix())
 			case *Fringe[T]:
 				fmt.Fprintf(&sb, " fringe=%v", netip.PrefixFrom(path.addr(is4), (d+1)*8))
 			}
