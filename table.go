@@ -673,6 +673,12 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 			// only real call in the trie walk. An inlined replacement for
 			// the known IP version without zone was measured in Dec 2026:
 			// no gain, IPv6 misses were 2-5% slower (larger hot loop).
+			// So was the check of the frozen table, nodes.CoversBits on the
+			// octets with the base from the stored prefix, which leaves ip
+			// dead after AsSlice: neutral, Lookup about 2% faster, Contains
+			// about 1% slower (EPYC 9275F). In the frozen table it made the
+			// lookups 6% faster, the walk of a Table is dominated by other
+			// costs: the type switch on the slot, the pointer chasing.
 			if len(octets) == 16 {
 				ip = netip.PrefixFrom(ip, 0).Addr()
 			}
