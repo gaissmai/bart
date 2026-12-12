@@ -42,7 +42,7 @@ package bart
 //	cold     []frozenCold   per node: the prefixes, read at most twice per lookup
 //	entries  []uint32       the slot entries of all nodes, see below
 //	values   []T            the values of the prefixes and fringes
-//	leaves   []frozenLeaf   prefix and value of each leaf
+//	leaves   []frozenLeaf   value, base and length of each leaf
 //	skips    []frozenSkip   base, depth and target node of each jump
 //
 // hot and cold are named after hot/cold splitting (Chilimbi, Davidson and
@@ -226,12 +226,25 @@ type frozenCold struct {
 // frozenLeaf is a leaf of the table: the complete prefix, a leaf may sit in
 // a slot above the stride it ends in.
 //
+// The prefix is stored as base and length, not as netip.Prefix: the check
+// in the lookup is then the same as for a jump, nodes.CoversBits on the
+// octets, without netip.Prefix.Contains (not inlinable) and without
+// stripping the zone of ip. ip is then not live over the descent, which
+// made the lookups 6% faster, see Table.Contains. And a leaf holds no
+// pointer, netip.Addr does.
+// The IP version is not stored, the lookup knows it; prefix needs it.
+//
 // The value comes first, as in nodes.Leaf: a zero-size last field gets
-// padding, so that its address does not point past the struct. With the
-// value last a leaf of a LiteFrozen would take 40 bytes instead of 32.
+// padding, so that its address does not point past the struct.
 type frozenLeaf[T any] struct {
-	value  T
-	prefix netip.Prefix
+	value T
+	base  nodes.U128 // masked to bits
+	bits  uint8      // the prefix length
+}
+
+// prefix returns the prefix of the leaf as netip.Prefix.
+func (lf *frozenLeaf[T]) prefix(is4 bool) netip.Prefix {
+	return netip.PrefixFrom(lf.base.Addr(is4), int(lf.bits))
 }
 
 // frozenSkip is a jump of the table to the node at depth with this base.
@@ -404,7 +417,11 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 			f.values = append(f.values, kid.Value)
 		case *nodes.Leaf[T]:
 			e |= kindLeaf<<kindShift | idx(len(f.leaves))
-			f.leaves = append(f.leaves, frozenLeaf[T]{kid.Value, kid.Prefix})
+			f.leaves = append(f.leaves, frozenLeaf[T]{
+				value: kid.Value,
+				base:  nodes.ToU128(kid.Prefix.Addr()),
+				bits:  uint8(kid.Prefix.Bits()), //nolint:gosec // G115: 0..128
+			})
 		case *nodes.Skip[T]:
 			target := f.freezeNode(kid.Target())
 			e |= kindSkip<<kindShift | idx(len(f.skips))
@@ -576,10 +593,7 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 			n, d, fb = e&dirMask, 2, fallback[key]
 		case dirLeaf:
 			lf := &f.leaves[e&dirMask]
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr() // strip the zone, see Table.Lookup
-			}
-			if lf.prefix.Contains(ip) {
+			if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
 				return lf.value, true
 			}
 			return f.fallbackValue(fallback[key])
@@ -640,10 +654,7 @@ LOOP:
 
 		case kindLeaf:
 			lf := &f.leaves[e&idxMask]
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr() // strip the zone
-			}
-			if lf.prefix.Contains(ip) {
+			if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
 				return lf.value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper
@@ -706,10 +717,7 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 			n, d = e&dirMask, 2
 		case dirLeaf:
 			lf := &f.leaves[e&dirMask]
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr() // strip the zone
-			}
-			return lf.prefix.Contains(ip)
+			return nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits)
 		default: // dirSkip
 			sk := &f.skips[e&dirMask]
 			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
@@ -751,10 +759,7 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 
 		case kindLeaf:
 			lf := &f.leaves[e&idxMask]
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr() // strip the zone
-			}
-			return lf.prefix.Contains(ip)
+			return nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits)
 
 		default: // kindSkip
 			sk := &f.skips[e&idxMask]

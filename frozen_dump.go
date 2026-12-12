@@ -62,7 +62,7 @@ func (f *Frozen[T]) dump(w io.Writer, opts frozenDumpOptions[T]) {
 		if x.root == noNode {
 			continue
 		}
-		root := frozenView[T]{f, x.root, opts.notes}
+		root := frozenView[T]{f, x.root, x.is4, opts.notes}
 
 		s := frozenStats(root)
 		fmt.Fprintf(w, "%s  size %d  nodes %d  skips %d  leaves %d  fringes %d\n",
@@ -105,6 +105,7 @@ func (f *Frozen[T]) dumpString() string {
 type frozenView[T any] struct {
 	f     *Frozen[T]
 	n     uint32
+	is4   bool // for the prefix of a leaf, see frozenLeaf
 	notes bool
 }
 
@@ -139,18 +140,18 @@ func (v frozenView[T]) DumpSlots(yield func(nodes.DumpSlot[T]) bool) {
 		}
 		switch e >> kindShift {
 		case kindNode:
-			s.Kind, s.Node = nodes.DumpNode, frozenView[T]{f, i, v.notes}
+			s.Kind, s.Node = nodes.DumpNode, frozenView[T]{f, i, v.is4, v.notes}
 			note("n#%d", i)
 		case kindFringe:
 			s.Kind, s.Value = nodes.DumpFringe, f.values[i]
 			note("v#%d", i)
 		case kindLeaf:
 			lf := &f.leaves[i]
-			s.Kind, s.Leaf, s.Value = nodes.DumpLeaf, lf.prefix, lf.value
+			s.Kind, s.Leaf, s.Value = nodes.DumpLeaf, lf.prefix(v.is4), lf.value
 			note("l#%d", i)
 		default: // kindSkip
 			sk := &f.skips[i]
-			s.Kind, s.Node = nodes.DumpSkip, frozenView[T]{f, sk.node, v.notes}
+			s.Kind, s.Node = nodes.DumpSkip, frozenView[T]{f, sk.node, v.is4, v.notes}
 			s.Base, s.Depth = sk.base, sk.depth
 			note("s#%d n#%d", i, sk.node)
 		}
@@ -231,10 +232,8 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 			ei++
 		}
 	}
-	for i, lf := range f.leaves {
-		fmt.Fprintf(w, "l#%d  %s\n", i, lf.prefix)
-	}
-	// a skip doesn't know its IP version, the root above it does
+	// leaves and skips don't know their IP version, the root above does
+	leafIs4 := make([]bool, len(f.leaves))
 	skipIs4 := make([]bool, len(f.skips))
 	var mark func(n uint32)
 	mark = func(n uint32) {
@@ -243,6 +242,8 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 			switch i := e & idxMask; e >> kindShift {
 			case kindNode:
 				mark(i)
+			case kindLeaf:
+				leafIs4[i] = true
 			case kindSkip:
 				skipIs4[i] = true
 				mark(f.skips[i].node)
@@ -251,6 +252,9 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 	}
 	if f.root4 != noNode {
 		mark(f.root4)
+	}
+	for i := range f.leaves {
+		fmt.Fprintf(w, "l#%d  %s\n", i, f.leaves[i].prefix(leafIs4[i]))
 	}
 	for i, sk := range f.skips {
 		fmt.Fprintf(w, "s#%d  n#%d  %s  depth %d\n",

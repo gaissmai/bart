@@ -68,10 +68,13 @@ func (a U128) addr(is4 bool) netip.Addr {
 }
 
 // masks returns the masks for the leading depth*8 bits.
-// Shifts by >= 64 yield 0 in Go, this makes it branch free.
 func masks(depth int) (hi, lo uint64) {
-	b := uint(depth) * 8 // number of leading one bits, 0..128
+	return masksBits(uint(depth) * 8)
+}
 
+// masksBits returns the masks for the leading b bits, 0..128.
+// Shifts by >= 64 yield 0 in Go, this makes it branch free.
+func masksBits(b uint) (hi, lo uint64) {
 	// hi gets min(b, 64) ones: shift all ones left by the rest. For b = 0
 	// the shift is 64 and gives 0.
 	hi = ^uint64(0) << (64 - min(b, 64))
@@ -88,6 +91,19 @@ func masks(depth int) (hi, lo uint64) {
 func (a U128) mask(depth int) U128 {
 	hi, lo := masks(depth)
 	return U128{hi: a.hi & hi, lo: a.lo & lo}
+}
+
+// CoversBits reports whether a is inside the prefix of the leading bits of
+// base, for a leaf of a frozen table: like netip.Prefix.Contains, without
+// netip.Addr and therefore without its zone.
+func CoversBits(a, base U128, bits uint8) bool {
+	hi, lo := masksBits(uint(bits))
+	return (a.hi^base.hi)&hi|(a.lo^base.lo)&lo == 0
+}
+
+// Addr converts back to netip.Addr, for a frozen table.
+func (a U128) Addr(is4 bool) netip.Addr {
+	return a.addr(is4)
 }
 
 // equalTo reports whether the leading depth*8 bits of a and b are equal.
