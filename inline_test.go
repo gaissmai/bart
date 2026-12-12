@@ -74,11 +74,9 @@ var allowedCalls = map[string]struct {
 //  1. No function calls the small helper packages bitset, sparse, art,
 //     lpm and allot, except the calls in allowedCalls with their reason.
 //  2. The hot functions in hotFuncs call nothing but the runtime (panics,
-//     stack growth), math/bits (the POPCNT fallback for GOAMD64=v1) and
-//     netip.Prefix.Contains for the leaf check of Table (too complex to
-//     inline, the replacements measured brought nothing, see
-//     Table.Contains; the frozen table has none): the whole trie walk is
-//     inlined into them. An indirect call is never allowed there.
+//     stack growth) and math/bits (the POPCNT fallback for GOAMD64=v1):
+//     the whole trie walk is inlined into them, the leaf check too, see
+//     nodes.Leaf. An indirect call is never allowed there.
 func TestInlinedHotPath(t *testing.T) {
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		t.Skipf("the inlining is only verified on amd64 and arm64, not on %s", runtime.GOARCH)
@@ -119,7 +117,7 @@ func TestInlinedHotPath(t *testing.T) {
 	}
 
 	// rule 2
-	allowed := regexp.MustCompile(`^(runtime\.|math/bits\.|net/netip\.Prefix\.Contains$)`)
+	allowed := regexp.MustCompile(`^(runtime\.|math/bits\.)`)
 	for _, hot := range hotFuncs {
 		callees, ok := calls[hot]
 		if !ok {

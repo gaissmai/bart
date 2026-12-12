@@ -94,8 +94,8 @@ func (a U128) mask(depth int) U128 {
 }
 
 // CoversBits reports whether a is inside the prefix of the leading bits of
-// base, for a leaf of a frozen table: like netip.Prefix.Contains, without
-// netip.Addr and therefore without its zone.
+// base, for a leaf: like netip.Prefix.Contains, without netip.Addr and
+// therefore without its zone.
 func CoversBits(a, base U128, bits uint8) bool {
 	hi, lo := masksBits(uint(bits))
 	return (a.hi^base.hi)&hi|(a.lo^base.lo)&lo == 0

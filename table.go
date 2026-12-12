@@ -655,25 +655,10 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 		case *nodes.Leaf[T]:
 			// A leaf is the only entry in its slot, nothing else below.
 			//
-			// netip.Prefix.Contains is false for an address with zone,
-			// strip it. Done here and not in a helper function: that would
-			// not be inlinable. netip.Addr.WithZone("") isn't either,
-			// PrefixFrom drops the zone and is.
-			//
-			// netip.Prefix.Contains itself is not inlined (cost 182), the
-			// only real call in the trie walk. An inlined replacement for
-			// the known IP version without zone was measured in Dec 2026:
-			// no gain, IPv6 misses were 2-5% slower (larger hot loop).
-			// So was the check of the frozen table, nodes.CoversBits on the
-			// octets with the base from the stored prefix, which leaves ip
-			// dead after AsSlice: neutral, Lookup about 2% faster, Contains
-			// about 1% slower (EPYC 9275F). In the frozen table it made the
-			// lookups 6% faster, the walk of a Table is dominated by other
-			// costs: the type switch on the slot, the pointer chasing.
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr()
-			}
-			return kid.Prefix.Contains(ip)
+			// Checked on the octets, like a jump: the leaf stores its
+			// prefix as base and length, no netip.Prefix.Contains (not
+			// inlinable), no zone to strip, ip is dead after AsSlice.
+			return kid.Covers(nodes.OctetsToU128(octets))
 
 		case *nodes.Skip[T]:
 			// The skipped octets must match, otherwise nothing below the
@@ -762,11 +747,8 @@ LOOP:
 			return kid.Value, true
 
 		case *nodes.Leaf[T]:
-			// strip the zone for netip.Prefix.Contains, see Contains
-			if len(octets) == 16 {
-				ip = netip.PrefixFrom(ip, 0).Addr()
-			}
-			if kid.Prefix.Contains(ip) {
+			// on the octets, see Contains
+			if kid.Covers(nodes.OctetsToU128(octets)) {
 				return kid.Value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper
@@ -857,7 +839,7 @@ func (t *Table[T]) lookupPrefixLPM(pfx netip.Prefix, withLPM bool) (lpmPfx netip
 	}
 	pfx = pfx.Masked()
 
-	// a netip.Prefix has no zone, Leaf.Contains below needs no stripping
+	// the octets of pfx, for the descent and the leaf check
 	ip := pfx.Addr()
 	octets := ip.AsSlice()
 	bits := pfx.Bits()
@@ -908,8 +890,8 @@ LOOP:
 			return lpmPfx, kid.Value, true
 
 		case *nodes.Leaf[T]:
-			if kid.Prefix.Bits() <= bits && kid.Prefix.Contains(ip) {
-				return kid.Prefix, kid.Value, true
+			if kid.Bits() <= bits && kid.Covers(nodes.OctetsToU128(octets)) {
+				return kid.Prefix(), kid.Value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper
 			break LOOP
