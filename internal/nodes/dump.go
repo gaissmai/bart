@@ -195,7 +195,7 @@ func dumpRec[T any](w io.Writer, n DumpView[T], d int, base U128, is4 bool, inde
 type nodeView[T any] struct{ n *Node[T] }
 
 func (v nodeView[T]) DumpPrefixes(yield func(DumpPrefix[T]) bool) {
-	for _, idx := range v.n.Prefixes.Bits() {
+	for idx := range v.n.Prefixes.BitSet256.All() {
 		if !yield(DumpPrefix[T]{Idx: idx, Value: v.n.Prefixes.MustGet(idx)}) {
 			return
 		}

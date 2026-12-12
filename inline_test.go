@@ -41,10 +41,11 @@ var allowedCalls = map[string]struct {
 		"write path of AggregatePersist, too large to inline",
 	},
 	"bitset.(*BitSet256).AllEnumerate": {
-		// the iterator closures of sparse.All and AllPtr, in the not
-		// inlined copies of sparse and in Stats, Dump (nodeView.DumpSlots),
-		// Clone and the test helper CheckInvariants
-		regexp.MustCompile(`^sparse\.\(\*Array256\)\.All(Ptr)?\.|\.(statsRec|DumpSlots|Clone|CheckInvariants)\.`),
+		// the iterator closures of sparse.All and AllPtr, also promoted
+		// through nodes.Prefixes, in the not inlined copies of sparse
+		// and in Stats, Dump (nodeView.DumpSlots), Clone and the test
+		// helper CheckInvariants
+		regexp.MustCompile(`^(sparse\.\(\*Array256\)|nodes\.\(\*Prefixes\))\.All(Ptr)?\.|\.(statsRec|DumpSlots|Clone|CheckInvariants)\.`),
 		"range-over-func in sparse.All, only used off the hot path",
 	},
 }
