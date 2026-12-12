@@ -196,10 +196,10 @@
 // That's why this package exports the node fields and the skip accessors.
 //
 // They descend like BART. At a jump they verify the skip base against the
-// address before descending, so every node on the stack is on the path of
-// the address, and fringe and leaf hits may return at once. The
-// backtracking stack is indexed by depth as in BART, depths skipped by a
-// jump simply stay nil.
+// address before descending, so every node passed is on the path of the
+// address, and fringe and leaf hits may return at once. Lookup keeps the
+// deepest node whose prefixes cover the octet of its depth, no stack and
+// no backtracking.
 //
 // # Prefix queries
 //

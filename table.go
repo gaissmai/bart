@@ -23,12 +23,6 @@ const maxDepth2 = 16
 // depthMask2 is used for bounds check elimination of depth indexed arrays.
 const depthMask2 = maxDepth2 - 1
 
-// maxDepth4 and depthMask4: the same for IPv4, 4 octets, see Lookup.
-const (
-	maxDepth4  = 4
-	depthMask4 = maxDepth4 - 1
-)
-
 // Table is an IPv4 and IPv6 routing table with payload T.
 //
 // It is a BART multibit trie with 8-bit strides, leaf and fringe
@@ -706,14 +700,16 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 //
 // Any IPv6 zone identifier is ignored.
 //
-// Phase 1 descends as deep as possible along ip and pushes every node on a
-// stack. A fringe or a matching leaf ends the search at once: it is the only
-// entry in its slot and more specific than every prefix in the nodes above.
-// Phase 2 backtracks through the stack, the deepest prefix table with a
-// covering prefix holds the longest match.
+// One descent along ip, like Contains, without stack and backtracking. A
+// fringe or a matching leaf ends the search at once: it is the only entry
+// in its slot and more specific than every prefix in the nodes above.
+// Otherwise the walk ends in a node: if its prefixes cover the octet, they
+// hold the longest match. If not, best does: the deepest node left on the
+// way down whose prefixes cover the octet of its depth. Each test is one
+// bit, the covered octets of the node, see nodes.Prefixes.
 //
-// Every node on the stack is on the path of ip: jumps are verified before
-// descending. That's what makes the early returns in phase 1 correct.
+// Every node passed is on the path of ip: jumps are verified before
+// descending. That's what makes the early returns correct.
 //
 // The traversal is written here and not as method of the root node, see
 // Contains.
@@ -729,110 +725,62 @@ func (t *Table[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 		return val, false // invalid ip or empty table
 	}
 
-	// IPv6 and IPv4 have each their own copy of the walk, only for the
-	// size of the stack: it is zeroed on every call, 4 nodes for IPv4
-	// instead of 16. Not a helper function per version: it would not be
-	// inlined, and a call costs about as much as the zeroing. The comments
-	// in the IPv6 walk hold for both.
-	if len(octets) == 16 {
-		// Stack indexed by depth as in the former table without path
-		// compression. Depths skipped by a jump simply stay nil and are
-		// ignored when backtracking.
-		var stack [maxDepth2]*nodes.Node[T]
+	// best and the octet of its depth, not the bitset of the intersection:
+	// 32 bytes, four more registers live over the loop. The intersection is
+	// computed again at the end, once.
+	var best *nodes.Node[T]
+	var bestOctet uint8
 
-		// ---- phase 1: descend ----
-		d := 0
-	LOOP6:
-		for {
-			d &= depthMask2 // BCE
-			stack[d] = n
-
-			anyKid, found := n.Children.Get(octets[d])
-			if !found {
-				break
-			}
-
-			switch kid := anyKid.(type) {
-			case *nodes.Node[T]:
-				n, d = kid, d+1
-
-			case *nodes.Fringe[T]:
-				return kid.Value, true
-
-			case *nodes.Leaf[T]:
-				// strip the zone for netip.Prefix.Contains, see Contains
-				ip = netip.PrefixFrom(ip, 0).Addr()
-				if kid.Prefix.Contains(ip) {
-					return kid.Value, true
-				}
-				// the leaf is the only entry in this slot, nothing deeper
-				break LOOP6
-
-			case *nodes.Skip[T]:
-				// Converted on each jump, not cached in a variable live
-				// over the whole loop: jumps are rare, a cache costs
-				// registers. Converted from the octets we already hold,
-				// this saves the copy of netip.Addr.As4/As16.
-				if !kid.Covers(nodes.OctetsToU128(octets)) {
-					// ip is not below the jump target, nothing deeper
-					break LOOP6
-				}
-				n, d = kid.Target(), kid.Depth()
-
-			default:
-				panic("logic error, wrong node type")
-			}
-		}
-
-		// ---- phase 2: backtrack for the longest prefix match ----
-		for ; d >= 0; d-- {
-			d &= depthMask2 // BCE
-			n = stack[d]
-			if n == nil || n.Prefixes.Len() == 0 {
-				continue
-			}
-			// As in Contains, LookupTbl gives all table prefixes that
-			// cover the octet. In the ART tree a longer prefix has a
-			// higher index, so the highest index in the intersection with
-			// the stored prefixes (AndTop) is the longest match in this
-			// stride.
-			if top, hit := n.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
-				return n.Prefixes.MustGet(top), true
-			}
-		}
-		return val, false
-	}
-
-	// ---- IPv4: the same walk with a stack of 4 nodes ----
-	var stack [maxDepth4]*nodes.Node[T]
+	// Only a node that is left downwards is tested on the way, after the
+	// slot: the load of the next node can then run beside it. The node
+	// where the walk ends is tested after the loop, and a fringe or a
+	// matching leaf needs no test of their node at all, they are deeper.
+	// Measured in Dec 2026 on the EPYC 9275F: a test of every node at the
+	// top of the loop made the IPv6 misses 12-33% slower, with Overlaps
+	// as well as with the covered bit; the walk over the whole table lost
+	// up to 37% throughput with Overlaps.
 	d := 0
-LOOP4:
+LOOP:
 	for {
-		d &= depthMask4 // BCE
-		stack[d] = n
+		octet := octets[d]
 
-		anyKid, found := n.Children.Get(octets[d])
+		anyKid, found := n.Children.Get(octet)
 		if !found {
 			break
 		}
 
 		switch kid := anyKid.(type) {
 		case *nodes.Node[T]:
+			// a prefix of n covering the octet? one bit test, the covered
+			// octets of the node, see nodes.Prefixes
+			if n.Prefixes.Covers(octet) {
+				best, bestOctet = n, octet
+			}
 			n, d = kid, d+1
 
 		case *nodes.Fringe[T]:
 			return kid.Value, true
 
 		case *nodes.Leaf[T]:
-			// IPv4 has no zone
+			// strip the zone for netip.Prefix.Contains, see Contains
+			if len(octets) == 16 {
+				ip = netip.PrefixFrom(ip, 0).Addr()
+			}
 			if kid.Prefix.Contains(ip) {
 				return kid.Value, true
 			}
-			break LOOP4
+			// the leaf is the only entry in this slot, nothing deeper
+			break LOOP
 
 		case *nodes.Skip[T]:
+			// see Contains
 			if !kid.Covers(nodes.OctetsToU128(octets)) {
-				break LOOP4
+				// ip is not below the jump target, nothing deeper
+				break LOOP
+			}
+			// leaving n downwards, as for a node
+			if n.Prefixes.Covers(octet) {
+				best, bestOctet = n, octet
 			}
 			n, d = kid.Target(), kid.Depth()
 
@@ -841,17 +789,22 @@ LOOP4:
 		}
 	}
 
-	for ; d >= 0; d-- {
-		d &= depthMask4 // BCE
-		n = stack[d]
-		if n == nil || n.Prefixes.Len() == 0 {
-			continue
-		}
-		if top, hit := n.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
-			return n.Prefixes.MustGet(top), true
-		}
+	// The walk ends in n: its prefixes are the deepest, a hit there is the
+	// longest match. octets[d] again, not the octet of the loop: one
+	// variable less live over the loop.
+	//
+	// In the ART tree a longer prefix has a higher index, so the highest
+	// index in the intersection (AndTop) is the longest match of a node.
+	// It always hits, the octet is covered.
+	if octet := octets[d]; n.Prefixes.Covers(octet) {
+		top, _ := n.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)])
+		return n.Prefixes.MustGet(top), true
 	}
-	return val, false
+	if best == nil {
+		return val, false
+	}
+	top, _ := best.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(bestOctet)])
+	return best.Prefixes.MustGet(top), true
 }
 
 // LookupPrefix searches the table for the longest stored prefix that
