@@ -607,8 +607,8 @@ func (t *Table[T]) sizeAdd(is4 bool, delta int) {
 //
 // Any IPv6 zone identifier is ignored.
 //
-// Like Lookup, but any match will do, so no backtracking is needed: the
-// first node with a covering prefix, or a fringe or matching leaf, decides.
+// Like Lookup, but any match will do, so the descent ends at the first node
+// with a covering prefix, or a fringe or matching leaf.
 //
 // The traversal is written here and not as method of the root node: that
 // would cost a second, not inlinable function call per query.
@@ -632,19 +632,16 @@ func (t *Table[T]) Contains(ip netip.Addr) bool {
 		return false // invalid ip or empty table
 	}
 
-	// No mask d &= depthMask2 as in Lookup: there it removes the bounds
-	// check on the stack array, here is none. octets has 4 or 16 bytes,
-	// the check of octets[d] stays either way (-d=ssa/check_bce).
+	// No mask d &= depthMask2: there is no depth indexed array here.
+	// octets has 4 or 16 bytes, the bounds check of octets[d] stays either
+	// way (-d=ssa/check_bce).
 	d := 0
 	for {
 		octet := octets[d]
 
-		// Any prefix in this stride that covers the octet? OctetToIdx is
-		// the index of the /7 that contains the octet, the most specific
-		// prefix a table can hold. LookupTbl[idx] is the bitset of idx and
-		// all its ancestors, i.e. all table prefixes that cover the octet;
-		// any overlap with the stored prefixes is a match.
-		if n.Prefixes.Len() != 0 && n.Prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)]) {
+		// Any prefix in this stride that covers the octet? One bit test,
+		// the covered octets of the node, see nodes.Prefixes.
+		if n.Prefixes.Covers(octet) {
 			return true
 		}
 

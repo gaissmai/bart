@@ -36,6 +36,9 @@ func (n *Node[T]) CheckInvariants(is4 bool) (prefixes int, err error) {
 			return fmt.Errorf("node %v has %d entries, invariant needs >= 2", where, n.entries())
 		}
 		prefixes += n.Prefixes.Len()
+		if n.Prefixes.covered != coveredOf(&n.Prefixes.BitSet256) {
+			return fmt.Errorf("node %v: covered octets differ from its prefixes", where)
+		}
 
 		for octet, anyKid := range n.Children.All() {
 			path := base.withOctet(d, octet)

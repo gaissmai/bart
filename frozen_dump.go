@@ -111,7 +111,7 @@ type frozenView[T any] struct {
 
 func (v frozenView[T]) DumpPrefixes(yield func(nodes.DumpPrefix[T]) bool) {
 	c := &v.f.cold[v.n]
-	for _, idx := range c.prefixes.Bits() {
+	for idx := range c.prefixes.All() {
 		vi := c.at(idx)
 		p := nodes.DumpPrefix[T]{Idx: idx, Value: v.f.values[vi]}
 		if v.notes {
@@ -206,7 +206,7 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 		}
 		fmt.Fprintf(w, "n#%d  slots %v  slotIdx %v  npfx %d  prefixes %v  pfxIdx %v%s\n",
 			n, h.slots.Bits(), h.slotIdx, h.npfx, c.prefixes.Bits(), c.pfxIdx, root)
-		for _, idx := range c.prefixes.Bits() {
+		for idx := range c.prefixes.All() {
 			fmt.Fprintf(w, "      prefix %d  v#%d\n", idx, c.at(idx))
 		}
 		// the run of the node is contiguous, from slotIdx[0] on
