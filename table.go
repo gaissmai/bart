@@ -888,7 +888,10 @@ LOOP:
 
 		case *nodes.Leaf[T]:
 			if kid.Bits() <= bits && kid.Covers(nodes.OctetsToU128(octets)) {
-				return kid.Prefix(), kid.Value, true
+				if withLPM {
+					lpmPfx = kid.Prefix()
+				}
+				return lpmPfx, kid.Value, true
 			}
 			// the leaf is the only entry in this slot, nothing deeper
 			break LOOP
