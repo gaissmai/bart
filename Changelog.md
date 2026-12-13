@@ -11,9 +11,8 @@
   much faster on long paths; persistent updates allocate much less.
 - `bart.Lite` is a thin wrapper around `Table[struct{}]` now: the same trie
   with internal path compression, an API without values. On real tables it
-  needs about 3% more memory and `Contains` is a few percent slower; on long
-  common paths, e.g. IPv6 host routes, it needs up to 7x less memory and is
-  much faster.
+  needs somewhat more memory than before; on long common paths, e.g. IPv6
+  host routes, it needs much less memory and is much faster.
 - `AllSorted`, `Subnets` and `Fprint` order the prefixes of a node with a
   precomputed rank table instead of sorting, about 30% faster.
 - `All` and `Equal` read the items of a node directly instead of looking up
@@ -23,7 +22,18 @@
 - All tables now use a rank cache in the sparse arrays of their nodes, so that
   finding a child or a prefix in a node needs one popcount instead of four.
   This replaces the per-node cache of `bart.Fast`.
-- Each trie node grows by up to 16 bytes.
+- `Lookup`, `LookupPrefix` and `LookupPrefixLPM` walk down the trie once,
+  without a stack of the nodes passed and without walking back. Each node
+  keeps a bitset of the octets its prefixes cover, so a node on the way is
+  asked with one bit whether it holds a match; only the deepest such node
+  is remembered, and its prefixes give the longest match at the end.
+  `Contains` asks the same bit. Faster, most of all for addresses without
+  a match and on long IPv6 paths.
+- A leaf stores its prefix as address bits and length instead of a
+  `netip.Prefix`: no pointer in the leaf, fewer bytes, and a lookup
+  compares it with the octets of the address it already holds.
+- A trie node is 160 bytes instead of 112: the rank cache in each of its
+  two sparse arrays and the bitset of the covered octets.
 - `Equal` and `AggregatePersist` decide on the type `T` whether values are
   compared with an `Equal(T) bool` method or with `==`, as `Clone` does,
   not on the dynamic type of each stored value. For an interface type
@@ -112,32 +122,38 @@
   lookups with only `Lookup` and `Contains`: the trie compiled into flat
   arrays without pointers, with direct pointing over the first 16 bits for
   an IP version with at least 1,024 prefixes, and a bit in each slot
-  entry that tells whether the node holds a match, so a lookup needs no
-  backtracking. On a full Internet table a lookup is 35-40% faster for
-  IPv4 and 23-33% for IPv6, and the copy needs half the memory for IPv4,
-  two thirds for IPv6; freezing the full IPv4 table takes about 50 ms with
+  entry that tells whether the node holds a match. On a full Internet
+  table a lookup is about 30% faster than in the `Table` for IPv4
+  addresses that match, about as fast for IPv4 addresses that miss, which
+  rarely get past the top of the trie, and 20-30% faster for IPv6; over
+  the whole table, out of the caches, it is almost twice as fast. The
+  copy needs half the memory for IPv4, two thirds for IPv6; freezing the full IPv4 table takes about 50 ms with
   pointer values. Meant for large tables read much more often than they
   change: freeze a snapshot and publish it with an `atomic.Pointer`.
   `Frozen.Contains` stops at the first match.
 - `Lite.Freeze` returns a `bart.LiteFrozen` with only `Contains`, the same
-  for ACLs: on a full table about 25% faster than `Lite.Contains` for
-  IPv4 and 16% for IPv6, with a third of the memory for IPv4; freezing
+  for ACLs: on a full table 9-26% faster than `Lite.Contains` for IPv4 and
+  about 20% for IPv6, with a third of the memory for IPv4; freezing
   the full IPv4 table takes about 14 ms.
 
 ### Tests and benchmarks
 
 Internal, no public API is affected.
 
-- Five fuzz targets check against a simple reference table:
+- Six fuzz targets check against a simple reference table:
   `FuzzTableOps` (sequences of in-place and persistent updates,
   transactions and clones; every older version must stay unchanged),
-  `FuzzTableQueries`, `FuzzTableUnion`, `FuzzLiteAggregate` and
-  `FuzzTableAggregate`. `go test`
+  `FuzzTableQueries`, `FuzzTableUnion`, `FuzzTableDifference`,
+  `FuzzLiteAggregate` and `FuzzTableAggregate`. `go test`
   runs their seed inputs, fuzzing is started by hand, see `fuzz_test.go`.
+  `FuzzFrozen` compares a frozen copy with its table.
 - `BenchmarkCacheSweep` and `BenchmarkCacheSweepSize` show the effect of
   the CPU caches: the Tier-1 table with growing probe sets, and synthetic
   IPv6 tables up to 300 MiB, both as throughput and as latency.
 - `BenchmarkTxn`: the batch `sorted` is called `neighbors` now.
+- `TestInlinedHotPath` checks in the assembly that `Lookup` and `Contains`
+  of `Table` and `Frozen` call nothing but the runtime: the whole walk is
+  inlined.
 
 ### Deprecated
 
