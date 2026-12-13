@@ -125,8 +125,7 @@ func TestInlinedHotPath(t *testing.T) {
 			continue
 		}
 		for _, callee := range callees {
-			// the call of itself is the restart after the stack has grown
-			if !allowed.MatchString(callee) && callee != hot {
+			if !allowed.MatchString(callee) {
 				t.Errorf("%s calls %s, it should be inlined", hot, callee)
 			}
 		}
@@ -143,6 +142,12 @@ func TestParseCalls(t *testing.T) {
 		"\t0x0020 00032 (table.go:2)\tCALL\tCX",
 		"\t0x0030 00048 (table.go:3)\tCALL\t(R2)",
 		"\tTEXT\tgithub.com/gaissmai/bart.(*Lite).Insert(SB), ABIInternal, $0-0",
+		// the wrapper forwards to the shape body: not recorded
+		"\tTEXT\tgithub.com/gaissmai/bart.(*Table[int]).Contains(SB), DUPOK|WRAPPER|ABIInternal, $48-32",
+		"\t0x0040 00064 (table.go:4)\tCALL\tgithub.com/gaissmai/bart.(*Table[go.shape.int]).Contains(SB)",
+		// the shape body calls itself: recorded, a real recursion
+		"\tTEXT\tgithub.com/gaissmai/bart.(*Frozen[go.shape.int]).Lookup(SB), DUPOK|ABIInternal, $40-48",
+		"\t0x0050 00080 (frozen.go:5)\tCALL\tgithub.com/gaissmai/bart.(*Frozen[go.shape.int]).Lookup(SB)",
 	}, "\n")
 	calls := parseCalls(asm)
 	want := []string{"sparse.(*Array256).InsertAt", "indirect CX", "indirect (R2)"}
@@ -152,6 +157,12 @@ func TestParseCalls(t *testing.T) {
 	if got, ok := calls["bart.(*Lite).Insert"]; !ok || len(got) != 0 {
 		t.Errorf("Insert calls %q, %v, want none, true", got, ok)
 	}
+	if got, ok := calls["bart.(*Table).Contains"]; !ok || len(got) != 0 {
+		t.Errorf("the wrapper of Contains calls %q, %v, want none, true", got, ok)
+	}
+	if got := calls["bart.(*Frozen).Lookup"]; !slices.Equal(got, []string{"bart.(*Frozen).Lookup"}) {
+		t.Errorf("Frozen.Lookup calls %q, want itself", got)
+	}
 }
 
 // parseCalls maps every function of the assembly to the functions it
@@ -160,17 +171,18 @@ func TestParseCalls(t *testing.T) {
 // call is recorded as "indirect" and its operand, e.g. "indirect CX" on
 // amd64 or "indirect (R2)" on arm64.
 func parseCalls(asm string) map[string][]string {
-	text := regexp.MustCompile(`\tTEXT\t(.*?)\(SB\)`)
+	text := regexp.MustCompile(`\tTEXT\t(.*?)\(SB\)(.*)`)
 	call := regexp.MustCompile(`\tCALL\t(.*?)\(SB\)`) // symbols may contain spaces
 	indirect := regexp.MustCompile(`\tCALL\t(\S+)`)
 
 	calls := map[string][]string{}
-	caller := ""
+	caller, wrapper := "", false
 	for line := range strings.SplitSeq(asm, "\n") {
 		if m := text.FindStringSubmatch(line); m != nil {
 			// generic functions appear once per shape, with the same short
 			// name: collect the calls of all instances
 			caller = shortName(m[1])
+			wrapper = strings.Contains(m[2], "WRAPPER")
 			if _, ok := calls[caller]; !ok {
 				calls[caller] = nil
 			}
@@ -180,7 +192,15 @@ func parseCalls(asm string) map[string][]string {
 			continue
 		}
 		if m := call.FindStringSubmatch(line); m != nil {
-			calls[caller] = append(calls[caller], shortName(m[1]))
+			callee := shortName(m[1])
+			// A compiler-generated wrapper, e.g. (*Table[int]).Lookup,
+			// forwards to the shape body (*Table[go.shape.int]).Lookup,
+			// both have the same short name. That call is not recorded;
+			// a call of itself from anywhere else is, a real recursion.
+			if wrapper && callee == caller {
+				continue
+			}
+			calls[caller] = append(calls[caller], callee)
 		} else if m := indirect.FindStringSubmatch(line); m != nil {
 			calls[caller] = append(calls[caller], "indirect "+m[1])
 		}
