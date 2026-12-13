@@ -123,11 +123,11 @@ pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
                 │    Table     │               Frozen                │
                 │    sec/op    │   sec/op     vs base                │
-Lookup v4 match   13.740n ± 2%   8.743n ± 2%  -36.37% (p=0.000 n=10)
-Lookup v4 miss    13.335n ± 2%   7.941n ± 1%  -40.45% (p=0.000 n=10)
-Lookup v6 match    25.16n ± 1%   19.29n ± 1%  -23.35% (p=0.000 n=10)
-Lookup v6 miss     18.66n ± 1%   12.58n ± 1%  -32.56% (p=0.000 n=10)
-geomean            17.13n        11.39n       -33.47%
+Lookup v4 match   11.955n ± 1%   8.162n ± 1%  -31.73% (p=0.000 n=10)
+Lookup v4 miss     7.547n ± 1%   7.417n ± 1%   -1.74% (p=0.000 n=10)
+Lookup v6 match    23.20n ± 1%   18.23n ± 0%  -21.38% (p=0.000 n=10)
+Lookup v6 miss     17.14n ± 1%   11.79n ± 1%  -31.21% (p=0.000 n=10)
+geomean            13.76n        10.68n       -22.39%
 ```
 
 The same for ACLs, `Lite.Contains` against the frozen copy of `Lite.Freeze`:
@@ -139,21 +139,21 @@ goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-                  │     Lite     │             LiteFrozen              │
-                  │    sec/op    │   sec/op     vs base                │
-Contains v4 match    9.147n ± 1%   6.892n ± 2%  -24.65% (p=0.000 n=10)
-Contains v4 miss    10.020n ± 1%   7.611n ± 2%  -24.04% (p=0.000 n=10)
-Contains v6 match    15.73n ± 1%   13.19n ± 1%  -16.12% (p=0.000 n=10)
-Contains v6 miss     14.13n ± 2%   11.79n ± 1%  -16.53% (p=0.000 n=10)
-geomean              11.95n        9.505n       -20.44%
+                  │    Lite     │             LiteFrozen              │
+                  │   sec/op    │   sec/op     vs base                │
+Contains v4 match   7.839n ± 1%   5.780n ± 1%  -26.27% (p=0.000 n=10)
+Contains v4 miss    7.319n ± 1%   6.688n ± 1%   -8.62% (p=0.000 n=10)
+Contains v6 match   15.04n ± 1%   12.35n ± 4%  -17.86% (p=0.000 n=10)
+Contains v6 miss    14.18n ± 1%   11.21n ± 1%  -20.91% (p=0.000 n=10)
+geomean             10.52n        8.554n       -18.66%
 ```
 
 The frozen copies also need less memory, in bytes per prefix of the same table (`go test -run='^$' -bench='^BenchmarkMem$/^data=tier1-[46]$/'`):
 
 |      | Table | Frozen | Lite | LiteFrozen |
 |------|------:|-------:|-----:|-----------:|
-| IPv4 |  27.8 |   13.9 | 18.6 |        5.9 |
-| IPv6 |  45.9 |   30.7 | 36.7 |       23.1 |
+| IPv4 |  28.6 |   13.9 | 19.4 |        5.9 |
+| IPv6 |  49.4 |   30.3 | 40.6 |       22.2 |
 
 The table holds 1,079,475 IPv4 and 263,049 IPv6 prefixes, a snapshot of [bgp.tools](https://bgp.tools), see [Credit](#credit).
 
