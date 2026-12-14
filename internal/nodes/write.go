@@ -192,14 +192,14 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 	// Loop invariant: n is a writable node at depth d on the path of pfx,
 	// d <= strideCount.
 	for {
+		octet := a.octet(d)
 		// pfx ends in the stride of this node: it belongs into the prefix
 		// table. InsertAt reports whether the index was already set.
 		if d == strideCount {
-			return n.Prefixes.InsertAt(art.PfxToIdx(a.octet(d), modBits), val)
+			return n.Prefixes.InsertAt(art.PfxToIdx(octet, modBits), val)
 		}
 
 		// pfx ends deeper. Look at the slot of the next octet on its path.
-		octet := a.octet(d)
 		anyKid, ok := n.Children.Get(octet)
 
 		// Free slot: store pfx right here, as fringe or leaf. This is the
@@ -397,12 +397,13 @@ func (n *Node[T]) Find(pfx netip.Prefix, f *Found[T]) {
 
 	d := 0
 	for {
+		octet := f.a.octet(d)
 		// on return, n at depth d is where pfx is or would be inserted
 		f.node, f.depth = n, d
 
 		// pfx ends in the stride of this node: only the prefix table
 		if d == strideCount {
-			f.idx = art.PfxToIdx(f.a.octet(d), modBits)
+			f.idx = art.PfxToIdx(octet, modBits)
 			if n.Prefixes.Test(f.idx) {
 				f.loc = locTable
 			}
@@ -410,7 +411,6 @@ func (n *Node[T]) Find(pfx netip.Prefix, f *Found[T]) {
 		}
 
 		// pfx ends deeper: follow the slot of the next octet
-		octet := f.a.octet(d)
 		anyKid, ok := n.Children.Get(octet)
 		if !ok {
 			return // free slot, not in the trie
