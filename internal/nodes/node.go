@@ -165,14 +165,15 @@ func newLeafOrFringe[T any](d int, pfx netip.Prefix, val T) any {
 // path.
 func (n *Node[T]) placeLeaf(d int, l *Leaf[T], la U128) {
 	pfxLen := l.Bits()
+	octet := la.octet(d)
 	strideCount, modBits := divMod8(pfxLen)
 	switch {
 	case strideCount == d:
-		n.Prefixes.InsertAt(art.PfxToIdx(la.octet(d), modBits), l.Value)
+		n.Prefixes.InsertAt(art.PfxToIdx(octet, modBits), l.Value)
 	case isFringe(d, pfxLen):
-		n.Children.InsertAt(la.octet(d), &Fringe[T]{Value: l.Value})
+		n.Children.InsertAt(octet, &Fringe[T]{Value: l.Value})
 	default:
-		n.Children.InsertAt(la.octet(d), l)
+		n.Children.InsertAt(octet, l)
 	}
 }
 
