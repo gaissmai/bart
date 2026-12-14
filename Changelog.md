@@ -40,8 +40,9 @@
   `T`, e.g. `Table[any]`, it is always `==` now.
 - In place updates (`Insert`, `Delete`, `Modify`, `Union`,
   `Difference`) of a `Table` or `Lite` that was copied by value panic
-  now, instead of silently changing the nodes of the original too. A `Txn` panics on any use of a copy. See
-  "Copies" in the documentation of `Table` and `Txn`.
+  now, instead of silently changing the nodes of the original too.
+  A `Txn` panics on any use of a copy. See "Copies" in the documentation
+  of `Table` and `Txn`.
 - An update of the table or transaction from inside a `Modify` callback
   (`Insert`, `Delete`, `Modify`, `Union`, `Difference`, and `Commit` for
   a `Txn`)
@@ -110,7 +111,7 @@
   published with an `atomic.Pointer`.
 - `bart.Op` with `OpKeep`, `OpStore` and `OpDelete` for the `Modify`
   callbacks.
-- `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`, and `Lite.String`.
+- `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`.
 - `Table.AggregatePersist`: aggregation with values. A prefix whose nearest
   covering prefix has the same value is removed, two siblings with the same
   value are merged into their parent; every address keeps its lookup, up
@@ -127,10 +128,10 @@
   addresses that match, about as fast for IPv4 addresses that miss, which
   rarely get past the top of the trie, and 20-30% faster for IPv6; over
   the whole table, out of the caches, it is almost twice as fast. The
-  copy needs half the memory for IPv4, two thirds for IPv6; freezing the full IPv4 table takes about 50 ms with
-  pointer values. Meant for large tables read much more often than they
-  change: freeze a snapshot and publish it with an `atomic.Pointer`.
-  `Frozen.Contains` stops at the first match.
+  copy needs half the memory for IPv4, two thirds for IPv6; freezing the
+  full IPv4 table takes about 50 ms with pointer values. Meant for large
+  tables read much more often than they change: freeze a snapshot and
+  publish it with an `atomic.Pointer`. `Frozen.Contains` stops at the first match.
 - `Lite.Freeze` returns a `bart.LiteFrozen` with only `Contains`, the same
   for ACLs: on a full table 9-26% faster than `Lite.Contains` for IPv4 and
   about 20% for IPv6, with a third of the memory for IPv4; freezing
