@@ -212,7 +212,7 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 		// the run of the node is contiguous, from slotIdx[0] on
 		ei := h.slotIdx[0]
 		for octet := range h.slots.All() {
-			e, _ := f.slot(uint32(n), octet) //nolint:gosec // G115: n < len(f.hot) <= dirMask
+			e, _ := f.slot(uint32(n), octet)
 			i := e & idxMask
 			var what string
 			switch e >> kindShift {
