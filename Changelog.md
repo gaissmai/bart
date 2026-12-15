@@ -19,6 +19,9 @@
   each one by its index, and `All` passes the yield of the caller straight
   to the walk: `All` about 17% faster for `Table` and 15% for `Lite`, `Equal`
   about 15% faster, still without allocations.
+- bart no longer imports `unsafe` outside of tests: the dump helpers of
+  `Frozen` moved into a test file, and a test keeps `unsafe` out (Brad
+  Fitzpatrick).
 - All tables now use a rank cache in the sparse arrays of their nodes, so that
   finding a child or a prefix in a node needs one popcount instead of four.
   This replaces the per-node cache of `bart.Fast`.
@@ -111,7 +114,7 @@
   published with an `atomic.Pointer`.
 - `bart.Op` with `OpKeep`, `OpStore` and `OpDelete` for the `Modify`
   callbacks.
-- `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`.
+- `Lite.Txn` (`bart.LiteTxn`): transactions for `Lite`, and `Lite.String`.
 - `Table.AggregatePersist`: aggregation with values. A prefix whose nearest
   covering prefix has the same value is removed, two siblings with the same
   value are merged into their parent; every address keeps its lookup, up
@@ -119,19 +122,21 @@
   symmetric and transitive. Use it e.g. to build a compact forwarding table
   from a routing table with few next hops. `Lite.AggregatePersist` is the
   same without values.
-- `Table.Freeze` returns a `bart.Frozen`, an immutable copy for fast
-  lookups with only `Lookup` and `Contains`: the trie compiled into flat
-  arrays without pointers, with direct pointing over the first 16 bits for
-  an IP version with at least 1,024 prefixes, and a bit in each slot
-  entry that tells whether the node holds a match. On a full Internet
-  table a lookup is about 30% faster than in the `Table` for IPv4
-  addresses that match, about as fast for IPv4 addresses that miss, which
-  rarely get past the top of the trie, and 20-30% faster for IPv6; over
-  the whole table, out of the caches, it is almost twice as fast. The
-  copy needs half the memory for IPv4, two thirds for IPv6; freezing the
-  full IPv4 table takes about 50 ms with pointer values. Meant for large
-  tables read much more often than they change: freeze a snapshot and
-  publish it with an `atomic.Pointer`. `Frozen.Contains` stops at the first match.
+- `Table.Freeze` returns a `bart.Frozen`, an immutable copy for fast lookups
+  with only `Lookup` and `Contains`: the trie compiled into flat arrays
+  without pointers, with direct pointing over the first 16 bits for an IP
+  version with at least 1,024 prefixes, and a bit in each slot entry that
+  tells whether the node holds a match. On a full Internet table a lookup is
+  about 30% faster than in the `Table` for IPv4 addresses that match, about
+  as fast for IPv4 addresses that miss, which rarely get past the top of the
+  trie, and 20-30% faster for IPv6; over the whole table, out of the caches,
+  it is almost twice as fast. The copy needs half the memory for IPv4, two
+  thirds for IPv6; freezing the full IPv4 table takes about 50 ms with
+  pointer values. The direct pointing costs a fixed 512 KiB per IP version:
+  for a table of a few thousand prefixes most of the copy, for a full table
+  about 5%; lookups are faster with it at every size. Meant for large tables
+  read much more often than they change: freeze a snapshot and publish it
+  with an `atomic.Pointer`. `Frozen.Contains` stops at the first match.
 - `Lite.Freeze` returns a `bart.LiteFrozen` with only `Contains`, the same
   for ACLs: on a full table 9-26% faster than `Lite.Contains` for IPv4 and
   about 20% for IPv6, with a third of the memory for IPv4; freezing
@@ -159,7 +164,8 @@ Internal, no public API is affected.
 ### Deprecated
 
 - `bart.Fast` is deprecated and now a generic type alias for `bart.Table`.
-  Normally, existing code keeps compiling. The alias will be removed in a future release.
+  Normally, existing code keeps compiling. The alias will be removed in a
+  future release.
   With Go 1.26 or later, `go fix ./...` replaces `bart.Fast` with `bart.Table`
   automatically, see the README section "Deprecated: `bart.Fast`".
 
