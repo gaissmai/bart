@@ -1,3 +1,18 @@
+## [Unreleased]
+
+### Tests and benchmarks
+
+- The lookup benchmarks draw their probes in a random order. They ran
+  over the same 1,024 probes in the same order, the branch predictor
+  learned the lookups by heart, and the numbers measured it more than the
+  table. The numbers in the README are new.
+- Correction to 0.31.0: a lookup in a frozen copy is hardly faster than in
+  the `Table` while the lookups stay in the caches, a few percent, not
+  about 30% for IPv4 hits; `LiteFrozen.Contains` about 5% faster than
+  `Lite.Contains`, not 9-26%. Over the whole table, out of the caches, it
+  is about 45% faster, with half the memory for IPv4. Direct pointing is
+  faster at every size, by a quarter to a third.
+
 ## [0.31.0] - 2026-12-15
 
 ### Changed

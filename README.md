@@ -26,7 +26,7 @@ BART offers two table variants for different use cases, and a frozen copy of eac
 - **`bart.Lite`**: a payload-free variant for ACLs and other prefix sets, a thin wrapper around `Table[struct{}]`.
 - **`bart.Frozen[T]`** and **`bart.LiteFrozen`**: optional immutable copies made by `Table.Freeze` and `Lite.Freeze`, faster and smaller: `Frozen[T]` has only `Lookup` and `Contains`, `LiteFrozen` only `Contains`. Worth it for large tables that are read far more often than they change, e.g. a forwarding table (FIB) frozen from the routing table (RIB) after a batch of updates.
 
-BART is a multibit trie with a stride of 8 bits, built on Donald E. Knuth’s **Allotment Routing Table** (ART). [Popcount compression](https://github.com/gaissmai/bart/wiki/Popcount-Compression), [leaves and fringes](https://github.com/gaissmai/bart/wiki/Leaves-and-Fringes) and [internal path compression](https://github.com/gaissmai/bart/wiki/Path-Compression) cut the memory by nearly two orders of magnitude compared to ART, with comparable lookup times. There are never more nodes than prefixes, and the structure depends only on the stored prefixes, not on the order of the updates. A [frozen table](https://github.com/gaissmai/bart/wiki/Frozen-Tables) compiles the same trie into flat arrays, with direct pointing over the first 16 bits for an IP version with at least 1,024 prefixes (below, a lookup starts at the root): on the full Internet table, lookups are 16 to 40% faster, with half the memory for IPv4 and two thirds for IPv6, see [Benchmarks](#benchmarks).
+BART is a multibit trie with a stride of 8 bits, built on Donald E. Knuth’s **Allotment Routing Table** (ART). [Popcount compression](https://github.com/gaissmai/bart/wiki/Popcount-Compression), [leaves and fringes](https://github.com/gaissmai/bart/wiki/Leaves-and-Fringes) and [internal path compression](https://github.com/gaissmai/bart/wiki/Path-Compression) cut the memory by nearly two orders of magnitude compared to ART, with comparable lookup times. There are never more nodes than prefixes, and the structure depends only on the stored prefixes, not on the order of the updates. A [frozen table](https://github.com/gaissmai/bart/wiki/Frozen-Tables) compiles the same trie into flat arrays, with direct pointing over the first 16 bits for an IP version with at least 1,024 prefixes (below, a lookup starts at the root): on the full Internet table, lookups over the whole table, out of the caches, are about 45% faster, in the caches a few percent, with half the memory for IPv4 and two thirds for IPv6, see [Benchmarks](#benchmarks).
 
 ## Getting Started
 
@@ -112,7 +112,7 @@ Why this matters, and more on the performance: [Performance Engineering in Go](h
 
 The [benchmarks](https://github.com/gaissmai/iprbench) compare `bart` extensively with other IP routing table implementations.
 
-Lookups against the full Internet routing table, probed with random IP addresses that match or miss. First `Table.Lookup` against the same table frozen with `Table.Freeze`; the payload is a pointer to a shared route, `Table[*T]`, the usual case:
+Lookups against the full Internet routing table, probed with 1,024 random IP addresses that match or miss, in a random order: the touched part of the table stays in the caches. First `Table.Lookup` against the same table frozen with `Table.Freeze`; the payload is a pointer to a shared route, `Table[*T]`, the usual case:
 
 ```text
 $ GOAMD64=v4 go test -run='^$' -bench='^BenchmarkLookup$/^ip=v[46]$/^data=tier1$//op=Lookup/^impl=(Table|Frozen)$' -count=10 | tee lookup.bm
@@ -121,14 +121,21 @@ goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-                │    Table     │               Frozen                │
-                │    sec/op    │   sec/op     vs base                │
-Lookup v4 match   11.955n ± 1%   8.162n ± 1%  -31.73% (p=0.000 n=10)
-Lookup v4 miss     7.547n ± 1%   7.417n ± 1%   -1.74% (p=0.000 n=10)
-Lookup v6 match    23.20n ± 1%   18.23n ± 0%  -21.38% (p=0.000 n=10)
-Lookup v6 miss     17.14n ± 1%   11.79n ± 1%  -31.21% (p=0.000 n=10)
-geomean            13.76n        10.68n       -22.39%
+                │    Table    │               Frozen               │
+                │   sec/op    │   sec/op     vs base               │
+Lookup v4 match   17.45n ± 1%   16.88n ± 0%  -3.32% (p=0.000 n=10)
+Lookup v4 miss    8.159n ± 2%   8.587n ± 0%  +5.26% (p=0.000 n=10)
+Lookup v6 match   36.69n ± 1%   34.36n ± 0%  -6.36% (p=0.000 n=10)
+Lookup v6 miss    25.66n ± 1%   25.09n ± 1%  -2.24% (p=0.000 n=10)
+geomean           19.14n        18.80n       -1.76%
 ```
+
+In the caches the frozen copy is hardly faster: it saves memory accesses, not branches. It pays off once the lookups spread over the table, as the traffic of a router does. Over the whole IPv4 table, 1M probes (`go test -run='^$' -bench='^BenchmarkCacheSweep$/^probes=1048576$/' -cpu=1`), ns per lookup:
+
+|                                  | Table | Frozen |      |
+|----------------------------------|------:|-------:|-----:|
+| independent lookups (throughput) |  44.6 |   24.4 | −45% |
+| dependent lookups (latency)      |   107 |     54 | −50% |
 
 The same for ACLs, `Lite.Contains` against the frozen copy of `Lite.Freeze`:
 
@@ -139,14 +146,16 @@ goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-                  │    Lite     │             LiteFrozen              │
-                  │   sec/op    │   sec/op     vs base                │
-Contains v4 match   7.839n ± 1%   5.780n ± 1%  -26.27% (p=0.000 n=10)
-Contains v4 miss    7.319n ± 1%   6.688n ± 1%   -8.62% (p=0.000 n=10)
-Contains v6 match   15.04n ± 1%   12.35n ± 4%  -17.86% (p=0.000 n=10)
-Contains v6 miss    14.18n ± 1%   11.21n ± 1%  -20.91% (p=0.000 n=10)
-geomean             10.52n        8.554n       -18.66%
+                  │    Lite     │             LiteFrozen             │
+                  │   sec/op    │   sec/op     vs base               │
+Contains v4 match   15.12n ± 1%   14.21n ± 1%  -6.02% (p=0.000 n=10)
+Contains v4 miss    7.708n ± 0%   7.293n ± 1%  -5.39% (p=0.000 n=10)
+Contains v6 match   27.39n ± 1%   25.97n ± 1%  -5.18% (p=0.000 n=10)
+Contains v6 miss    25.64n ± 2%   24.38n ± 0%  -4.93% (p=0.000 n=10)
+geomean             16.91n        16.00n       -5.38%
 ```
+
+For an ACL, freeze `l.AggregatePersist()` instead of `l`: the fewest prefixes with the same `Contains`, on the full table about a fifth, a smaller and faster copy.
 
 The frozen copies also need less memory, in bytes per prefix of the same table (`go test -run='^$' -bench='^BenchmarkMem$/^data=tier1-[46]$/'`):
 
