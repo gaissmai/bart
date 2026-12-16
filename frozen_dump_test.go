@@ -17,8 +17,8 @@ type frozenDumpOptions[T any] struct {
 	nodes.DumpOptions[T] // ART indices and values in the tree
 
 	// notes writes at the end of each tree line where the entry is in the
-	// arrays: n#node, v#value, l#leaf, s#skip n#target, and "covered" for a slot
-	// with the covered bit. Without notes, values and indices the tree is
+	// arrays: n#node, v#value, l#leaf, s#skip n#target, and "above v#i" for a
+	// node with a match above it. Without notes, values and indices the tree is
 	// the dump of the table that was frozen, character for character.
 	notes bool
 
@@ -41,14 +41,14 @@ type frozenDumpOptions[T any] struct {
 //	● 0.0.0.0/0  depth 0  n#0
 //	├─[10] node  10.0.0.0/8  depth 1  n#1
 //	│  │     10.0.0.0/8  v#0
-//	│  ├─[1] fringe  10.1.0.0/16  v#1 covered
-//	│  └─[2] skip 3 ⇒ node  10.2.3.0/24  depth 3  s#0 n#2 covered
+//	│  ├─[1] fringe  10.1.0.0/16  v#1
+//	│  └─[2] skip 3 ⇒ node  10.2.3.0/24  depth 3  s#0 n#2  above v#0
 //	│           10.2.3.0/24  v#2
 //	│           10.2.3.128/25  v#3
 //	└─[192] leaf  192.168.0.0/16  l#0
 //
-// The fringe 10.1.0.0/16 and the jump to 10.2.3.0/24 are covered by
-// 10.0.0.0/8, the prefix of their node: their covered bit is set.
+// 10.0.0.0/8, value v#0, covers the path to the target of the jump: it is
+// the match above node n#2.
 func (f *Frozen[T]) dump(w io.Writer, opts frozenDumpOptions[T]) {
 	for _, x := range []struct {
 		name    string
@@ -101,6 +101,15 @@ func (f *Frozen[T]) dumpString() string {
 	return sb.String()
 }
 
+// aboveNote is "  above v#i" for node n with a match above it, see
+// frozenHot, else empty.
+func (f *Frozen[T]) aboveNote(n uint32) string {
+	if a := f.hot[n].above; a != 0 {
+		return fmt.Sprintf("  above v#%d", a-1)
+	}
+	return ""
+}
+
 // frozenView is the nodes.DumpView of node n of a frozen table.
 type frozenView[T any] struct {
 	f     *Frozen[T]
@@ -133,15 +142,12 @@ func (v frozenView[T]) DumpSlots(yield func(nodes.DumpSlot[T]) bool) {
 		note := func(format string, a ...any) {
 			if v.notes {
 				s.Note = fmt.Sprintf(format, a...)
-				if e&entryCovered != 0 {
-					s.Note += " covered"
-				}
 			}
 		}
 		switch e >> kindShift {
 		case kindNode:
 			s.Kind, s.Node = nodes.DumpNode, frozenView[T]{f, i, v.is4, v.notes}
-			note("n#%d", i)
+			note("n#%d%s", i, f.aboveNote(i))
 		case kindFringe:
 			s.Kind, s.Value = nodes.DumpFringe, f.values[i]
 			note("v#%d", i)
@@ -153,7 +159,7 @@ func (v frozenView[T]) DumpSlots(yield func(nodes.DumpSlot[T]) bool) {
 			sk := &f.skips[i]
 			s.Kind, s.Node = nodes.DumpSkip, frozenView[T]{f, sk.node, v.is4, v.notes}
 			s.Base, s.Depth = sk.base, sk.depth
-			note("s#%d n#%d", i, sk.node)
+			note("s#%d n#%d%s", i, sk.node, f.aboveNote(sk.node))
 		}
 		if !yield(s) {
 			return
@@ -204,8 +210,8 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 		case f.root6:
 			root = "  IPv6 root"
 		}
-		fmt.Fprintf(w, "n#%d  slots %v  slotIdx %v  npfx %d  prefixes %v  pfxIdx %v%s\n",
-			n, h.slots.Bits(), h.slotIdx, h.npfx, c.prefixes.Bits(), c.pfxIdx, root)
+		fmt.Fprintf(w, "n#%d  slots %v  slotIdx %v  npfx %d%s  prefixes %v  pfxIdx %v%s\n",
+			n, h.slots.Bits(), h.slotIdx, h.npfx, f.aboveNote(uint32(n)), c.prefixes.Bits(), c.pfxIdx, root)
 		for idx := range c.prefixes.All() {
 			fmt.Fprintf(w, "      prefix %d  v#%d\n", idx, c.at(idx))
 		}
@@ -224,9 +230,6 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 				what = fmt.Sprintf("leaf l#%d", i)
 			default:
 				what = fmt.Sprintf("skip s#%d", i)
-			}
-			if e&entryCovered != 0 {
-				what += " covered"
 			}
 			fmt.Fprintf(w, "      slot %d  e#%d  %s\n", octet, ei, what)
 			ei++
