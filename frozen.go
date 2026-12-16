@@ -139,10 +139,10 @@ import (
 // direct pointing. Its arrays cost a fixed 512 KiB per IP version: for a
 // table of a few thousand prefixes that is most of the frozen copy, up to
 // some 50,000 prefixes still the larger part, for a full table about 5%.
-// They pay off anyway, a lookup is faster with them at every size, about
-// 40% on 2,000 prefixes, about 20% on a full table and 25% out of the
-// caches. Below 1,024 prefixes the arrays would be nearly all of the
-// memory for a trie that is shallow and in the caches anyway.
+// They pay off anyway: a lookup is faster with them at every size, by a
+// quarter to a third, in the caches and out of them. Below 1,024 prefixes
+// the arrays would be nearly all of the memory for a trie that is shallow
+// and in the caches anyway.
 const frozenDirMin = 1024
 
 // Frozen is an immutable copy of a Table for fast lookups, made by
