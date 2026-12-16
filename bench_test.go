@@ -56,10 +56,24 @@ import (
 //    the numbers that matter.
 // #####################################################
 
-// batchSize is the number of lookups per call of a batch function. It is
-// the number of probes in the probe slices (n), so every batch runs over
-// all probes.
+// batchSize is the number of lookups per call of a batch function, the
+// number of probes in the probe slices (n).
 const batchSize = n
+
+// The batch functions draw the next probe with an LCG, in registers: in a
+// fixed order the branch predictor learns the n lookups by heart and the
+// CPU runs ahead along the predicted paths, the benchmark would measure
+// the predictor more than the table. A binary search over 1M ranges took
+// 18 ns so, 124 ns in a random order of the same probes, 80 ns without
+// branches in either order (AMD EPYC 9275F); the tries of bart gained up
+// to 30%. The probes stay the same n, the same caches.
+//
+// lcg is the step of the generator, Numerical Recipes; r>>probeShift is an
+// index below n, from the high bits, the good ones of an LCG.
+func lcg(x uint32) uint32 { return x*1664525 + 1013904223 }
+
+// probeShift is 32 - log2(n), see lcg.
+const probeShift = 22
 
 // perOp reports the time per operation of a batch benchmark as ns/op.
 func perOp(b *testing.B) {
@@ -203,40 +217,45 @@ func (x tableBench) probes() probeOps {
 	t := x.t
 	return probeOps{
 		contains: func(ips []netip.Addr, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if t.Contains(ips[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if t.Contains(ips[r>>probeShift]) {
 					hits++
 				}
 			}
 			return hits
 		},
 		lookup: func(ips []netip.Addr, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if _, ok := t.Lookup(ips[k&mask]); ok {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if _, ok := t.Lookup(ips[r>>probeShift]); ok {
 					hits++
 				}
 			}
 			return hits
 		},
 		lookupPrefix: func(pfxs []netip.Prefix, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if _, ok := t.LookupPrefix(pfxs[k&mask]); ok {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if _, ok := t.LookupPrefix(pfxs[r>>probeShift]); ok {
 					hits++
 				}
 			}
 			return hits
 		},
 		lookupPrefixLPM: func(pfxs []netip.Prefix, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if _, _, ok := t.LookupPrefixLPM(pfxs[k&mask]); ok {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if _, _, ok := t.LookupPrefixLPM(pfxs[r>>probeShift]); ok {
 					hits++
 				}
 			}
 			return hits
 		},
 		overlapsPrefix: func(pfxs []netip.Prefix, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if t.OverlapsPrefix(pfxs[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if t.OverlapsPrefix(pfxs[r>>probeShift]) {
 					hits++
 				}
 			}
@@ -300,40 +319,45 @@ func (x liteBench) probes() probeOps {
 	l := x.l
 	return probeOps{
 		contains: func(ips []netip.Addr, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if l.Contains(ips[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if l.Contains(ips[r>>probeShift]) {
 					hits++
 				}
 			}
 			return hits
 		},
 		lookup: func(ips []netip.Addr, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if l.Lookup(ips[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if l.Lookup(ips[r>>probeShift]) {
 					hits++
 				}
 			}
 			return hits
 		},
 		lookupPrefix: func(pfxs []netip.Prefix, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if l.LookupPrefix(pfxs[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if l.LookupPrefix(pfxs[r>>probeShift]) {
 					hits++
 				}
 			}
 			return hits
 		},
 		lookupPrefixLPM: func(pfxs []netip.Prefix, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if _, ok := l.LookupPrefixLPM(pfxs[k&mask]); ok {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if _, ok := l.LookupPrefixLPM(pfxs[r>>probeShift]); ok {
 					hits++
 				}
 			}
 			return hits
 		},
 		overlapsPrefix: func(pfxs []netip.Prefix, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if l.OverlapsPrefix(pfxs[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if l.OverlapsPrefix(pfxs[r>>probeShift]) {
 					hits++
 				}
 			}
@@ -1005,16 +1029,18 @@ func (x frozenTableBench) probes() probeOps {
 	f := x.f
 	return probeOps{
 		contains: func(ips []netip.Addr, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if f.Contains(ips[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if f.Contains(ips[r>>probeShift]) {
 					hits++
 				}
 			}
 			return hits
 		},
 		lookup: func(ips []netip.Addr, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if _, ok := f.Lookup(ips[k&mask]); ok {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if _, ok := f.Lookup(ips[r>>probeShift]); ok {
 					hits++
 				}
 			}
@@ -1030,8 +1056,9 @@ func (x frozenLiteBench) probes() probeOps {
 	lf := x.lf
 	return probeOps{
 		contains: func(ips []netip.Addr, start int) (hits int) {
-			for k := start; k < start+batchSize; k++ {
-				if lf.Contains(ips[k&mask]) {
+			for r, j := uint32(start), 0; j < batchSize; j++ {
+				r = lcg(r)
+				if lf.Contains(ips[r>>probeShift]) {
 					hits++
 				}
 			}
