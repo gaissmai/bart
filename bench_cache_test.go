@@ -36,8 +36,9 @@ var cacheSweepSink int
 //	impl=Frozen: the same table frozen, Frozen[int].Lookup: half the
 //	             memory and direct pointing, fewer levels to wait for
 //
-// Up to 64Ki probes they are drawn in a random order, so that the branch
-// predictor can't learn the lookups by heart, see lcg and probeShiftOf.
+// Up to 64Ki probes, for the chase up to 4Ki, they are drawn in a random
+// order, so that the branch predictor can't learn the lookups by heart,
+// see lcg, probeShiftOf and chaseShiftOf.
 //
 //	go test -run='^$' -bench='^BenchmarkCacheSweep$' -cpu=1 -count=6 .
 //	benchstat -row /probes -col /impl,/op
@@ -60,7 +61,7 @@ func BenchmarkCacheSweep(b *testing.B) {
 
 	for p := 1 << 8; p <= maxProbes; p <<= 2 {
 		ips := all[:p]
-		shift := probeShiftOf(p)
+		shift, chaseShift := probeShiftOf(p), chaseShiftOf(p)
 		name := "probes=" + strconv.Itoa(p)
 
 		b.Run(name+"/impl=Table/op=lookup", func(b *testing.B) {
@@ -73,7 +74,7 @@ func BenchmarkCacheSweep(b *testing.B) {
 		b.Run(name+"/impl=Table/op=chase", func(b *testing.B) {
 			var k uint32
 			for b.Loop() {
-				k = sweepChase(tbl, ips, k, shift)
+				k = sweepChase(tbl, ips, k, chaseShift)
 			}
 			cacheSweepSink = int(k)
 			perOp(b)
@@ -89,7 +90,7 @@ func BenchmarkCacheSweep(b *testing.B) {
 		b.Run(name+"/impl=Frozen/op=chase", func(b *testing.B) {
 			var k uint32
 			for b.Loop() {
-				k = sweepChaseFrozen(frz, ips, k, shift)
+				k = sweepChaseFrozen(frz, ips, k, chaseShift)
 			}
 			cacheSweepSink = int(k)
 			perOp(b)
@@ -216,6 +217,19 @@ func probeShiftOf(p int) uint {
 	return uint(33 - bits.Len(uint(p)))
 }
 
+// chaseShiftOf is probeShiftOf for the chase, but only up to 4Ki probes.
+// A chase waits for every lookup, and for the load of the next probe too:
+// a random read of a larger probe slice, up to 1.5 MiB, would often come
+// from L3, 10 to 15 ns on the latency of every lookup. 4Ki probes are at
+// most 96 KiB and stay in L1/L2; more are read in order, the prefetcher
+// delivers them ahead.
+func chaseShiftOf(p int) uint {
+	if p > 1<<12 {
+		return 0
+	}
+	return probeShiftOf(p)
+}
+
 // sweepLookup runs batchSize independent lookups with Table.Lookup, in a
 // random order if shift > 0, else in order.
 func sweepLookup(t *Table[int], ips []netip.Addr, start int, shift uint) (hits int) {
@@ -324,5 +338,8 @@ func TestProbeShift(t *testing.T) {
 	}
 	if probeShiftOf(1<<18) != 0 {
 		t.Fatal("more than 64Ki probes must be read in order")
+	}
+	if chaseShiftOf(1<<12) != probeShiftOf(1<<12) || chaseShiftOf(1<<14) != 0 {
+		t.Fatal("the chase draws at random up to 4Ki probes, more in order")
 	}
 }
