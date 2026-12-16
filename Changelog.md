@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+### Changed
+
+- `Frozen` and `LiteFrozen` store in each node the longest match of the
+  nodes above it, computed once by `Freeze`: a node has exactly one path
+  from the root. `Lookup` and `Contains` then keep no state on the way
+  down and have no branch per level on whether a node holds a match; with
+  random addresses that branch had no pattern and the CPU mispredicted
+  it. The covered bit of the slot entries is gone. In the caches, on the
+  full Internet table: `Frozen.Lookup` with a match 28% faster for IPv4
+  (12.1 instead of 16.9 ns, the `Table` 17.6 ns) and 20% for IPv6;
+  `LiteFrozen.Contains` with a match 32% faster for IPv4. Over the whole
+  IPv4 table a lookup takes 20 instead of 24 ns, the `Table` 44 ns.
+  `Freeze` takes as long as before.
+
 ### Tests and benchmarks
 
 - The lookup benchmarks draw their probes in a random order. They ran

@@ -142,10 +142,12 @@ import (
 const frozenDirMin = 1024
 
 // Frozen is an immutable copy of a Table for fast lookups, made by
-// [Table.Freeze]. On a full Internet table a lookup is 35-40% faster for
-// IPv4 and 23-33% for IPv6 than on the table, and the frozen table
-// needs half the memory for IPv4 and two thirds for IPv6, less with small
-// values: a frozen Lite needs a third of the memory of the Lite for IPv4.
+// [Table.Freeze]. On a full Internet table a lookup of an address with a
+// match is about 30% faster for IPv4 and 25% for IPv6 than on the table,
+// in the caches; over the whole table, out of the caches, it is twice as
+// fast. The frozen table needs half the memory for IPv4 and two thirds for
+// IPv6, less with small values: a frozen Lite needs a third of the memory
+// of the Lite for IPv4.
 //
 // The trie of the table is compiled into flat arrays, linked by indices
 // instead of pointers.
