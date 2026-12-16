@@ -4,6 +4,7 @@
 package bart
 
 import (
+	"math/bits"
 	"math/rand/v2"
 	"net/netip"
 	"runtime"
@@ -35,6 +36,9 @@ var cacheSweepSink int
 //	impl=Frozen: the same table frozen, Frozen[int].Lookup: half the
 //	             memory and direct pointing, fewer levels to wait for
 //
+// Up to 64Ki probes they are drawn in a random order, so that the branch
+// predictor can't learn the lookups by heart, see lcg and probeShiftOf.
+//
 //	go test -run='^$' -bench='^BenchmarkCacheSweep$' -cpu=1 -count=6 .
 //	benchstat -row /probes -col /impl,/op
 func BenchmarkCacheSweep(b *testing.B) {
@@ -56,38 +60,38 @@ func BenchmarkCacheSweep(b *testing.B) {
 
 	for p := 1 << 8; p <= maxProbes; p <<= 2 {
 		ips := all[:p]
-		mask := p - 1
+		shift := probeShiftOf(p)
 		name := "probes=" + strconv.Itoa(p)
 
 		b.Run(name+"/impl=Table/op=lookup", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
-				cacheSweepSink = sweepLookup(tbl, ips, i, mask)
+				cacheSweepSink = sweepLookup(tbl, ips, i, shift)
 			}
 			perOp(b)
 		})
 
 		b.Run(name+"/impl=Table/op=chase", func(b *testing.B) {
-			k := 0
+			var k uint32
 			for b.Loop() {
-				k = sweepChase(tbl, ips, k, mask)
+				k = sweepChase(tbl, ips, k, shift)
 			}
-			cacheSweepSink = k
+			cacheSweepSink = int(k)
 			perOp(b)
 		})
 
 		b.Run(name+"/impl=Frozen/op=lookup", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
-				cacheSweepSink = sweepLookupFrozen(frz, ips, i, mask)
+				cacheSweepSink = sweepLookupFrozen(frz, ips, i, shift)
 			}
 			perOp(b)
 		})
 
 		b.Run(name+"/impl=Frozen/op=chase", func(b *testing.B) {
-			k := 0
+			var k uint32
 			for b.Loop() {
-				k = sweepChaseFrozen(frz, ips, k, mask)
+				k = sweepChaseFrozen(frz, ips, k, shift)
 			}
-			cacheSweepSink = k
+			cacheSweepSink = int(k)
 			perOp(b)
 		})
 	}
@@ -146,23 +150,23 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 		for i := range ips {
 			ips[i] = randomAddrIn(prng, pfxs[prng.IntN(n)])
 		}
-		mask := numProbes - 1
+		shift := probeShiftOf(numProbes)
 		name := "prefixes=" + strconv.Itoa(n)
 
 		b.Run(name+"/impl=Table/op=lookup", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
-				cacheSweepSink = sweepLookup(tbl, ips, i, mask)
+				cacheSweepSink = sweepLookup(tbl, ips, i, shift)
 			}
 			perOp(b)
 			b.ReportMetric(tableBytes, "B")
 		})
 
 		b.Run(name+"/impl=Table/op=chase", func(b *testing.B) {
-			k := 0
+			var k uint32
 			for b.Loop() {
-				k = sweepChase(tbl, ips, k, mask)
+				k = sweepChase(tbl, ips, k, shift)
 			}
-			cacheSweepSink = k
+			cacheSweepSink = int(k)
 			perOp(b)
 			b.ReportMetric(tableBytes, "B")
 		})
@@ -180,18 +184,18 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 
 		b.Run(name+"/impl=Frozen/op=lookup", func(b *testing.B) {
 			for i := 0; b.Loop(); i += batchSize {
-				cacheSweepSink = sweepLookupFrozen(frz, ips, i, mask)
+				cacheSweepSink = sweepLookupFrozen(frz, ips, i, shift)
 			}
 			perOp(b)
 			b.ReportMetric(frozenBytes, "B")
 		})
 
 		b.Run(name+"/impl=Frozen/op=chase", func(b *testing.B) {
-			k := 0
+			var k uint32
 			for b.Loop() {
-				k = sweepChaseFrozen(frz, ips, k, mask)
+				k = sweepChaseFrozen(frz, ips, k, shift)
 			}
-			cacheSweepSink = k
+			cacheSweepSink = int(k)
 			perOp(b)
 			b.ReportMetric(frozenBytes, "B")
 		})
@@ -199,45 +203,126 @@ func BenchmarkCacheSweepSize(b *testing.B) {
 	}
 }
 
-// sweepLookup runs batchSize independent lookups with Table.Lookup.
-func sweepLookup(t *Table[int], ips []netip.Addr, start, mask int) (hits int) {
-	for k := start; k < start+batchSize; k++ {
-		if _, ok := t.Lookup(ips[k&mask]); ok {
+// probeShiftOf is the shift of lcg for p probes, a power of two:
+// r>>probeShiftOf(p) is an index below p. Up to 64Ki probes the sweeps
+// draw them in a random order, see lcg; the probe slice is then at most
+// 1.5 MiB and stays in L2. More probes are read in order, 0 is returned:
+// the slice streams through the prefetcher, a random read of it would be a
+// cache miss of its own, and so many lookups are too many to learn.
+func probeShiftOf(p int) uint {
+	if p > 1<<16 {
+		return 0
+	}
+	return uint(33 - bits.Len(uint(p)))
+}
+
+// sweepLookup runs batchSize independent lookups with Table.Lookup, in a
+// random order if shift > 0, else in order.
+func sweepLookup(t *Table[int], ips []netip.Addr, start int, shift uint) (hits int) {
+	if shift == 0 {
+		mask := len(ips) - 1
+		for k := start; k < start+batchSize; k++ {
+			if _, ok := t.Lookup(ips[k&mask]); ok {
+				hits++
+			}
+		}
+		return hits
+	}
+	for r, j := uint32(start), 0; j < batchSize; j++ {
+		r = lcg(r)
+		if _, ok := t.Lookup(ips[r>>shift]); ok {
 			hits++
 		}
 	}
 	return hits
 }
 
-// sweepChase runs batchSize dependent lookups. The probes are read in
-// order, so the probe slice itself streams through the prefetcher and
-// only the trie is a cache question; the stored value (0) makes each
-// index depend on the previous lookup.
-func sweepChase(t *Table[int], ips []netip.Addr, k, mask int) int {
-	for range batchSize {
-		v, _ := t.Lookup(ips[k])
-		k = (k + 1 + v) & mask
+// sweepChase runs batchSize dependent lookups: the stored value (0) goes
+// into the next index, so each lookup waits for the previous one. If
+// shift > 0, s is the full 32-bit state of lcg and the value goes into it:
+// the state of the index alone, a few bits, would run into a short cycle
+// of a few probes. Else s is the index of the next probe in order.
+func sweepChase(t *Table[int], ips []netip.Addr, s uint32, shift uint) uint32 {
+	if shift == 0 {
+		mask := uint32(len(ips) - 1)
+		for range batchSize {
+			v, _ := t.Lookup(ips[s])
+			s = (s + 1 + uint32(v)) & mask
+		}
+		return s
 	}
-	return k
+	for range batchSize {
+		v, _ := t.Lookup(ips[s>>shift])
+		s = lcg(s + uint32(v))
+	}
+	return s
 }
 
 // sweepLookupFrozen and sweepChaseFrozen are sweepLookup and sweepChase
 // for a frozen table. A copy, not a generic function or an interface: a
 // generic method call on a pointer type and an interface call are both
 // indirect, the comparison of Table and Frozen would include that cost.
-func sweepLookupFrozen(f *Frozen[int], ips []netip.Addr, start, mask int) (hits int) {
-	for k := start; k < start+batchSize; k++ {
-		if _, ok := f.Lookup(ips[k&mask]); ok {
+func sweepLookupFrozen(f *Frozen[int], ips []netip.Addr, start int, shift uint) (hits int) {
+	if shift == 0 {
+		mask := len(ips) - 1
+		for k := start; k < start+batchSize; k++ {
+			if _, ok := f.Lookup(ips[k&mask]); ok {
+				hits++
+			}
+		}
+		return hits
+	}
+	for r, j := uint32(start), 0; j < batchSize; j++ {
+		r = lcg(r)
+		if _, ok := f.Lookup(ips[r>>shift]); ok {
 			hits++
 		}
 	}
 	return hits
 }
 
-func sweepChaseFrozen(f *Frozen[int], ips []netip.Addr, k, mask int) int {
-	for range batchSize {
-		v, _ := f.Lookup(ips[k])
-		k = (k + 1 + v) & mask
+func sweepChaseFrozen(f *Frozen[int], ips []netip.Addr, s uint32, shift uint) uint32 {
+	if shift == 0 {
+		mask := uint32(len(ips) - 1)
+		for range batchSize {
+			v, _ := f.Lookup(ips[s])
+			s = (s + 1 + uint32(v)) & mask
+		}
+		return s
 	}
-	return k
+	for range batchSize {
+		v, _ := f.Lookup(ips[s>>shift])
+		s = lcg(s + uint32(v))
+	}
+	return s
+}
+
+// TestProbeShift checks the shifts of lcg: every index below the number of
+// probes, every probe drawn.
+func TestProbeShift(t *testing.T) {
+	t.Parallel()
+	if 1<<(32-probeShift) != n {
+		t.Fatalf("probeShift %d does not fit n %d", probeShift, n)
+	}
+	for _, p := range []int{1 << 8, 1 << 10, 1 << 16} {
+		shift := probeShiftOf(p)
+		seen := make([]bool, p)
+		r := uint32(0)
+		for range 16 * p {
+			r = lcg(r)
+			i := r >> shift
+			if int(i) >= p {
+				t.Fatalf("p=%d: index %d out of range", p, i)
+			}
+			seen[i] = true
+		}
+		for i, ok := range seen {
+			if !ok {
+				t.Fatalf("p=%d: probe %d never drawn", p, i)
+			}
+		}
+	}
+	if probeShiftOf(1<<18) != 0 {
+		t.Fatal("more than 64Ki probes must be read in order")
+	}
 }
