@@ -74,7 +74,7 @@ func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
 
 // TestFrozenDump: the dump with notes, arrays and direct pointing of a
 // small table, as an example of the format and to keep the notes right:
-// covered slots, the indices into the arrays.
+// the match above a node, the indices into the arrays.
 func TestFrozenDump(t *testing.T) {
 	t.Parallel()
 	tbl := new(Table[int])
@@ -89,8 +89,8 @@ direct pointing: no, fewer than 1024 prefixes
 ● 0.0.0.0/0  depth 0  n#0
 ├─[10] node  10.0.0.0/8  depth 1  n#1
 │  │     10.0.0.0/8  v#0
-│  ├─[1] fringe  10.1.0.0/16  v#1 covered
-│  └─[2] skip 3 ⇒ node  10.2.3.0/24  depth 3  s#0 n#2 covered
+│  ├─[1] fringe  10.1.0.0/16  v#1
+│  └─[2] skip 3 ⇒ node  10.2.3.0/24  depth 3  s#0 n#2  above v#0
 │           10.2.3.0/24  v#2
 │           10.2.3.128/25  v#3
 └─[192] leaf  192.168.0.0/16  l#0
@@ -101,9 +101,9 @@ n#0  slots [10 192]  slotIdx [0 1 1 1]  npfx 0  prefixes []  pfxIdx [0 0 0 0]  I
       slot 192  e#1  leaf l#0
 n#1  slots [1 2]  slotIdx [2 4 4 4]  npfx 1  prefixes [1]  pfxIdx [0 1 1 1]
       prefix 1  v#0
-      slot 1  e#2  fringe v#1 covered
-      slot 2  e#3  skip s#0 covered
-n#2  slots []  slotIdx [4 4 4 4]  npfx 2  prefixes [1 3]  pfxIdx [2 4 4 4]
+      slot 1  e#2  fringe v#1
+      slot 2  e#3  skip s#0
+n#2  slots []  slotIdx [4 4 4 4]  npfx 2  above v#0  prefixes [1 3]  pfxIdx [2 4 4 4]
       prefix 1  v#2
       prefix 3  v#3
 l#0  192.168.0.0/16
@@ -167,12 +167,14 @@ func TestFrozenIdx(t *testing.T) {
 	}
 }
 
-// The covered bit of every slot entry is the test of Contains for the node
-// and the octet of the slot; and idxMask leaves it out of the index.
-func TestFrozenCovered(t *testing.T) {
+// The match above every node is the longest prefix of the nodes on its
+// path covering the octets of that path, computed here by walking down
+// from the root again, independently of freezeNode: below slot o of node
+// n, the longest prefix of n covering o, else the match above n.
+func TestFrozenAbove(t *testing.T) {
 	t.Parallel()
-	if entryCovered&idxMask != 0 || entryCovered>>kindShift != 0 || idxMask != dirMask {
-		t.Fatal("covered bit overlaps the kind or the index")
+	if kindSkip<<kindShift&idxMask != 0 || idxMask < dirMask {
+		t.Fatal("kind overlaps the index, or the index is shorter than in dir")
 	}
 	for seed := range 50 {
 		prng := rand.New(rand.NewPCG(uint64(seed), 79))
@@ -182,18 +184,35 @@ func TestFrozenCovered(t *testing.T) {
 			tbl.Insert(netip.PrefixFrom(a, prng.IntN(a.BitLen()+1)).Masked(), 0)
 		}
 		f := tbl.Freeze()
-		for n := range f.hot {
-			c := &f.cold[n]
+
+		seen := 0
+		var walk func(n, above uint32)
+		walk = func(n, above uint32) {
+			seen++
+			if got := f.hot[n].above; got != above {
+				t.Fatalf("seed %d, node %d: above %d, want %d", seed, n, got, above)
+			}
 			for octet := range f.hot[n].slots.All() {
-				e, ok := f.slot(uint32(n), octet)
-				if !ok {
-					t.Fatalf("seed %d, node %d, slot %d: no entry", seed, n, octet)
+				e, _ := f.slot(n, octet)
+				want := above
+				if top, ok := f.cold[n].prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
+					want = f.cold[n].at(top) + 1
 				}
-				want := c.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)])
-				if got := e&entryCovered != 0; got != want {
-					t.Fatalf("seed %d, node %d, slot %d: covered %v, want %v", seed, n, octet, got, want)
+				switch e >> kindShift {
+				case kindNode:
+					walk(e&idxMask, want)
+				case kindSkip:
+					walk(f.skips[e&idxMask].node, want)
 				}
 			}
+		}
+		for _, root := range []uint32{f.root4, f.root6} {
+			if root != noNode {
+				walk(root, 0)
+			}
+		}
+		if seen != len(f.hot) {
+			t.Fatalf("seed %d: walked %d nodes, there are %d", seed, seen, len(f.hot))
 		}
 	}
 }
@@ -219,7 +238,7 @@ func TestFrozenChain(t *testing.T) {
 // A default route and a jump from the root: a lookup that finds nothing
 // below the jump, or whose address is not below it, must end with the
 // default route. With direct pointing it comes from fallback[key] or a
-// final dir entry, without from the covered bit of the root slot.
+// final dir entry, without from the match above the target of the jump.
 func TestFrozenDefaultRootSkip(t *testing.T) {
 	t.Parallel()
 	tbl := new(Table[int])

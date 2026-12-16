@@ -25,11 +25,13 @@ package bart
 // direct pointing would cost a copy of the arrays on every persistent
 // update and would touch every mutating function; frozen it is built once.
 //
-// The second gain is the backtracking: Table.Lookup reads the prefixes of
-// every node passed on its way back up. A frozen table knows from a bit in
-// each slot entry, the covered bit, which nodes hold a match, and reads
-// the prefixes of at most two nodes: Lookup of an address without a match
-// another -20%, on IPv6 host routes -42%, see below.
+// The second gain is the match above a node. A node has exactly one path
+// from the root, so the longest match of the nodes above it is fixed:
+// computed once by Freeze and stored in the node, it saves Lookup any
+// bookkeeping on the way down. The descent keeps nothing but the node and
+// the depth, it reads the prefixes of one node only, the one where it
+// ends, and it has no branch on whether a node holds a match: with random
+// addresses such a branch has no pattern, the CPU mispredicts it.
 //
 // # Layout
 //
@@ -39,7 +41,7 @@ package bart
 // indexed by uint32 instead of pointers:
 //
 //	hot      []frozenHot    per node: what the descent reads, one cache line
-//	cold     []frozenCold   per node: the prefixes, read at most twice per lookup
+//	cold     []frozenCold   per node: the prefixes, read at most once per lookup
 //	entries  []uint32       the slot entries of all nodes, see below
 //	values   []T            the values of the prefixes and fringes
 //	leaves   []frozenLeaf   value, base and length of each leaf
@@ -62,16 +64,15 @@ package bart
 // one load, one popcount, one add.
 //
 // A slot entry is an uint32: the kind in the top 2 bits (kindNode,
-// kindFringe, kindLeaf, kindSkip), the covered bit, and the index into
-// hot, values, leaves or skips in the low 29 bits. This replaces the
-// interface value and the type switch of the table.
+// kindFringe, kindLeaf, kindSkip) and the index into hot, values, leaves
+// or skips in the low bits. This replaces the interface value and the type
+// switch of the table.
 //
-// The covered bit (entryCovered) is set if a prefix of the node covers the
-// octet of the slot: the test of Table.Contains for this node and octet,
-// done once by Freeze. The descent reads the slot entry anyway; with the
-// bit it knows whether the node holds a match without reading the
-// prefixes, the cold part. Only for an empty slot there is no entry and no
-// bit, the descent ends there and reads cold of that one node.
+// The match above a node (above in frozenHot) is the longest prefix of the
+// nodes on the path to it that covers the octets of that path, as value
+// index + 1, 0 for none. freezeNode passes it down: below a slot of node
+// n it is the longest prefix of n covering the octet of the slot, else
+// the match above n.
 //
 // # Direct pointing
 //
@@ -94,29 +95,24 @@ package bart
 // # Lookup
 //
 // Descend along the octets, return at a fringe or a leaf that matches, as
-// Table.Lookup. Unlike Table.Lookup there is no stack of the nodes passed
-// and no backtracking through them: the covered bit of each slot entry on
-// the way tells which nodes hold a match, the descent keeps the deepest of
-// them, best. When the descent ends:
+// Table.Lookup. When the descent ends in node n, in an empty slot or after
+// a leaf or jump that does not match:
 //
-//   - in an empty slot: the prefixes of this end node are checked first,
-//     they are the longest and the only ones without a covered bit
-//   - else, or if they don't match: the longest match is in best, its
-//     prefixes are read once and always hit
-//   - without best: the match of depth 0 and 1, fallback[key] with direct
-//     pointing, else none
+//   - the prefixes of n are checked, they are the longest left
+//   - if none covers the octet: the match above n, if any
 //
-// So cold is read for at most two nodes: the end node, which may miss,
-// and best, which always hits. With direct pointing the descent starts at
-// depth 2, or at the target of a jump.
+// So cold is read for one node at most. With direct pointing the descent
+// starts at depth 2, or at the target of a jump; the match of depth 0 and
+// 1 is then the match above that node, fallback[key] is only needed for a
+// leaf or jump in dir that does not match.
 //
 // # Contains
 //
-// Contains needs any match, not the longest, like Table.Contains: it stops
-// at the first slot entry with the covered bit, and for an empty slot it
-// tests the prefixes of that end node, the only read of cold. With direct
-// pointing, fallback[key] != 0 already means a match in depth 0 or 1; for
-// ACLs with many short prefixes that is a single array access.
+// Contains needs any match, not the longest, like Table.Contains. It
+// descends as Lookup and, at the end node, tests above != 0 or any overlap
+// of its prefixes with the octet. A test per level for a match above
+// would stop earlier, but it is the branch without a pattern of Lookup;
+// the descent to the end is faster.
 //
 // # Lite
 //
@@ -216,11 +212,18 @@ type frozenHot struct {
 	// descent, a node without prefixes is not looked up in cold
 	npfx uint32
 
-	_ [12]byte // pad to a cache line
+	// above is the longest match of the nodes above this one for the
+	// octets on the path to it, as value index + 1, 0 for none. A node
+	// has exactly one path from the root, so this is fixed, computed by
+	// freezeNode: the answer of Lookup if this node, where the descent
+	// ends, holds no match.
+	above uint32
+
+	_ [8]byte // pad to a cache line
 }
 
-// frozenCold is the part of a node only the end of a lookup reads, see
-// the covered bit.
+// frozenCold is the part of a node only the end of a lookup reads, for
+// the node where the descent ends.
 type frozenCold struct {
 	prefixes bitset.BitSet256
 
@@ -256,8 +259,8 @@ type frozenSkip struct {
 	node  uint32     // index of the target node
 }
 
-// The kind of a slot entry, in its top 2 bits; then the covered bit; the
-// low 29 bits are the index into hot, values, leaves or skips.
+// The kind of a slot entry, in its top 2 bits; the low bits are the index
+// into hot, values, leaves or skips, at most 29 bits, see idx.
 const (
 	kindNode   = 0
 	kindFringe = 1
@@ -265,12 +268,7 @@ const (
 	kindSkip   = 3
 
 	kindShift = 30
-
-	// entryCovered: a prefix of the node covers the octet of this slot,
-	// see the layout description at the top of this file
-	entryCovered = 1 << 29
-
-	idxMask = entryCovered - 1
+	idxMask   = 1<<kindShift - 1
 )
 
 // The kind of a direct pointing entry, in its top 3 bits; the low 29 bits
@@ -339,13 +337,13 @@ func (t *Table[T]) Freeze() *Frozen[T] {
 func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
 	f := &Frozen[T]{root4: noNode, root6: noNode}
 	if t.root4 != nil {
-		f.root4 = f.freezeNode(t.root4)
+		f.root4 = f.freezeNode(t.root4, 0)
 		if t.size4 >= dirMin {
 			f.dir4, f.fallback4 = f.directPointing(f.root4)
 		}
 	}
 	if t.root6 != nil {
-		f.root6 = f.freezeNode(t.root6)
+		f.root6 = f.freezeNode(t.root6, 0)
 		if t.size6 >= dirMin {
 			f.dir6, f.fallback6 = f.directPointing(f.root6)
 		}
@@ -364,8 +362,9 @@ func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
 }
 
 // freezeNode appends n and, recursively, everything below it to the arrays
-// and returns the index of n.
-func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
+// and returns the index of n. above is the longest match above n, see
+// frozenHot.
+func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above uint32) uint32 {
 	// The index of n first: the kids below get the following indices. hot
 	// and cold may be reallocated by the recursion, so the node is assembled
 	// in local variables and stored at the end, by index.
@@ -391,6 +390,7 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 	var hot frozenHot
 	hot.slots = n.Children.BitSet256
 	hot.npfx = idx(n.Prefixes.Len())
+	hot.above = above
 	first := run(len(f.entries), n.Children.Len())
 	next = first
 	for w := range 4 {
@@ -404,29 +404,30 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T]) uint32 {
 	for octet := range hot.slots.All() {
 		kid := kids[i]
 
-		// the covered bit: the test of Contains, done once here instead
-		// of on every lookup
-		var e uint32
-		if cold.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)]) {
-			e = entryCovered
+		// the longest match above a node below this slot: a prefix of n
+		// covering the octet is longer than any match above n
+		below := above
+		if v := cold.lpm(octet); v != 0 {
+			below = v
 		}
 
+		var e uint32
 		switch kid := kid.(type) {
 		case *nodes.Node[T]:
-			e |= kindNode<<kindShift | f.freezeNode(kid)
+			e = kindNode<<kindShift | f.freezeNode(kid, below)
 		case *nodes.Fringe[T]:
-			e |= kindFringe<<kindShift | idx(len(f.values))
+			e = kindFringe<<kindShift | idx(len(f.values))
 			f.values = append(f.values, kid.Value)
 		case *nodes.Leaf[T]:
-			e |= kindLeaf<<kindShift | idx(len(f.leaves))
+			e = kindLeaf<<kindShift | idx(len(f.leaves))
 			f.leaves = append(f.leaves, frozenLeaf[T]{
 				value: kid.Value,
 				base:  kid.Base(),
 				bits:  uint8(kid.Bits()), //nolint:gosec // G115: 0..128
 			})
 		case *nodes.Skip[T]:
-			target := f.freezeNode(kid.Target())
-			e |= kindSkip<<kindShift | idx(len(f.skips))
+			target := f.freezeNode(kid.Target(), below)
+			e = kindSkip<<kindShift | idx(len(f.skips))
 			f.skips = append(f.skips, frozenSkip{kid.Base(), kid.Depth(), target})
 		default:
 			panic("logic error, wrong node type")
@@ -578,11 +579,8 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	}
 
 	// Start of the descent: with direct pointing the first two octets are
-	// already resolved, the walk ends there or goes on at depth 2. fb is
-	// the match of depth 0 and 1, fallback[key], read before the descent:
-	// dir and fallback are then dead in the loop, see below.
+	// already resolved, the walk ends there or goes on at depth 2.
 	d := 0
-	var fb uint32
 	if dir != nil {
 		key := int(octets[0])<<8 | int(octets[1])
 		e := dir[key]
@@ -592,7 +590,7 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 		case dirValue:
 			return f.values[e&dirMask], true
 		case dirNode:
-			n, d, fb = e&dirMask, 2, fallback[key]
+			n, d = e&dirMask, 2
 		case dirLeaf:
 			lf := &f.leaves[e&dirMask]
 			if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
@@ -604,22 +602,15 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
 				return f.fallbackValue(fallback[key])
 			}
-			n, d, fb = sk.node, sk.depth, fallback[key]
+			n, d = sk.node, sk.depth
 		}
 	}
 
-	// best is the deepest node passed whose prefixes cover the octet of
-	// its depth, 0 for none: (node index + 1) << 8 | octet. The covered bit
-	// of the slot entry tells it on the way down, without reading cold: no
-	// stack, no backtracking through nodes without a match. 0 is also the
-	// state of depth 0 and 1 with direct pointing, their match is fb.
-	//
-	// One variable, not two, and fb instead of dir and fallback: the loop
-	// is on the critical path of every level, with more live variables
-	// the compiler spills, and the next node index takes a detour through
-	// the stack, +2.5 ns per level on a long chain.
-	var best uint64
-
+	// The descent keeps nothing but n and d: no node with a match to
+	// remember, the match above the end node is stored in it, see above in
+	// frozenHot. With more live variables the compiler spills, and with a
+	// test per level on whether a node holds a match the CPU mispredicts:
+	// with random addresses that branch has no pattern.
 	hot, entries := f.hot, f.entries
 LOOP:
 	for {
@@ -630,21 +621,9 @@ LOOP:
 		bit := uint64(1) << (octet & 63)
 		w := h.slots[wi]
 		if w&bit == 0 {
-			// Empty slot, the descent ends in this node. Without an entry
-			// there is no covered bit: its prefixes are the only ones
-			// still unknown, and longer than those of best.
-			if h.npfx != 0 {
-				c := &f.cold[n]
-				if top, hit := c.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); hit {
-					return f.values[c.at(top)], true
-				}
-			}
-			break
+			break // empty slot, the descent ends in this node
 		}
 		e := entries[h.slotIdx[wi]+popcount(w&(bit-1))]
-		if e&entryCovered != 0 {
-			best = uint64(n+1)<<8 | uint64(octet)
-		}
 
 		switch e >> kindShift {
 		case kindNode:
@@ -672,17 +651,20 @@ LOOP:
 		}
 	}
 
-	// The longest match is in best, if any: the only read of cold besides
-	// the end node, and it always hits.
-	if best != 0 {
-		c := &f.cold[best>>8-1]
-		top, _ := c.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(uint8(best))])
-		return f.values[c.at(top)], true
+	// The descent ends in n, in an empty slot or after a leaf or jump that
+	// does not match: the prefixes of n are the longest left. octets[d]
+	// again, not the octet of the loop: one variable less live over it, as
+	// in Table.Lookup. The only read of cold.
+	h := &hot[n]
+	if h.npfx != 0 {
+		c := &f.cold[n]
+		if top, hit := c.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
+			return f.values[c.at(top)], true
+		}
 	}
 
-	// nothing below depth 2 matched: the match of depth 0 and 1, if any,
-	// 0 without direct pointing
-	return f.fallbackValue(fb)
+	// no match in n: the longest match above it, if any
+	return f.fallbackValue(h.above)
 }
 
 // Contains reports whether any prefix matches ip, like [Table.Contains] on
@@ -698,6 +680,8 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 		return false // invalid ip or empty version
 	}
 
+	// as in Lookup; a leaf or jump in dir that does not match ends with
+	// the match of depth 0 and 1, fallback[key]
 	d := 0
 	if dir != nil {
 		key := int(octets[0])<<8 | int(octets[1])
@@ -707,50 +691,33 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 			return false
 		case dirValue:
 			return true
-		}
-		// A leaf, a jump or a node at depth 2 follows. fallback[key] is the
-		// match of depth 0 and 1: any match will do, no need to look
-		// deeper for a longer one.
-		if fallback[key] != 0 {
-			return true
-		}
-		switch e >> dirShift {
 		case dirNode:
 			n, d = e&dirMask, 2
 		case dirLeaf:
 			lf := &f.leaves[e&dirMask]
-			return nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits)
+			return fallback[key] != 0 || nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits)
 		default: // dirSkip
 			sk := &f.skips[e&dirMask]
 			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
-				return false
+				return fallback[key] != 0
 			}
 			n, d = sk.node, sk.depth
 		}
 	}
 
+	// the descent of Lookup
 	hot, entries := f.hot, f.entries
+LOOP:
 	for {
-		octet := octets[d]
-
-		// the slot, as in Lookup
 		h := &hot[n]
+		octet := octets[d]
 		wi := octet >> 6
 		bit := uint64(1) << (octet & 63)
 		w := h.slots[wi]
 		if w&bit == 0 {
-			// Empty slot, the end: does a prefix of this node cover the
-			// octet? LookupTbl holds all prefixes covering it, any
-			// overlap is a match, see Table.Contains. The only read of
-			// cold.
-			return h.npfx != 0 && f.cold[n].prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octet)])
+			break
 		}
 		e := entries[h.slotIdx[wi]+popcount(w&(bit-1))]
-
-		// a prefix of this node covers the octet: a match, see freezeNode
-		if e&entryCovered != 0 {
-			return true
-		}
 
 		switch e >> kindShift {
 		case kindNode:
@@ -761,16 +728,24 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 
 		case kindLeaf:
 			lf := &f.leaves[e&idxMask]
-			return nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits)
+			if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
+				return true
+			}
+			break LOOP
 
 		default: // kindSkip
 			sk := &f.skips[e&idxMask]
 			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
-				return false
+				break LOOP
 			}
 			n, d = sk.node, sk.depth
 		}
 	}
+
+	// A match above n, or a prefix of n covering the octet: LookupTbl holds
+	// all prefixes covering it, any overlap is a match, see Table.Contains.
+	h := &hot[n]
+	return h.above != 0 || h.npfx != 0 && f.cold[n].prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
 }
 
 // fallbackValue returns the value of a fallback entry: value index + 1,
