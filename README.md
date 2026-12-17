@@ -134,7 +134,7 @@ An address without a match rarely gets past the first levels, in the table as in
 
 |                                  | Table | Frozen |      |
 |----------------------------------|------:|-------:|-----:|
-| independent lookups (throughput) |  39.1 |   18.6 | −53% |
+| independent lookups (throughput) |  39.1 |   18.6 | −52% |
 | dependent lookups (latency)      |    97 |     49 | −50% |
 
 The same for ACLs, `Lite.Contains` against the frozen copy of `Lite.Freeze`:
