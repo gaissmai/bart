@@ -88,8 +88,10 @@ package bart
 //	               jump to check first
 //	fallback[key]  for a key whose walk goes on (a node, leaf or jump):
 //	               the longest prefix match of depth 0 and 1, as value
-//	               index + 1, 0 for none, the answer if nothing deeper
-//	               matches. For a final entry it is not needed and 0.
+//	               index + 1, 0 for none. Lookup reads it only when a leaf
+//	               or jump does not match; for a node the node at depth 2
+//	               holds the same match as its match above. For a final
+//	               entry it is not needed and 0.
 //
 // Both are computed once by directPointing, by doing the walk of Lookup
 // for depth 0 and 1 for all 65,536 keys. Together they cost 512 KiB per IP
@@ -191,8 +193,8 @@ type Frozen[T any] struct {
 	// see the layout description at the top of this file:
 	// dir: what to do after the first two octets, see the dir* constants;
 	// fallback: for a key whose walk goes on, the longest match of depth
-	// 0 and 1 as value index + 1, 0 for none, the answer if nothing deeper
-	// matches
+	// 0 and 1 as value index + 1, 0 for none, read only when a leaf or
+	// jump in dir does not match
 	dir4, dir6           []uint32
 	fallback4, fallback6 []uint32
 
@@ -310,7 +312,7 @@ const noNode = ^uint32(0)
 // idx converts a length or count of the arrays to an index. Every index
 // must fit into the 29 bits of a direct pointing entry and of a slot
 // entry: with more than 2^29 elements in an array, about
-// 32 GiB of nodes, freezing panics instead of corrupting the indices. All
+// 56 GiB of nodes, freezing panics instead of corrupting the indices. All
 // int -> uint32 conversions of Freeze go through here.
 func idx(n int) uint32 {
 	if n < 0 || n > dirMask {
