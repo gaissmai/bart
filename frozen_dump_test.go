@@ -88,7 +88,7 @@ func (f *Frozen[T]) dump(w io.Writer, opts frozenDumpOptions[T]) {
 		}
 	}
 
-	if opts.arrays && len(f.hot) > 0 {
+	if opts.arrays && len(f.nodes) > 0 {
 		f.dumpArrays(w)
 	}
 }
@@ -102,9 +102,9 @@ func (f *Frozen[T]) dumpString() string {
 }
 
 // aboveNote is "  above v#i" for node n with a match above it, see
-// frozenHot, else empty.
+// frozenNode, else empty.
 func (f *Frozen[T]) aboveNote(n uint32) string {
-	if a := f.hot[n].above; a != 0 {
+	if a := f.nodes[n].above; a != 0 {
 		return fmt.Sprintf("  above v#%d", a-1)
 	}
 	return ""
@@ -119,9 +119,9 @@ type frozenView[T any] struct {
 }
 
 func (v frozenView[T]) DumpPrefixes(yield func(nodes.DumpPrefix[T]) bool) {
-	c := &v.f.cold[v.n]
-	for idx := range c.prefixes.All() {
-		vi := c.at(idx)
+	nd := &v.f.nodes[v.n]
+	for idx := range nd.prefixes.All() {
+		vi := nd.at(idx)
 		p := nodes.DumpPrefix[T]{Idx: idx, Value: v.f.values[vi]}
 		if v.notes {
 			p.Note = fmt.Sprintf("v#%d", vi)
@@ -134,7 +134,8 @@ func (v frozenView[T]) DumpPrefixes(yield func(nodes.DumpPrefix[T]) bool) {
 
 func (v frozenView[T]) DumpSlots(yield func(nodes.DumpSlot[T]) bool) {
 	f := v.f
-	for octet := range f.hot[v.n].slots.All() {
+	slots := f.nodes[v.n].slots()
+	for octet := range slots.All() {
 		e, _ := f.slot(v.n, octet)
 		i := e & idxMask
 
@@ -173,7 +174,7 @@ func frozenStats[T any](root frozenView[T]) (s nodes.Stats) {
 	var rec func(v frozenView[T])
 	rec = func(v frozenView[T]) {
 		s.Nodes++
-		s.Prefixes += v.f.cold[v.n].prefixes.OnesCount()
+		s.Prefixes += v.f.nodes[v.n].prefixes.OnesCount()
 		for slot := range v.DumpSlots {
 			s.Slots++
 			switch slot.Kind {
@@ -193,16 +194,21 @@ func frozenStats[T any](root frozenView[T]) (s nodes.Stats) {
 	return s
 }
 
-// dumpArrays writes the arrays as they lie in memory: per node the hot
-// part, the cold part, its prefixes with the index of their value (v#) and
-// its slots with the index of their entry (e#), then leaves and skips.
+// dumpArrays writes the arrays as they lie in memory: per node its bitsets
+// and indices, its prefixes with the index of their value (v#) and its
+// slots with the index of their entry (e#), then leaves and skips.
 func (f *Frozen[T]) dumpArrays(w io.Writer) {
-	fmt.Fprintf(w, "arrays  hot %d × %d B  cold %d × %d B  entries %d  values %d  leaves %d  skips %d\n",
-		len(f.hot), unsafe.Sizeof(frozenHot{}), len(f.cold), unsafe.Sizeof(frozenCold{}),
+	fmt.Fprintf(w, "arrays  nodes %d × %d B  entries %d  values %d  leaves %d  skips %d\n",
+		len(f.nodes), unsafe.Sizeof(frozenNode{}),
 		len(f.entries), len(f.values), len(f.leaves), len(f.skips))
 
-	for n := range f.hot {
-		h, c := &f.hot[n], &f.cold[n]
+	for n := range f.nodes {
+		nd := &f.nodes[n]
+		var slotIdx, pfxIdx [4]uint32
+		for w, wd := range nd.words {
+			slotIdx[w], pfxIdx[w] = wd.slotIdx, wd.pfxIdx
+		}
+		slots := nd.slots()
 		root := ""
 		switch uint32(n) {
 		case f.root4:
@@ -211,13 +217,13 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 			root = "  IPv6 root"
 		}
 		fmt.Fprintf(w, "n#%d  slots %v  slotIdx %v  npfx %d%s  prefixes %v  pfxIdx %v%s\n",
-			n, h.slots.Bits(), h.slotIdx, h.npfx, f.aboveNote(uint32(n)), c.prefixes.Bits(), c.pfxIdx, root)
-		for idx := range c.prefixes.All() {
-			fmt.Fprintf(w, "      prefix %d  v#%d\n", idx, c.at(idx))
+			n, slots.Bits(), slotIdx, nd.npfx, f.aboveNote(uint32(n)), nd.prefixes.Bits(), pfxIdx, root)
+		for idx := range nd.prefixes.All() {
+			fmt.Fprintf(w, "      prefix %d  v#%d\n", idx, nd.at(idx))
 		}
 		// the run of the node is contiguous, from slotIdx[0] on
-		ei := h.slotIdx[0]
-		for octet := range h.slots.All() {
+		ei := slotIdx[0]
+		for octet := range slots.All() {
 			e, _ := f.slot(uint32(n), octet)
 			i := e & idxMask
 			var what string
@@ -240,7 +246,8 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 	skipIs4 := make([]bool, len(f.skips))
 	var mark func(n uint32)
 	mark = func(n uint32) {
-		for octet := range f.hot[n].slots.All() {
+		slots := f.nodes[n].slots()
+		for octet := range slots.All() {
 			e, _ := f.slot(n, octet)
 			switch i := e & idxMask; e >> kindShift {
 			case kindNode:

@@ -40,35 +40,38 @@ package bart
 // internal/nodes/doc.go. Only the representation differs, flat arrays
 // indexed by uint32 instead of pointers:
 //
-//	hot      []frozenHot    per node: what the descent reads, one cache line
-//	cold     []frozenCold   per node: the prefixes, read at most once per lookup
+//	nodes    []frozenNode   the nodes: bitsets, indices, the match above
 //	entries  []uint32       the slot entries of all nodes, see below
 //	values   []T            the values of the prefixes and fringes
 //	leaves   []frozenLeaf   value, base and length of each leaf
 //	skips    []frozenSkip   base, depth and target node of each jump
 //
-// hot and cold are named after hot/cold splitting (Chilimbi, Davidson and
-// Larus, "Cache-Conscious Structure Definition", PLDI 1999): the fields
-// every level reads are packed into one cache line, the prefixes, which
-// only the end of a lookup needs, are kept apart and take no space in it.
+// A node is an index into nodes. The slots of a node are a contiguous run
+// in entries, the prefix values a contiguous run in values, both in bitset
+// order. Instead of a pointer to the run and a rank cache, a node stores
+// for each of the 4 bitset words w the absolute index of its first element
+// (slotIdx, pfxIdx): the index of the slot or prefix i is then
 //
-// A node is an index into hot and cold, both have the same length. The
-// slots of a node are a contiguous run in entries, the prefix values a
-// contiguous run in values, both in bitset order. Instead of a pointer to
-// the run and a rank cache, a node stores for each of the 4 bitset words
-// the absolute index of its first element (slotIdx, pfxIdx): the index of
-// the slot or prefix i is then
-//
-//	slotIdx[i>>6] + popcount(slots[i>>6] & (1<<(i&63) - 1))
+//	slotIdx[w] + popcount(slots[w] & (1<<(i&63) - 1)),  w = i>>6
 //
 // one load, one popcount, one add.
 //
+// A level of the descent needs one word of the slot bitset and its
+// slotIdx, nothing else of the node. frozenNode keeps them together, word
+// by word, in groups of 16 bytes (frozenWord), so a level reads one cache
+// line. The prefixes, needed only by the node where the descent ends,
+// follow the groups. A node is 104 bytes of data padded to 112, a multiple
+// of 16, so a group never crosses a cache line, without aligning the nodes
+// to lines. Padded to 128, the index would become an offset by a shift
+// instead of a multiplication, but the nodes would take 16 bytes more each:
+// a large table that just fits into the L3 no longer fits.
+//
 // A slot entry is an uint32: the kind in the top 2 bits (kindNode,
-// kindFringe, kindLeaf, kindSkip) and the index into hot, values, leaves
+// kindFringe, kindLeaf, kindSkip) and the index into nodes, values, leaves
 // or skips in the low bits. This replaces the interface value and the type
 // switch of the table.
 //
-// The match above a node (above in frozenHot) is the longest prefix of the
+// The match above a node (above in frozenNode) is the longest prefix of the
 // nodes on the path to it that covers the octets of that path, as value
 // index + 1, 0 for none. freezeNode passes it down: below a slot of node
 // n it is the longest prefix of n covering the octet of the slot, else
@@ -101,7 +104,7 @@ package bart
 //   - the prefixes of n are checked, they are the longest left
 //   - if none covers the octet: the match above n, if any
 //
-// So cold is read for one node at most. With direct pointing the descent
+// So the prefixes are read for one node at most. With direct pointing the descent
 // starts at depth 2, or at the target of a jump; the match of depth 0 and
 // 1 is then the match above that node, fallback[key] is only needed for a
 // leaf or jump in dir that does not match.
@@ -193,26 +196,21 @@ type Frozen[T any] struct {
 	dir4, dir6           []uint32
 	fallback4, fallback6 []uint32
 
-	hot     []frozenHot
-	cold    []frozenCold
+	nodes   []frozenNode
 	entries []uint32
 	values  []T
 	leaves  []frozenLeaf[T]
 	skips   []frozenSkip
 }
 
-// frozenHot is the part of a node the descent reads: the slot bitset and
-// where the slot entries are. 64 bytes, a cache line.
-type frozenHot struct {
-	slots bitset.BitSet256
+// frozenNode is a node of the table, see the layout description at the top
+// of this file: per bitset word a group of 16 bytes, then the prefixes.
+// 112 bytes.
+type frozenNode struct {
+	words [4]frozenWord
 
-	// slotIdx[w] is the index in entries of the first slot of bitset word w,
-	// the rank cache of the table plus the start of the run of this node
-	slotIdx [4]uint32
-
-	// npfx is the number of prefixes of the node: at the end of the
-	// descent, a node without prefixes is not looked up in cold
-	npfx uint32
+	// prefixes is the prefix bitset of the node, ART indices 1..255
+	prefixes bitset.BitSet256
 
 	// above is the longest match of the nodes above this one for the
 	// octets on the path to it, as value index + 1, 0 for none. A node
@@ -221,16 +219,35 @@ type frozenHot struct {
 	// ends, holds no match.
 	above uint32
 
-	_ [8]byte // pad to a cache line
+	// npfx is the number of prefixes of the node: at the end of the
+	// descent, a node without prefixes is not looked up
+	npfx uint32
+
+	_ [8]byte // pad to a multiple of 16, see frozenWord
 }
 
-// frozenCold is the part of a node only the end of a lookup reads, for
-// the node where the descent ends.
-type frozenCold struct {
-	prefixes bitset.BitSet256
+// frozenWord is word w of the bitsets of a node and where its elements
+// are, everything a level of the descent reads: 16 bytes.
+type frozenWord struct {
+	// slots is word w of the slot bitset
+	slots uint64
 
-	// pfxIdx[w] is the index in values of the first prefix of bitset word w
-	pfxIdx [4]uint32
+	// slotIdx is the index in entries of the first slot of word w, the
+	// rank cache of the table plus the start of the run of this node
+	slotIdx uint32
+
+	// pfxIdx is the index in values of the first prefix of word w of the
+	// prefix bitset
+	pfxIdx uint32
+}
+
+// slots returns the slot bitset of the node, for the walks off the hot
+// path.
+func (nd *frozenNode) slots() (b bitset.BitSet256) {
+	for w := range 4 {
+		b[w] = nd.words[w].slots
+	}
+	return b
 }
 
 // frozenLeaf is a leaf of the table: the complete prefix, a leaf may sit in
@@ -262,7 +279,7 @@ type frozenSkip struct {
 }
 
 // The kind of a slot entry, in its top 2 bits; the low bits are the index
-// into hot, values, leaves or skips, at most 29 bits, see idx.
+// into nodes, values, leaves or skips, at most 29 bits, see idx.
 const (
 	kindNode   = 0
 	kindFringe = 1
@@ -274,7 +291,7 @@ const (
 )
 
 // The kind of a direct pointing entry, in its top 3 bits; the low 29 bits
-// are the index into values, hot, leaves or skips. The zero entry is a
+// are the index into values, nodes, leaves or skips. The zero entry is a
 // miss, so a fresh array means no match anywhere.
 const (
 	dirMiss  = 0 // no prefix covers the key
@@ -354,8 +371,7 @@ func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
 	// The arrays grew by append and have spare capacity, up to a quarter
 	// for large arrays, up to half for small ones; a frozen table never
 	// grows, copy them to their exact length.
-	f.hot = slices.Clone(f.hot)
-	f.cold = slices.Clone(f.cold)
+	f.nodes = slices.Clone(f.nodes)
 	f.entries = slices.Clone(f.entries)
 	f.values = slices.Clone(f.values)
 	f.leaves = slices.Clone(f.leaves)
@@ -365,23 +381,25 @@ func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
 
 // freezeNode appends n and, recursively, everything below it to the arrays
 // and returns the index of n. above is the longest match above n, see
-// frozenHot.
+// frozenNode.
 func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above uint32) uint32 {
-	// The index of n first: the kids below get the following indices. hot
-	// and cold may be reallocated by the recursion, so the node is assembled
-	// in local variables and stored at the end, by index.
-	self := idx(len(f.hot))
-	f.hot = append(f.hot, frozenHot{})
-	f.cold = append(f.cold, frozenCold{})
+	// The index of n first: the kids below get the following indices. nodes
+	// may be reallocated by the recursion, so the node is assembled in a
+	// local variable and stored at the end, by index.
+	self := idx(len(f.nodes))
+	f.nodes = append(f.nodes, frozenNode{})
 
 	// The prefixes: the bitset unchanged, the values in bitset order, which
-	// is the order of Items. pfxIdx[w] counts the bits of the words below w.
-	var cold frozenCold
-	cold.prefixes = n.Prefixes.BitSet256
+	// is the order of Items. pfxIdx of word w counts the bits of the words
+	// below w.
+	var nd frozenNode
+	nd.prefixes = n.Prefixes.BitSet256
+	nd.npfx = idx(n.Prefixes.Len())
+	nd.above = above
 	next := run(len(f.values), n.Prefixes.Len())
 	for w := range 4 {
-		cold.pfxIdx[w] = next
-		next += popcount(cold.prefixes[w])
+		nd.words[w].pfxIdx = next
+		next += popcount(nd.prefixes[w])
 	}
 	// copied by assignment, pointees are shared, see Table.Freeze
 	f.values = append(f.values, n.Prefixes.Items()...)
@@ -389,27 +407,25 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above uint32) uint32 {
 	// The slots: the run of entries of this node is reserved before the
 	// recursion, so that it is contiguous; the kids append their own runs
 	// behind it.
-	var hot frozenHot
-	hot.slots = n.Children.BitSet256
-	hot.npfx = idx(n.Prefixes.Len())
-	hot.above = above
+	slots := n.Children.BitSet256
 	first := run(len(f.entries), n.Children.Len())
 	next = first
 	for w := range 4 {
-		hot.slotIdx[w] = next
-		next += popcount(hot.slots[w])
+		nd.words[w].slots = slots[w]
+		nd.words[w].slotIdx = next
+		next += popcount(slots[w])
 	}
 	kids := n.Children.Items()
 	f.entries = append(f.entries, make([]uint32, len(kids))...)
 
 	i := 0
-	for octet := range hot.slots.All() {
+	for octet := range slots.All() {
 		kid := kids[i]
 
 		// the longest match above a node below this slot: a prefix of n
 		// covering the octet is longer than any match above n
 		below := above
-		if v := cold.lpm(octet); v != 0 {
+		if v := nd.lpm(octet); v != 0 {
 			below = v
 		}
 
@@ -438,22 +454,20 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above uint32) uint32 {
 		i++
 	}
 
-	f.cold[self] = cold
-	f.hot[self] = hot
+	f.nodes[self] = nd
 	return self
 }
 
 // slot returns the entry of slot octet of node n, false for an empty slot.
 // Used by directPointing; Lookup has the same code inline.
 func (f *Frozen[T]) slot(n uint32, octet uint8) (uint32, bool) {
-	h := &f.hot[n]
-	wi := octet >> 6
+	wd := &f.nodes[n].words[octet>>6]
 	bit := uint64(1) << (octet & 63)
-	w := h.slots[wi]
+	w := wd.slots
 	if w&bit == 0 {
 		return 0, false
 	}
-	return f.entries[h.slotIdx[wi]+popcount(w&(bit-1))], true
+	return f.entries[wd.slotIdx+popcount(w&(bit-1))], true
 }
 
 // lpm returns the longest prefix of the node covering octet, as value
@@ -461,18 +475,18 @@ func (f *Frozen[T]) slot(n uint32, octet uint8) (uint32, bool) {
 // intersection of the stored prefixes and the prefixes covering the octet
 // is the longest match in this node. Used by directPointing; Lookup has
 // the same code inline, with at.
-func (c *frozenCold) lpm(octet uint8) uint32 {
-	top, hit := c.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)])
+func (nd *frozenNode) lpm(octet uint8) uint32 {
+	top, hit := nd.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)])
 	if !hit {
 		return 0
 	}
-	return c.at(top) + 1
+	return nd.at(top) + 1
 }
 
 // at returns the index in values of the prefix with index i of the node.
-func (c *frozenCold) at(i uint8) uint32 {
+func (nd *frozenNode) at(i uint8) uint32 {
 	wi := i >> 6
-	return c.pfxIdx[wi] + popcount(c.prefixes[wi]&(uint64(1)<<(i&63)-1))
+	return nd.words[wi].pfxIdx + popcount(nd.prefixes[wi]&(uint64(1)<<(i&63)-1))
 }
 
 // directPointing computes dir and fallback for the trie at root, see the
@@ -534,7 +548,7 @@ func (f *Frozen[T]) directPointing(root uint32) (dir, fallback []uint32) {
 
 	for o0 := range 256 {
 		// depth 0: the root, slot o0
-		best0 := f.cold[root].lpm(uint8(o0))
+		best0 := f.nodes[root].lpm(uint8(o0))
 		e0, ok0 := f.slot(root, uint8(o0))
 
 		for o1 := range 256 {
@@ -548,7 +562,7 @@ func (f *Frozen[T]) directPointing(root uint32) (dir, fallback []uint32) {
 				// depth 1: the node in root slot o0, slot o1; its
 				// prefixes are longer than those of the root
 				n1 := e0 & idxMask
-				best1 := f.cold[n1].lpm(uint8(o1))
+				best1 := f.nodes[n1].lpm(uint8(o1))
 				if best1 == 0 {
 					best1 = best0
 				}
@@ -610,22 +624,21 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 
 	// The descent keeps nothing but n and d: no node with a match to
 	// remember, the match above the end node is stored in it, see above in
-	// frozenHot. With more live variables the compiler spills, and with a
+	// frozenNode. With more live variables the compiler spills, and with a
 	// test per level on whether a node holds a match the CPU mispredicts:
 	// with random addresses that branch has no pattern.
-	hot, entries := f.hot, f.entries
+	nds, entries := f.nodes, f.entries
 LOOP:
 	for {
 		// slot lookup, see the layout: test, popcount, add
-		h := &hot[n]
 		octet := octets[d]
-		wi := octet >> 6
+		wd := &nds[n].words[octet>>6]
 		bit := uint64(1) << (octet & 63)
-		w := h.slots[wi]
+		w := wd.slots
 		if w&bit == 0 {
 			break // empty slot, the descent ends in this node
 		}
-		e := entries[h.slotIdx[wi]+popcount(w&(bit-1))]
+		e := entries[wd.slotIdx+popcount(w&(bit-1))]
 
 		switch e >> kindShift {
 		case kindNode:
@@ -656,17 +669,16 @@ LOOP:
 	// The descent ends in n, in an empty slot or after a leaf or jump that
 	// does not match: the prefixes of n are the longest left. octets[d]
 	// again, not the octet of the loop: one variable less live over it, as
-	// in Table.Lookup. The only read of cold.
-	h := &hot[n]
-	if h.npfx != 0 {
-		c := &f.cold[n]
-		if top, hit := c.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
-			return f.values[c.at(top)], true
+	// in Table.Lookup. The only read of prefixes.
+	nd := &nds[n]
+	if nd.npfx != 0 {
+		if top, hit := nd.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
+			return f.values[nd.at(top)], true
 		}
 	}
 
 	// no match in n: the longest match above it, if any
-	return f.fallbackValue(h.above)
+	return f.fallbackValue(nd.above)
 }
 
 // Contains reports whether any prefix matches ip, like [Table.Contains] on
@@ -708,18 +720,17 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 	}
 
 	// the descent of Lookup
-	hot, entries := f.hot, f.entries
+	nds, entries := f.nodes, f.entries
 LOOP:
 	for {
-		h := &hot[n]
 		octet := octets[d]
-		wi := octet >> 6
+		wd := &nds[n].words[octet>>6]
 		bit := uint64(1) << (octet & 63)
-		w := h.slots[wi]
+		w := wd.slots
 		if w&bit == 0 {
 			break
 		}
-		e := entries[h.slotIdx[wi]+popcount(w&(bit-1))]
+		e := entries[wd.slotIdx+popcount(w&(bit-1))]
 
 		switch e >> kindShift {
 		case kindNode:
@@ -746,8 +757,8 @@ LOOP:
 
 	// A match above n, or a prefix of n covering the octet: LookupTbl holds
 	// all prefixes covering it, any overlap is a match, see Table.Contains.
-	h := &hot[n]
-	return h.above != 0 || h.npfx != 0 && f.cold[n].prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
+	nd := &nds[n]
+	return nd.above != 0 || nd.npfx != 0 && nd.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
 }
 
 // fallbackValue returns the value of a fallback entry: value index + 1,
