@@ -123,19 +123,19 @@ pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
                 │    Table    │               Frozen                │
                 │   sec/op    │   sec/op     vs base                │
-Lookup v4 match   17.63n ± 1%   12.09n ± 0%  -31.44% (p=0.000 n=10)
-Lookup v4 miss    8.091n ± 1%   7.773n ± 1%   -3.93% (p=0.000 n=10)
-Lookup v6 match   37.01n ± 1%   27.79n ± 1%  -24.91% (p=0.000 n=10)
-Lookup v6 miss    25.82n ± 1%   24.77n ± 1%   -4.05% (p=0.000 n=10)
-geomean           19.22n        15.95n       -17.00%
+Lookup v4 match   17.68n ± 1%   11.88n ± 0%  -32.83% (p=0.000 n=10)
+Lookup v4 miss    8.026n ± 0%   7.474n ± 2%   -6.89% (p=0.000 n=10)
+Lookup v6 match   37.61n ± 1%   27.27n ± 1%  -27.50% (p=0.000 n=10)
+Lookup v6 miss    26.19n ± 1%   25.65n ± 4%        ~ (p=0.085 n=10)
+geomean           19.34n        15.78n       -18.36%
 ```
 
 An address without a match rarely gets past the first levels, in the table as in the frozen copy. The frozen copy gains most once the lookups spread over the table, as the traffic of a router does. Over the whole IPv4 table, 1M probes (`go test -run='^$' -bench='^BenchmarkCacheSweep$/^probes=1048576$/' -cpu=1`), ns per lookup:
 
 |                                  | Table | Frozen |      |
 |----------------------------------|------:|-------:|-----:|
-| independent lookups (throughput) |  43.8 |   20.2 | −54% |
-| dependent lookups (latency)      |    92 |     50 | −45% |
+| independent lookups (throughput) |  39.1 |   18.6 | −53% |
+| dependent lookups (latency)      |    97 |     49 | −50% |
 
 The same for ACLs, `Lite.Contains` against the frozen copy of `Lite.Freeze`:
 
@@ -148,11 +148,11 @@ pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
                   │     Lite     │             LiteFrozen              │
                   │    sec/op    │   sec/op     vs base                │
-Contains v4 match   15.385n ± 1%   9.730n ± 1%  -36.76% (p=0.000 n=10)
-Contains v4 miss     7.784n ± 1%   7.297n ± 2%   -6.25% (p=0.000 n=10)
-Contains v6 match    27.43n ± 0%   26.11n ± 0%   -4.83% (p=0.000 n=10)
-Contains v6 miss     25.27n ± 1%   24.40n ± 0%   -3.44% (p=0.000 n=10)
-geomean              16.97n        14.58n       -14.09%
+Contains v4 match   15.290n ± 1%   9.839n ± 1%  -35.65% (p=0.000 n=10)
+Contains v4 miss     7.690n ± 0%   7.093n ± 1%   -7.77% (p=0.000 n=10)
+Contains v6 match    27.59n ± 1%   26.15n ± 2%   -5.22% (p=0.000 n=10)
+Contains v6 miss     25.57n ± 1%   25.11n ± 2%   -1.80% (p=0.000 n=10)
+geomean              16.97n        14.63n       -13.79%
 ```
 
 For an ACL, freeze `l.AggregatePersist()` instead of `l`: the fewest prefixes with the same `Contains`, on the full table about a fifth, a smaller and faster copy.
