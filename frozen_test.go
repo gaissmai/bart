@@ -95,7 +95,7 @@ direct pointing: no, fewer than 1024 prefixes
 │           10.2.3.128/25  v#3
 └─[192] leaf  192.168.0.0/16  l#0
 
-arrays  hot 3 × 64 B  cold 3 × 48 B  entries 4  values 4  leaves 1  skips 1
+arrays  nodes 3 × 112 B  entries 4  values 4  leaves 1  skips 1
 n#0  slots [10 192]  slotIdx [0 1 1 1]  npfx 0  prefixes []  pfxIdx [0 0 0 0]  IPv4 root
       slot 10  e#0  node n#1
       slot 192  e#1  leaf l#0
@@ -129,11 +129,26 @@ s#0  n#2  10.2.3.0/24  depth 3
 	}
 }
 
-// The layout promises one cache line for the hot part of a node.
-func TestFrozenHotSize(t *testing.T) {
+// The layout promises that a level of the descent reads one cache line:
+// the groups of 16 bytes at the start of a node of a multiple of 16 bytes,
+// in an array the allocator aligns to 16 at least.
+func TestFrozenNodeLayout(t *testing.T) {
 	t.Parallel()
-	if got := unsafe.Sizeof(frozenHot{}); got != 64 {
-		t.Fatalf("frozenHot is %d bytes, want 64, a cache line", got)
+	var nd frozenNode
+	if got := unsafe.Sizeof(frozenWord{}); got != 16 {
+		t.Fatalf("frozenWord is %d bytes, want 16", got)
+	}
+	if got := unsafe.Offsetof(nd.words); got != 0 {
+		t.Fatalf("words at offset %d, want 0", got)
+	}
+	if got := unsafe.Sizeof(nd); got != 112 {
+		t.Fatalf("frozenNode is %d bytes, want 112", got)
+	}
+	tbl := new(Table[int])
+	tbl.Insert(mpp("10.0.0.0/8"), 1)
+	tbl.Insert(mpp("10.1.0.0/16"), 2)
+	if f := tbl.Freeze(); uintptr(unsafe.Pointer(&f.nodes[0]))%16 != 0 {
+		t.Fatal("nodes not aligned to 16 bytes")
 	}
 }
 
@@ -189,14 +204,15 @@ func TestFrozenAbove(t *testing.T) {
 		var walk func(n, above uint32)
 		walk = func(n, above uint32) {
 			seen++
-			if got := f.hot[n].above; got != above {
+			if got := f.nodes[n].above; got != above {
 				t.Fatalf("seed %d, node %d: above %d, want %d", seed, n, got, above)
 			}
-			for octet := range f.hot[n].slots.All() {
+			slots := f.nodes[n].slots()
+			for octet := range slots.All() {
 				e, _ := f.slot(n, octet)
 				want := above
-				if top, ok := f.cold[n].prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
-					want = f.cold[n].at(top) + 1
+				if top, ok := f.nodes[n].prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
+					want = f.nodes[n].at(top) + 1
 				}
 				switch e >> kindShift {
 				case kindNode:
@@ -211,8 +227,8 @@ func TestFrozenAbove(t *testing.T) {
 				walk(root, 0)
 			}
 		}
-		if seen != len(f.hot) {
-			t.Fatalf("seed %d: walked %d nodes, there are %d", seed, seen, len(f.hot))
+		if seen != len(f.nodes) {
+			t.Fatalf("seed %d: walked %d nodes, there are %d", seed, seen, len(f.nodes))
 		}
 	}
 }
