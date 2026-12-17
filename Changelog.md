@@ -1,3 +1,17 @@
+## [Unreleased]
+
+### Changed
+
+- `Frozen` and `LiteFrozen` keep a node in one array instead of a hot
+  part and a cold part: per bitset word a group of 16 bytes with what a
+  level of the lookup reads, then the prefixes, 112 bytes per node, the
+  same memory as before. A level still reads one cache line, and the
+  prefixes of the node where a lookup ends are in the node itself. On the
+  EPYC 9275F: the synthetic tables of `BenchmarkCacheSweepSize` 6 to 21%
+  faster from 8k to 262k prefixes and 10 to 15% from 1M on; over the
+  whole IPv4 Tier-1 table a lookup takes 18.6 instead of 20.2 ns; in the
+  caches about the same.
+
 ## [0.31.1] - 2026-12-16
 
 ### Changed
