@@ -16,6 +16,13 @@ import (
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
+// newFrozen returns a new empty frozen table.
+//
+// It is only used in tests because it has non-trivial inlining cost.
+func newFrozen[T any]() *Frozen[T] {
+	return &Frozen[T]{root4: noNode, root6: noNode}
+}
+
 // The oracle of all tests is the table itself: a frozen table must give
 // the same Lookup and Contains for every address. Every table is frozen
 // twice, with direct pointing for every IP version (threshold 0) and
@@ -29,7 +36,8 @@ func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr
 		name   string
 		dirMin int
 	}{{"direct pointing", 0}, {"from the root", math.MaxInt}} {
-		f := tbl.freeze(mode.dirMin)
+		f := newFrozen[int]()
+		tbl.freeze(f, mode.dirMin)
 
 		// the whole structure, not only the probes: the tree of the frozen
 		// copy, read from its arrays, is the tree of the table
@@ -59,7 +67,8 @@ func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
 		name   string
 		dirMin int
 	}{{"direct pointing", 0}, {"from the root", math.MaxInt}} {
-		lf := &LiteFrozen{frozen: *l.tbl.freeze(mode.dirMin)}
+		lf := &LiteFrozen{frozen: *newFrozen[struct{}]()}
+		l.tbl.freeze(&lf.frozen, mode.dirMin)
 		if got, want := lf.frozen.dumpString(), l.tbl.dumpString(); got != want {
 			t.Fatalf("%s, %s: the frozen tree differs from the lite:\n%s\nwant:\n%s",
 				what, mode.name, got, want)
@@ -116,7 +125,9 @@ s#0  n#2  10.2.3.0/24  depth 3
 
 	// direct pointing, forced: the summary and the runs
 	sb.Reset()
-	tbl.freeze(0).dump(&sb, frozenDumpOptions[int]{dir: true, dirRuns: true})
+	f := newFrozen[int]()
+	tbl.freeze(f, 0)
+	f.dump(&sb, frozenDumpOptions[int]{dir: true, dirRuns: true})
 	for _, line := range []string{
 		"dir  65536 entries  miss 65024 value 255 node 0 leaf 256 skip 1  fallback set 1",
 		"  [10.2]  skip s#0  fallback v#0",
@@ -294,7 +305,8 @@ func TestFrozenDefaultRootSkip(t *testing.T) {
 
 	var probes []netip.Addr
 	for _, mode := range []int{0, math.MaxInt} {
-		f := tbl.freeze(mode)
+		f := newFrozen[int]()
+		tbl.freeze(f, mode)
 		for _, tc := range cases {
 			a := netip.MustParseAddr(tc.addr)
 			if got, ok := f.Lookup(a); !ok || got != tc.want {
@@ -475,4 +487,22 @@ func FuzzFrozen(f *testing.F) {
 		checkFrozen(t, "fuzz", tbl, probes)
 		checkLiteFrozen(t, "fuzz", l, probes)
 	})
+}
+
+func TestTableFreezeEmptyAllocs(t *testing.T) {
+	if a := testing.AllocsPerRun(5, func() {
+		var empty Table[int]
+		_ = empty.Freeze()
+	}); a > 0 {
+		t.Errorf("Table.Freeze: %v allocations, want 0", a)
+	}
+}
+
+func TestLiteFreezeEmptyAllocs(t *testing.T) {
+	if a := testing.AllocsPerRun(5, func() {
+		var empty Lite
+		_ = empty.Freeze()
+	}); a > 0 {
+		t.Errorf("Lite.Freeze: %v allocations, want 0", a)
+	}
 }

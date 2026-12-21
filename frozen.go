@@ -350,13 +350,16 @@ func popcount(w uint64) uint32 {
 // [Frozen.Lookup] too. Do not modify shared values in place, store new
 // ones in t and freeze again, as the snapshot pattern of Frozen does.
 func (t *Table[T]) Freeze() *Frozen[T] {
-	return t.freeze(frozenDirMin)
+	// Initialize the frozen table here to allow the caller to take
+	// advantage of mid-stack inlining to eliminate this allocation.
+	f := &Frozen[T]{root4: noNode, root6: noNode}
+	t.freeze(f, frozenDirMin)
+	return f
 }
 
 // freeze is Freeze with the threshold for direct pointing as parameter,
 // the tests freeze the same table with and without direct pointing.
-func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
-	f := &Frozen[T]{root4: noNode, root6: noNode}
+func (t *Table[T]) freeze(f *Frozen[T], dirMin int) {
 	if t.root4 != nil {
 		f.root4 = f.freezeNode(t.root4, 0)
 		if t.size4 >= dirMin {
@@ -378,7 +381,6 @@ func (t *Table[T]) freeze(dirMin int) *Frozen[T] {
 	f.values = slices.Clone(f.values)
 	f.leaves = slices.Clone(f.leaves)
 	f.skips = slices.Clone(f.skips)
-	return f
 }
 
 // freezeNode appends n and, recursively, everything below it to the arrays
@@ -785,7 +787,12 @@ type LiteFrozen struct {
 // and [LiteFrozen]. l is not changed and can still be used and modified,
 // the frozen copy shares nothing with it, a Lite has no values.
 func (l *Lite) Freeze() *LiteFrozen {
-	return &LiteFrozen{frozen: *l.tbl.Freeze()}
+	// Table[struct{}].Freeze is manually inlined here to avoid exceeding
+	// the inlining budget. This allows the caller to take advantage of
+	// mid-stack inlining to eliminate this allocation.
+	f := &LiteFrozen{frozen: Frozen[struct{}]{root4: noNode, root6: noNode}}
+	l.tbl.freeze(&f.frozen, frozenDirMin)
+	return f
 }
 
 // Contains reports whether any prefix matches ip, like [Lite.Contains] on
