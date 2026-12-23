@@ -375,7 +375,8 @@ func TestProbeShift(t *testing.T) {
 // One benchstat per comparison, each column against the first:
 //
 //	benchstat -row /ip,/lpm,/op -col /impl depth.bm    # Table vs. Frozen
-//	benchstat -row /ip,/lpm,/impl -col /op depth.bm    # lookup vs. chase
+//	benchstat -filter '-/lpm:miss' -row /ip,/lpm,/impl -col /op depth.bm
+//	                                   # lookup vs. chase, chase has no miss
 func BenchmarkLookupDepth(b *testing.B) {
 	const numProbes = 1 << 20
 	type group struct {
