@@ -1,3 +1,28 @@
+## [0.31.3] - 2026-12-24
+
+### Changed
+
+- `Table.Freeze` and `Lite.Freeze` can be inlined: they create the frozen
+  table themselves and pass it to the freeze of the trie. A caller that
+  uses the frozen copy only locally gets it on its stack, one allocation
+  less. `Lite.Freeze` no longer builds a `Frozen` and copies it into a
+  `LiteFrozen`, it fills the one in the `LiteFrozen` directly.
+  Contributed by database64128.
+
+### Tests and benchmarks
+
+- `BenchmarkLookupDepth`: the lookups over the whole Tier-1 table by the
+  length of the longest match, for IPv4 /8-/16 and /17-/24, for IPv6
+  /17-/32, /33-/40 and /41-/48, and misses near the routes; `Table` and
+  `Frozen`, independent and dependent lookups. It shows what a level of
+  the trie costs and what direct pointing saves.
+- The benchstat hints of the cache benchmarks are one call per
+  comparison, `Table` vs. `Frozen` and lookup vs. chase. With both keys in
+  the columns every column was compared with the first.
+- Tests that `Freeze` of an empty `Table` and `Lite` allocates nothing,
+  they fail if `Freeze` no longer inlines.
+- CI also runs on changes of the fuzz corpus in testdata.
+
 ## [0.31.2] - 2026-12-17
 
 ### Changed
