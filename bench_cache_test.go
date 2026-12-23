@@ -40,8 +40,12 @@ var cacheSweepSink int
 // order, so that the branch predictor can't learn the lookups by heart,
 // see lcg, probeShiftOf and chaseShiftOf.
 //
-//	go test -run='^$' -bench='^BenchmarkCacheSweep$' -cpu=1 -count=6 .
-//	benchstat -row /probes -col /impl,/op
+//	go test -run='^$' -bench='^BenchmarkCacheSweep$' -cpu=1 -count=6 . > sweep.bm
+//
+// One benchstat per comparison, each column against the first:
+//
+//	benchstat -row /probes,/op -col /impl sweep.bm    # Table vs. Frozen
+//	benchstat -row /probes,/impl -col /op sweep.bm    # lookup vs. chase
 func BenchmarkCacheSweep(b *testing.B) {
 	routes := tier1.routes4()
 
@@ -118,8 +122,12 @@ func BenchmarkCacheSweep(b *testing.B) {
 // The table is built once and grows from size to size, a run takes a few
 // minutes, most of it for the inserts.
 //
-//	go test -run='^$' -bench='^BenchmarkCacheSweepSize$' -cpu=1 -count=6 -timeout=60m .
-//	benchstat -row /prefixes -col /impl,/op
+//	go test -run='^$' -bench='^BenchmarkCacheSweepSize$' -cpu=1 -count=6 -timeout=60m . > size.bm
+//
+// One benchstat per comparison, each column against the first:
+//
+//	benchstat -row /prefixes,/op -col /impl size.bm    # Table vs. Frozen
+//	benchstat -row /prefixes,/impl -col /op size.bm    # lookup vs. chase
 func BenchmarkCacheSweepSize(b *testing.B) {
 	const (
 		minPrefixes = 1 << 13
@@ -342,4 +350,133 @@ func TestProbeShift(t *testing.T) {
 	if chaseShiftOf(1<<12) != probeShiftOf(1<<12) || chaseShiftOf(1<<14) != 0 {
 		t.Fatal("the chase draws at random up to 4Ki probes, more in order")
 	}
+}
+
+// BenchmarkLookupDepth splits the cold lookups of the full tier1 table by
+// the length of the longest match, the depth the walk goes down to: each
+// group is 1Mi random addresses whose longest match has a length in the
+// group, read in order as in cold. The groups follow the strides of 8
+// bits, where the tier1 tables have prefixes:
+//
+//	IPv4: lpm=8-16   the match is in node 0 or 1 (Frozen: in dir)
+//	      lpm=17-24  the match is in node 2 (Frozen: one node after dir)
+//	IPv6: lpm=17-32, lpm=33-40, lpm=41-48: the match is in node 2-3, 4, 5
+//	both: miss, addresses near the routes without a match
+//
+// A walk can go deeper than its match and find nothing more; that is part
+// of the cost of the group.
+//
+//	op=lookup: independent lookups (throughput)
+//	op=chase:  dependent lookups (latency), only for the matches: a miss
+//	           has no value to depend on, see BenchmarkCacheSweep
+//
+//	go test -run='^$' -bench='^BenchmarkLookupDepth$' -cpu=1 -count=6 . > depth.bm
+//
+// One benchstat per comparison, each column against the first:
+//
+//	benchstat -row /ip,/lpm,/op -col /impl depth.bm    # Table vs. Frozen
+//	benchstat -row /ip,/lpm,/impl -col /op depth.bm    # lookup vs. chase
+func BenchmarkLookupDepth(b *testing.B) {
+	const numProbes = 1 << 20
+	type group struct {
+		name     string
+		min, max int // prefix lengths of the longest match, 0 for miss
+	}
+	sets := []struct {
+		ip     string
+		routes []netip.Prefix
+		groups []group
+	}{
+		{"v4", tier1.routes4(), []group{{"8-16", 8, 16}, {"17-24", 17, 24}, {"miss", 0, 0}}},
+		{"v6", tier1.routes6(), []group{{"17-32", 17, 32}, {"33-40", 33, 40}, {"41-48", 41, 48}, {"miss", 0, 0}}},
+	}
+
+	for _, set := range sets {
+		tbl := new(Table[int])
+		for _, pfx := range set.routes {
+			tbl.Insert(pfx, 0)
+		}
+		frz := tbl.Freeze()
+
+		for _, g := range set.groups {
+			ips := depthProbes(b, tbl, set.routes, g.min, g.max, numProbes)
+			name := "ip=" + set.ip + "/lpm=" + g.name
+
+			b.Run(name+"/impl=Table/op=lookup", func(b *testing.B) {
+				for i := 0; b.Loop(); i += batchSize {
+					cacheSweepSink = sweepLookup(tbl, ips, i, 0)
+				}
+				perOp(b)
+			})
+			b.Run(name+"/impl=Frozen/op=lookup", func(b *testing.B) {
+				for i := 0; b.Loop(); i += batchSize {
+					cacheSweepSink = sweepLookupFrozen(frz, ips, i, 0)
+				}
+				perOp(b)
+			})
+			if g.min == 0 {
+				continue
+			}
+			b.Run(name+"/impl=Table/op=chase", func(b *testing.B) {
+				var k uint32
+				for b.Loop() {
+					k = sweepChase(tbl, ips, k, 0)
+				}
+				cacheSweepSink = int(k)
+				perOp(b)
+			})
+			b.Run(name+"/impl=Frozen/op=chase", func(b *testing.B) {
+				var k uint32
+				for b.Loop() {
+					k = sweepChaseFrozen(frz, ips, k, 0)
+				}
+				cacheSweepSink = int(k)
+				perOp(b)
+			})
+		}
+	}
+}
+
+// depthProbes returns n random addresses whose longest match in tbl has a
+// length between minBits and maxBits, drawn in a random route of the
+// group; a more specific route may cover the address, it is then dropped.
+// For minBits 0, n addresses without a match, near the routes: in the
+// prefix 8 bits shorter than a random route. Random addresses in the whole
+// space would mostly miss at the root, the walk would not go down.
+func depthProbes(b *testing.B, tbl *Table[int], routes []netip.Prefix, minBits, maxBits, n int) []netip.Addr {
+	b.Helper()
+	prng := rand.New(rand.NewPCG(uint64(minBits), uint64(maxBits)))
+	out := make([]netip.Addr, 0, n)
+
+	if minBits == 0 {
+		for tries := 0; len(out) < n; tries++ {
+			if tries > 64*n {
+				b.Fatalf("lpm=miss: only %d of %d probes found", len(out), n)
+			}
+			pfx := routes[prng.IntN(len(routes))]
+			near := netip.PrefixFrom(pfx.Addr(), max(pfx.Bits()-8, 8)).Masked()
+			if ip := randomAddrIn(prng, near); !tbl.Contains(ip) {
+				out = append(out, ip)
+			}
+		}
+		return out
+	}
+
+	var cands []netip.Prefix
+	for _, pfx := range routes {
+		if pfx.Bits() >= minBits && pfx.Bits() <= maxBits {
+			cands = append(cands, pfx)
+		}
+	}
+	for tries := 0; len(out) < n; tries++ {
+		if tries > 64*n {
+			b.Fatalf("lpm=%d-%d: only %d of %d probes found", minBits, maxBits, len(out), n)
+		}
+		ip := randomAddrIn(prng, cands[prng.IntN(len(cands))])
+		lpm, _, _ := tbl.LookupPrefixLPM(netip.PrefixFrom(ip, ip.BitLen()))
+		if lpm.Bits() >= minBits && lpm.Bits() <= maxBits {
+			out = append(out, ip)
+		}
+	}
+	return out
 }
