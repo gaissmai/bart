@@ -16,9 +16,10 @@ import (
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
-// newFrozen returns a new empty frozen table.
-//
-// It is only used in tests because it has non-trivial inlining cost.
+// newFrozen returns a new empty frozen table, for the tests that call
+// freeze directly. Table.Freeze and Lite.Freeze build the same literal
+// themselves: a call of newFrozen there would push them over the inlining
+// budget, and the allocation could no longer move to the caller's stack.
 func newFrozen[T any]() *Frozen[T] {
 	return &Frozen[T]{root4: noNode, root6: noNode}
 }
