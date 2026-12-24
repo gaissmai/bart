@@ -18,7 +18,7 @@ func (n *Node[T]) Clone(cloneFn func(T) T) *Node[T] {
 
 	// The prefix table: Clone gives the copy its own backing array and
 	// clones the values with cloneFn, or copies them if it is nil.
-	c.Prefixes = *n.Prefixes.Clone(cloneFn)
+	c.Prefixes = n.Prefixes.Clone(cloneFn)
 
 	// The slots: first a flat copy, then every slot content is replaced in
 	// place by its clone.

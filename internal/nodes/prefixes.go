@@ -57,12 +57,11 @@ func (p *Prefixes[T]) DeleteMany(set *bitset.BitSet256) {
 	p.recover()
 }
 
-// Clone returns a copy of p, see sparse.Array256.Clone.
-func (p *Prefixes[T]) Clone(cloneFn func(T) T) *Prefixes[T] {
-	if p == nil {
-		return nil
-	}
-	return &Prefixes[T]{Array256: *p.Array256.Clone(cloneFn), covered: p.covered}
+// Clone returns a copy of p, see sparse.Array256.Clone. It returns a value,
+// not a pointer: too large to be inlined, it would allocate the copy on the
+// heap, only to be copied into the new node.
+func (p *Prefixes[T]) Clone(cloneFn func(T) T) Prefixes[T] {
+	return Prefixes[T]{Array256: *p.Array256.Clone(cloneFn), covered: p.covered}
 }
 
 // recover computes covered from the stored indices.

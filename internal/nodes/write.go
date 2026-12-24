@@ -106,7 +106,7 @@ func (w *writer[T]) fringeWithValue(f *Fringe[T], val T) *Fringe[T] {
 // arrays, e.g. InsertAt or DeleteAt, don't affect n.
 func (n *Node[T]) cloneFlat() *Node[T] {
 	return &Node[T]{
-		Prefixes: *n.Prefixes.Clone(nil),
+		Prefixes: n.Prefixes.Clone(nil),
 		Children: *n.Children.Clone(nil),
 	}
 }
