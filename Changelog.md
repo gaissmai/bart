@@ -1,3 +1,29 @@
+## [0.31.4] - 2026-12-24
+
+### Changed
+
+- One allocation less for every node copied by a persistent update, a
+  transaction or `Clone`. Since 0.31.0 the copy of the prefix table went to
+  the heap first and from there into the new node. On the full Internet
+  table `Table.InsertPersist` needs 9 instead of 12 allocations for IPv4
+  and 14 instead of 19 for IPv6, `Lite.InsertPersist` 7 instead of 10 and
+  12 instead of 18, with 3% less memory for IPv4 and 9% for IPv6. The time
+  is about the same.
+
+### Documentation
+
+- Comments and README checked against the code, among others: a node has
+  160 bytes, `Union` inserts one by one and is not among the efficient set
+  operations, and the memory is a fraction of that of ART; the two orders
+  of magnitude hold only for small tables.
+
+### Removed
+
+- `TestInlinedHotPath` and the blank import of `internal/bitset` it
+  guarded: `frozen.go` imports the package itself, the lookups are inlined
+  as before. The tests of the inline costs in `internal/bitset` and
+  `internal/sparse` stay. Internal, no public API is affected.
+
 ## [0.31.3] - 2026-12-24
 
 ### Changed
