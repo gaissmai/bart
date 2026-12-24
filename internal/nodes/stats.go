@@ -10,7 +10,7 @@ import (
 )
 
 // entryBuckets is the number of fill degree classes: 2, 3-4, 5-8, ...,
-// 257-512 entries. A node has at most 256 prefixes plus 256 slots.
+// 257-512 entries. A node has at most 255 prefixes plus 256 slots.
 const entryBuckets = 9
 
 // Stats are structural statistics of one trie, for development and

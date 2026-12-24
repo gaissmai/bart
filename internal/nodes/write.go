@@ -287,10 +287,12 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 			//  - commonOctets: their paths diverge at octet k,
 			//  - strideCount, leaf strideCount: or one of them ends
 			//    earlier and goes into the prefix table of mid,
-			//  - maxDepth: never chosen, two different prefixes have at
-			//    most 15 common octets; two host routes differing only in
-			//    the last octet get k = 15 from commonOctets and become
-			//    fringes there. A bound for the reader, not a case.
+			//  - maxDepth: never decides alone: prefixes with different
+			//    addresses have at most maxDepth common octets, of two with
+			//    the same address the shorter one ends at maxDepth or
+			//    before. Two host routes differing only in the last octet
+			//    get k = maxDepth from commonOctets and become fringes
+			//    there. A bound for the reader, not a case.
 			// Also k > d: both share the slot octet d.
 			//
 			// This is the decisive difference to BART: BART pushes the leaf

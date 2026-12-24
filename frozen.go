@@ -138,8 +138,8 @@ import (
 
 // frozenDirMin is the minimum number of prefixes of an IP version for
 // direct pointing. Its arrays cost a fixed 512 KiB per IP version: for a
-// table of a few thousand prefixes that is most of the frozen copy, up to
-// some 50,000 prefixes still the larger part, for a full table about 5%.
+// table of a few thousand prefixes that is most of the frozen copy, for
+// some 10,000 prefixes about half of it, for a full table about 5%.
 // They pay off anyway: a lookup is faster with them at every size, by a
 // quarter to a third, in the caches and out of them. Below 1,024 prefixes
 // the arrays would be nearly all of the memory for a trie that is shallow
@@ -149,10 +149,9 @@ const frozenDirMin = 1024
 // Frozen is an immutable copy of a Table for fast lookups, made by
 // [Table.Freeze]. On a full Internet table a lookup of an address with a
 // match is about 30% faster for IPv4 and 25% for IPv6 than on the table,
-// in the caches; over the whole table, out of the caches, it is twice as
-// fast. The frozen table needs half the memory for IPv4 and two thirds for
-// IPv6, less with small values: a frozen Lite needs a third of the memory
-// of the Lite for IPv4.
+// in the caches; over the whole table it is twice as fast. The frozen table
+// needs half the memory for IPv4 and two thirds for IPv6, less with small
+// values: a frozen Lite needs a third of the memory of the Lite for IPv4.
 //
 // The trie of the table is compiled into flat arrays, linked by indices
 // instead of pointers.
@@ -760,7 +759,7 @@ LOOP:
 	}
 
 	// A match above n, or a prefix of n covering the octet: LookupTbl holds
-	// all prefixes covering it, any overlap is a match, see Table.Contains.
+	// all prefixes covering it, any overlap is a match.
 	nd := &nds[n]
 	return nd.above != 0 || nd.npfx != 0 && nd.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
 }
