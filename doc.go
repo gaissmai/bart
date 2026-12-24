@@ -44,18 +44,3 @@
 // Zoned IP addresses have no effect on lookup results; zone identifiers
 // are unconditionally stripped during lookup.
 package bart
-
-import (
-	// Inlining: the compiler inlines a function only if it has its body,
-	// and it reads bodies only from the export data of the packages it
-	// imports. A package passes on the body of a foreign function only if
-	// it inlined that function itself (exportBody in
-	// cmd/compile/internal/noder/linker.go). nodes and sparse call the
-	// BitSet256 methods only in generic code, which is compiled here, not
-	// there, so they pass no bodies on. Without this import Overlaps in
-	// Table.Contains, AndTop in Table.Lookup, Test in nodes.Find and more
-	// are real calls, here and in the packages of the users (Table[int]).
-	// With it, bart inlines them and passes the bodies on to the users.
-	// TestInlinedHotPath fails without it.
-	_ "github.com/gaissmai/bart/internal/bitset"
-)
