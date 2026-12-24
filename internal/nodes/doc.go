@@ -65,7 +65,7 @@
 //
 // Jumps are recognized by the type switch alone, without loading the target
 // node. Only jump edges pay for base and depth, one small object each; the
-// node itself stays the 128 byte, cache line aligned BART node.
+// node itself stays the same 160 byte node.
 //
 // # Placement
 //

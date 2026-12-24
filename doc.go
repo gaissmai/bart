@@ -15,10 +15,9 @@
 // with leaf and fringe compression and internal path compression, see
 // [Table].
 //
-// BART excels also for efficient set operations on routing tables including Union,
-// Overlaps, Equal, Subnets, and Supernets with optimal complexity, making it
-// ideal for large-scale IP prefix matching in ACLs, RIBs, FIBs, firewalls,
-// and routers.
+// BART excels also for efficient set operations on routing tables including
+// Overlaps, Equal, Subnets, and Supernets, making it ideal for large-scale
+// IP prefix matching in ACLs, RIBs, FIBs, firewalls, and routers.
 //
 // Both support copy-on-write persistence and transactions for batches of
 // updates, see [Table.Txn] and [Lite.Txn].
