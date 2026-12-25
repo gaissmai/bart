@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 284" width="760" height="284" role="img" aria-label="Fringe, leaf and node in the slots of a node">
+<title>Fringe, leaf and node in the slots of a node</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<rect x="30" y="30" width="360" height="64" rx="4" class="bx"/>
+<line x1="30" y1="54" x2="390" y2="54" class="ln"/>
+<text x="38" y="47" class="ts" text-anchor="start">node at depth 1, base 10.0.0.0/8</text>
+<text x="55.714285714285715" y="79" class="tm" text-anchor="middle">0</text>
+<line x1="81.42857142857143" y1="54" x2="81.42857142857143" y2="94" class="ln"/>
+<rect x="83.42857142857143" y="56" width="47.42857142857143" height="36" rx="3" class="bxh"/>
+<text x="107.14285714285714" y="79" class="tb" text-anchor="middle">1</text>
+<line x1="132.85714285714286" y1="54" x2="132.85714285714286" y2="94" class="ln"/>
+<rect x="134.85714285714286" y="56" width="47.42857142857143" height="36" rx="3" class="bxa"/>
+<text x="158.57142857142858" y="79" class="tb" text-anchor="middle">2</text>
+<line x1="184.28571428571428" y1="54" x2="184.28571428571428" y2="94" class="ln"/>
+<rect x="186.28571428571428" y="56" width="47.42857142857143" height="36" rx="3" class="bxw"/>
+<text x="210.0" y="79" class="tb" text-anchor="middle">3</text>
+<line x1="235.71428571428572" y1="54" x2="235.71428571428572" y2="94" class="ln"/>
+<text x="261.42857142857144" y="79" class="tm" text-anchor="middle">4</text>
+<line x1="287.14285714285717" y1="54" x2="287.14285714285717" y2="94" class="ln"/>
+<text x="312.8571428571429" y="79" class="tm" text-anchor="middle">…</text>
+<line x1="338.57142857142856" y1="54" x2="338.57142857142856" y2="94" class="ln"/>
+<text x="364.2857142857143" y="79" class="tm" text-anchor="middle">255</text>
+<line x1="107.14285714285714" y1="94" x2="105" y2="164" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="164" width="170" height="54" rx="4" class="bxh"/>
+<text x="28" y="184" class="th" text-anchor="start">fringe</text>
+<text x="28" y="204" class="ts" text-anchor="start">value only</text>
+<text x="20" y="240" class="t" text-anchor="start">10.1.0.0/16, implied by</text>
+<text x="20" y="258" class="ts" text-anchor="start">base 10.0.0.0/8 + slot 1</text>
+<line x1="158.57142857142858" y1="94" x2="305" y2="164" class="ac" marker-end="url(#arr)"/>
+<rect x="210" y="164" width="190" height="54" rx="4" class="bxa"/>
+<text x="218" y="184" class="tac" text-anchor="start">leaf</text>
+<text x="218" y="204" class="ts" text-anchor="start">prefix + value</text>
+<text x="210" y="240" class="t" text-anchor="start">10.2.3.0/24, stored</text>
+<text x="210" y="258" class="ts" text-anchor="start">in the leaf</text>
+<line x1="210.0" y1="94" x2="580" y2="164" class="ac" marker-end="url(#arr)"/>
+<rect x="420" y="164" width="320" height="64" rx="4" class="bx"/>
+<line x1="420" y1="188" x2="740" y2="188" class="ln"/>
+<text x="428" y="181" class="ts" text-anchor="start">node at depth 2, base 10.3.0.0/16</text>
+<text x="580" y="213" class="t" text-anchor="middle">two or more entries</text>
+<text x="420" y="250" class="ts" text-anchor="start">only where a slot needs more than</text>
+<text x="420" y="268" class="ts" text-anchor="start">one prefix below it</text>
+</svg>

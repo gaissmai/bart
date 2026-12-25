@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" width="760" height="420" role="img" aria-label="The oracle looks up the candidates in a map">
+<title>The oracle looks up the candidates in a map</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">The oracle: the candidates for a longest prefix match are known in advance.</text>
+<rect x="20" y="40" width="150" height="30" rx="4" class="bxa"/>
+<text x="95" y="60" class="tm" text-anchor="middle">10.1.2.3</text>
+<text x="200" y="58" class="t" text-anchor="start">33 candidates, longest first:</text>
+<rect x="200" y="76" width="130" height="22" rx="3" class="bx"/>
+<text x="208" y="92" class="tm" text-anchor="start">10.1.2.3/32</text>
+<text x="345" y="92" class="ts" text-anchor="start">not in the map</text>
+<rect x="200" y="102" width="130" height="22" rx="3" class="bx"/>
+<text x="208" y="118" class="tm" text-anchor="start">10.1.2.2/31</text>
+<text x="345" y="118" class="ts" text-anchor="start">not in the map</text>
+<rect x="200" y="128" width="130" height="22" rx="3" class="bx"/>
+<text x="208" y="144" class="tm" text-anchor="start">10.1.2.0/30</text>
+<text x="345" y="144" class="ts" text-anchor="start">not in the map</text>
+<text x="260" y="171" class="ts" text-anchor="middle">⋮</text>
+<rect x="200" y="180" width="130" height="22" rx="3" class="bx"/>
+<text x="208" y="196" class="tm" text-anchor="start">10.1.2.0/24</text>
+<text x="345" y="196" class="ts" text-anchor="start">not in the map</text>
+<rect x="200" y="206" width="130" height="22" rx="3" class="bxh"/>
+<text x="208" y="222" class="tm" text-anchor="start">10.1.2.0/23</text>
+<text x="345" y="222" class="th" text-anchor="start">in the map: the longest match, stop</text>
+<rect x="200" y="232" width="130" height="22" rx="3" class="bx"/>
+<text x="208" y="248" class="tmd" text-anchor="start">10.1.0.0/22</text>
+<text x="260" y="275" class="ts" text-anchor="middle">⋮</text>
+<rect x="200" y="284" width="130" height="22" rx="3" class="bx"/>
+<text x="208" y="300" class="tm" text-anchor="start">10.0.0.0/8</text>
+<text x="345" y="300" class="ts" text-anchor="start">also stored, never reached</text>
+<text x="260" y="327" class="ts" text-anchor="middle">⋮</text>
+<rect x="200" y="336" width="130" height="22" rx="3" class="bx"/>
+<text x="208" y="352" class="tmd" text-anchor="start">0.0.0.0/0</text>
+<line x1="95" y1="70" x2="95" y2="88" class="ln"/>
+<line x1="95" y1="87" x2="198" y2="87" class="ln" marker-end="url(#arrg)"/>
+<text x="20" y="386" class="t" text-anchor="start">At most 33 map lookups for IPv4, 129 for IPv6, independent of the size of the table:</text>
+<text x="20" y="406" class="t" text-anchor="start">simple enough to trust, fast enough for a million prefixes.</text>
+</svg>

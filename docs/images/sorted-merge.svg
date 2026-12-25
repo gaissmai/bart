@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 268" width="760" height="268" role="img" aria-label="Sorted output merges prefixes and slots">
+<title>Sorted output merges prefixes and slots</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">AllSorted in a node at depth 2, base 10.1.0.0/16, with three prefixes and two occupied slots:</text>
+<text x="20" y="76" class="t" text-anchor="start">bits, index order</text>
+<rect x="190" y="50" width="100" height="40" rx="3" class="bxa"/>
+<text x="240" y="67" class="tb" text-anchor="middle">idx 3</text>
+<text x="240" y="83" class="tm" text-anchor="middle">128/1</text>
+<rect x="300" y="50" width="100" height="40" rx="3" class="bxa"/>
+<text x="350" y="67" class="tb" text-anchor="middle">idx 4</text>
+<text x="350" y="83" class="tm" text-anchor="middle">0/2</text>
+<rect x="410" y="50" width="100" height="40" rx="3" class="bxa"/>
+<text x="460" y="67" class="tb" text-anchor="middle">idx 129</text>
+<text x="460" y="83" class="tm" text-anchor="middle">2/7</text>
+<text x="530" y="76" class="ts" text-anchor="start">shorter prefixes first, not by address</text>
+<text x="20" y="136" class="t" text-anchor="start">by rank, CIDR order</text>
+<rect x="190" y="110" width="100" height="40" rx="3" class="bxa"/>
+<text x="240" y="127" class="tb" text-anchor="middle">idx 4</text>
+<text x="240" y="143" class="tm" text-anchor="middle">0/2</text>
+<rect x="300" y="110" width="100" height="40" rx="3" class="bxa"/>
+<text x="350" y="127" class="tb" text-anchor="middle">idx 129</text>
+<text x="350" y="143" class="tm" text-anchor="middle">2/7</text>
+<rect x="410" y="110" width="100" height="40" rx="3" class="bxa"/>
+<text x="460" y="127" class="tb" text-anchor="middle">idx 3</text>
+<text x="460" y="143" class="tm" text-anchor="middle">128/1</text>
+<text x="530" y="136" class="ts" text-anchor="start">art.RankOfIdx, no sorting</text>
+<text x="20" y="196" class="t" text-anchor="start">merged with slots</text>
+<rect x="190" y="170" width="104" height="40" rx="3" class="bxa"/>
+<text x="242" y="187" class="tb" text-anchor="middle">0/2</text>
+<text x="242" y="203" class="ts" text-anchor="middle">10.1.0.0/18</text>
+<rect x="302" y="170" width="104" height="40" rx="3" class="bxw"/>
+<text x="354" y="187" class="tb" text-anchor="middle">slot 1</text>
+<text x="354" y="203" class="ts" text-anchor="middle">10.1.1.x …</text>
+<rect x="414" y="170" width="104" height="40" rx="3" class="bxa"/>
+<text x="466" y="187" class="tb" text-anchor="middle">2/7</text>
+<text x="466" y="203" class="ts" text-anchor="middle">10.1.2.0/23</text>
+<rect x="526" y="170" width="104" height="40" rx="3" class="bxa"/>
+<text x="578" y="187" class="tb" text-anchor="middle">128/1</text>
+<text x="578" y="203" class="ts" text-anchor="middle">10.1.128.0/17</text>
+<rect x="638" y="170" width="104" height="40" rx="3" class="bxw"/>
+<text x="690" y="187" class="tb" text-anchor="middle">slot 200</text>
+<text x="690" y="203" class="ts" text-anchor="middle">10.1.200.x …</text>
+<text x="20" y="234" class="t" text-anchor="start">Like merging two sorted lists: all slots below the first octet of the next prefix come first,</text>
+<text x="20" y="254" class="t" text-anchor="start">a slot with the same octet comes after the prefix: everything below a slot is longer.</text>
+</svg>

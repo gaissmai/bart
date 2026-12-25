@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" width="760" height="290" role="img" aria-label="The base index of 160/3 is 13">
+<title>The base index of 160/3 is 13</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .tma { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #0969da; }
+  .tmw { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #9a6700; }
+  .dump { white-space: pre; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .acd { stroke: #0969da; stroke-width: 1.5; fill: none; stroke-dasharray: 4 3; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .tma { fill: #4493f8; }
+    .tmw { fill: #d29922; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .acd { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="26" class="tb" text-anchor="start">The base index of the prefix 160/3 = 101₂/3:</text>
+<text x="145.0" y="52" class="ts" text-anchor="middle">7</text>
+<text x="179.0" y="52" class="ts" text-anchor="middle">6</text>
+<text x="213.0" y="52" class="ts" text-anchor="middle">5</text>
+<text x="247.0" y="52" class="ts" text-anchor="middle">4</text>
+<text x="281.0" y="52" class="ts" text-anchor="middle">3</text>
+<text x="315.0" y="52" class="ts" text-anchor="middle">2</text>
+<text x="349.0" y="52" class="ts" text-anchor="middle">1</text>
+<text x="383.0" y="52" class="ts" text-anchor="middle">0</text>
+<text x="20" y="84" class="t" text-anchor="start">160/3 = 101*</text>
+<rect x="130" y="62" width="30" height="34" rx="3" class="bxa"/>
+<text x="145.0" y="85" class="tm" text-anchor="middle">1</text>
+<rect x="164" y="62" width="30" height="34" rx="3" class="bxa"/>
+<text x="179.0" y="85" class="tm" text-anchor="middle">0</text>
+<rect x="198" y="62" width="30" height="34" rx="3" class="bxa"/>
+<text x="213.0" y="85" class="tm" text-anchor="middle">1</text>
+<rect x="232" y="62" width="30" height="34" rx="3" class="bx"/>
+<text x="247.0" y="85" class="tmd" text-anchor="middle">*</text>
+<rect x="266" y="62" width="30" height="34" rx="3" class="bx"/>
+<text x="281.0" y="85" class="tmd" text-anchor="middle">*</text>
+<rect x="300" y="62" width="30" height="34" rx="3" class="bx"/>
+<text x="315.0" y="85" class="tmd" text-anchor="middle">*</text>
+<rect x="334" y="62" width="30" height="34" rx="3" class="bx"/>
+<text x="349.0" y="85" class="tmd" text-anchor="middle">*</text>
+<rect x="368" y="62" width="30" height="34" rx="3" class="bx"/>
+<text x="383.0" y="85" class="tmd" text-anchor="middle">*</text>
+<text x="412" y="85" class="t" text-anchor="start">the first 3 bits are the prefix, * any bit</text>
+<text x="20" y="144" class="t" text-anchor="start">prefix bits</text>
+<rect x="130" y="122" width="30" height="34" rx="3" class="bx"/>
+<text x="145.0" y="145" class="tmd" text-anchor="middle">0</text>
+<rect x="164" y="122" width="30" height="34" rx="3" class="bx"/>
+<text x="179.0" y="145" class="tmd" text-anchor="middle">0</text>
+<rect x="198" y="122" width="30" height="34" rx="3" class="bx"/>
+<text x="213.0" y="145" class="tmd" text-anchor="middle">0</text>
+<rect x="232" y="122" width="30" height="34" rx="3" class="bx"/>
+<text x="247.0" y="145" class="tmd" text-anchor="middle">0</text>
+<rect x="266" y="122" width="30" height="34" rx="3" class="bx"/>
+<text x="281.0" y="145" class="tmd" text-anchor="middle">0</text>
+<rect x="300" y="122" width="30" height="34" rx="3" class="bxa"/>
+<text x="315.0" y="145" class="tm" text-anchor="middle">1</text>
+<rect x="334" y="122" width="30" height="34" rx="3" class="bxa"/>
+<text x="349.0" y="145" class="tm" text-anchor="middle">0</text>
+<rect x="368" y="122" width="30" height="34" rx="3" class="bxa"/>
+<text x="383.0" y="145" class="tm" text-anchor="middle">1</text>
+<text x="412" y="145" class="t" text-anchor="start">160 &gt;&gt; (8-3) = 101₂ = 5</text>
+<text x="20" y="204" class="t" text-anchor="start">1 &lt;&lt; len</text>
+<rect x="130" y="182" width="30" height="34" rx="3" class="bx"/>
+<text x="145.0" y="205" class="tmd" text-anchor="middle">0</text>
+<rect x="164" y="182" width="30" height="34" rx="3" class="bx"/>
+<text x="179.0" y="205" class="tmd" text-anchor="middle">0</text>
+<rect x="198" y="182" width="30" height="34" rx="3" class="bx"/>
+<text x="213.0" y="205" class="tmd" text-anchor="middle">0</text>
+<rect x="232" y="182" width="30" height="34" rx="3" class="bx"/>
+<text x="247.0" y="205" class="tmd" text-anchor="middle">0</text>
+<rect x="266" y="182" width="30" height="34" rx="3" class="bxw"/>
+<text x="281.0" y="205" class="tm" text-anchor="middle">1</text>
+<rect x="300" y="182" width="30" height="34" rx="3" class="bx"/>
+<text x="315.0" y="205" class="tmd" text-anchor="middle">0</text>
+<rect x="334" y="182" width="30" height="34" rx="3" class="bx"/>
+<text x="349.0" y="205" class="tmd" text-anchor="middle">0</text>
+<rect x="368" y="182" width="30" height="34" rx="3" class="bx"/>
+<text x="383.0" y="205" class="tmd" text-anchor="middle">0</text>
+<text x="412" y="205" class="t" text-anchor="start">1 &lt;&lt; 3 = 1000₂ = 8, a 1 above them</text>
+<text x="20" y="264" class="t" text-anchor="start">index</text>
+<rect x="130" y="242" width="30" height="34" rx="3" class="bx"/>
+<text x="145.0" y="265" class="tmd" text-anchor="middle">0</text>
+<rect x="164" y="242" width="30" height="34" rx="3" class="bx"/>
+<text x="179.0" y="265" class="tmd" text-anchor="middle">0</text>
+<rect x="198" y="242" width="30" height="34" rx="3" class="bx"/>
+<text x="213.0" y="265" class="tmd" text-anchor="middle">0</text>
+<rect x="232" y="242" width="30" height="34" rx="3" class="bx"/>
+<text x="247.0" y="265" class="tmd" text-anchor="middle">0</text>
+<rect x="266" y="242" width="30" height="34" rx="3" class="bxw"/>
+<text x="281.0" y="265" class="tm" text-anchor="middle">1</text>
+<rect x="300" y="242" width="30" height="34" rx="3" class="bxh"/>
+<text x="315.0" y="265" class="tm" text-anchor="middle">1</text>
+<rect x="334" y="242" width="30" height="34" rx="3" class="bxh"/>
+<text x="349.0" y="265" class="tm" text-anchor="middle">0</text>
+<rect x="368" y="242" width="30" height="34" rx="3" class="bxh"/>
+<text x="383.0" y="265" class="tm" text-anchor="middle">1</text>
+<text x="412" y="265" class="t" text-anchor="start">1000₂ | 101₂ = 1101₂ = 13</text>
+</svg>

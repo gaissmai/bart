@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 382" width="780" height="382" role="img" aria-label="Direct pointing over the first two octets of an address">
+<title>Direct pointing over the first two octets of an address</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">Direct pointing: the first two octets of 10.1.2.3 select one of 65,536 entries.</text>
+<text x="20" y="56" class="tac" text-anchor="start">key = 10 · 256 + 1 = 2561</text>
+<text x="20" y="100" class="tm" text-anchor="start">dir</text>
+<rect x="130" y="80" width="70" height="30" rx="0" class="bx"/>
+<text x="165" y="100" class="tmd" text-anchor="middle">…</text>
+<rect x="200" y="80" width="70" height="30" rx="0" class="bx"/>
+<text x="235" y="100" class="tm" text-anchor="middle">2559</text>
+<rect x="270" y="80" width="70" height="30" rx="0" class="bx"/>
+<text x="305" y="100" class="tm" text-anchor="middle">2560</text>
+<rect x="340" y="80" width="70" height="30" rx="0" class="bxa"/>
+<text x="375" y="100" class="tm" text-anchor="middle">2561</text>
+<rect x="410" y="80" width="70" height="30" rx="0" class="bx"/>
+<text x="445" y="100" class="tm" text-anchor="middle">2562</text>
+<rect x="480" y="80" width="70" height="30" rx="0" class="bx"/>
+<text x="515" y="100" class="tmd" text-anchor="middle">…</text>
+<text x="130" y="132" class="t" text-anchor="start">dir[2561] = dirNode | 812: the node of 10.1.0.0/16, continue there at depth 2</text>
+<text x="20" y="180" class="tm" text-anchor="start">fallback</text>
+<rect x="130" y="160" width="70" height="30" rx="0" class="bx"/>
+<text x="165" y="180" class="tmd" text-anchor="middle">…</text>
+<rect x="200" y="160" width="70" height="30" rx="0" class="bx"/>
+<text x="235" y="180" class="tm" text-anchor="middle">2559</text>
+<rect x="270" y="160" width="70" height="30" rx="0" class="bx"/>
+<text x="305" y="180" class="tm" text-anchor="middle">2560</text>
+<rect x="340" y="160" width="70" height="30" rx="0" class="bxw"/>
+<text x="375" y="180" class="tm" text-anchor="middle">2561</text>
+<rect x="410" y="160" width="70" height="30" rx="0" class="bx"/>
+<text x="445" y="180" class="tm" text-anchor="middle">2562</text>
+<rect x="480" y="160" width="70" height="30" rx="0" class="bx"/>
+<text x="515" y="180" class="tmd" text-anchor="middle">…</text>
+<text x="130" y="212" class="t" text-anchor="start">fallback[2561] = index of the value of 10.0.0.0/8, + 1: the match of depth 0 and 1</text>
+<text x="130" y="232" class="ts" text-anchor="start">read only for a leaf or jump in dir that does not match; here, for a dirNode, the node holds it as above</text>
+<line x1="20" y1="258" x2="760" y2="258" class="lnd"/>
+<text x="20" y="280" class="tb" text-anchor="start">Table.Lookup</text>
+<rect x="150" y="262" width="180" height="28" rx="4" class="bx"/>
+<text x="240" y="281" class="ts" text-anchor="middle">root, octet 10</text>
+<rect x="355" y="262" width="180" height="28" rx="4" class="bx"/>
+<text x="445" y="281" class="ts" text-anchor="middle">node depth 1, octet 1</text>
+<line x1="330" y1="276" x2="353" y2="276" class="ln" marker-end="url(#arrg)"/>
+<rect x="560" y="262" width="180" height="28" rx="4" class="bxa"/>
+<text x="650" y="281" class="ts" text-anchor="middle">node depth 2, octet 2</text>
+<line x1="535" y1="276" x2="558" y2="276" class="ln" marker-end="url(#arrg)"/>
+<text x="20" y="324" class="tb" text-anchor="start">Frozen.Lookup</text>
+<rect x="150" y="306" width="385" height="28" rx="4" class="bxw"/>
+<text x="342" y="325" class="ts" text-anchor="middle">dir[2561]: one array access for depth 0 and 1</text>
+<line x1="537" y1="320" x2="558" y2="320" class="ln" marker-end="url(#arrg)"/>
+<rect x="560" y="306" width="180" height="28" rx="4" class="bxa"/>
+<text x="650" y="325" class="ts" text-anchor="middle">node depth 2, octet 2</text>
+<text x="20" y="366" class="t" text-anchor="start">Two arrays of 65,536 uint32 each, 512 KiB per IP version, built once by Freeze, never changed.</text>
+</svg>

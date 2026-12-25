@@ -17,7 +17,7 @@ The `bart` package provides **Balanced Routing Tables (BART)** for high-performa
 
 BART is designed for workloads where speed and memory efficiency matter most, which makes it well suited for firewalls, routers, and network telemetry systems.
 
-How BART works, from multibit tries to frozen tables, is explained step by step in the [BART wiki](https://github.com/gaissmai/bart/wiki).
+How BART works, from multibit tries to frozen tables, is explained step by step in the [BART guide](https://gaissmai.github.io/bart/).
 
 ## Overview
 
@@ -26,7 +26,7 @@ BART offers two table variants for different use cases, and a frozen copy of eac
 - **`bart.Lite`**: a payload-free variant for ACLs and other prefix sets, a thin wrapper around `Table[struct{}]`.
 - **`bart.Frozen[T]`** and **`bart.LiteFrozen`**: optional immutable copies made by `Table.Freeze` and `Lite.Freeze`, faster and smaller: `Frozen[T]` has only `Lookup` and `Contains`, `LiteFrozen` only `Contains`. Worth it for large tables that are read far more often than they change, e.g. a forwarding table (FIB) frozen from the routing table (RIB) after a batch of updates.
 
-BART is a multibit trie with a stride of 8 bits, built on Donald E. Knuth’s **Allotment Routing Table** (ART). [Popcount compression](https://github.com/gaissmai/bart/wiki/Popcount-Compression), [leaves and fringes](https://github.com/gaissmai/bart/wiki/Leaves-and-Fringes) and [internal path compression](https://github.com/gaissmai/bart/wiki/Path-Compression) cut the memory to a fraction of that of ART, with comparable lookup times. There are never more nodes than prefixes, and the structure depends only on the stored prefixes, not on the order of the updates. A [frozen table](https://github.com/gaissmai/bart/wiki/Frozen-Tables) compiles the same trie into flat arrays, with direct pointing over the first 16 bits for an IP version with at least 1,024 prefixes (below, a lookup starts at the root): on the full Internet table, lookups with a match are about 30% faster for IPv4 and 25% for IPv6 in the caches, twice as fast over the whole table, with half the memory for IPv4 and two thirds for IPv6, see [Benchmarks](#benchmarks).
+BART is a multibit trie with a stride of 8 bits, built on Donald E. Knuth’s **Allotment Routing Table** (ART). [Popcount compression](https://gaissmai.github.io/bart/Popcount-Compression/), [leaves and fringes](https://gaissmai.github.io/bart/Leaves-and-Fringes/) and [internal path compression](https://gaissmai.github.io/bart/Path-Compression/) cut the memory to a fraction of that of ART, with comparable lookup times. There are never more nodes than prefixes, and the structure depends only on the stored prefixes, not on the order of the updates. A [frozen table](https://gaissmai.github.io/bart/Frozen-Tables/) compiles the same trie into flat arrays, with direct pointing over the first 16 bits for an IP version with at least 1,024 prefixes (below, a lookup starts at the root): on the full Internet table, lookups with a match are about 30% faster for IPv4 and 25% for IPv6 in the caches, twice as fast over the whole table, with half the memory for IPv4 and two thirds for IPv6, see [Benchmarks](#benchmarks).
 
 ## Getting Started
 
@@ -86,7 +86,7 @@ BART offers a rich API for `Table[T]` and `Lite`:
 
 ## Concurrency Model
 
-Readers use immutable snapshots without any locking. A writer builds the next snapshot with the `Persist` methods or, for a batch of updates, with a transaction (`Table.Txn`, `Lite.Txn`), and publishes it through an atomic pointer. For a forwarding table, the writer publishes a frozen copy instead, made with `Freeze` after a batch of updates. In-place updates such as `Insert` and `Delete` require a lock shared by readers and writers. Details and costs: [Persistence and Transactions](https://github.com/gaissmai/bart/wiki/Persistence-and-Transactions) and [Using BART](https://github.com/gaissmai/bart/wiki/Using-BART).
+Readers use immutable snapshots without any locking. A writer builds the next snapshot with the `Persist` methods or, for a batch of updates, with a transaction (`Table.Txn`, `Lite.Txn`), and publishes it through an atomic pointer. For a forwarding table, the writer publishes a frozen copy instead, made with `Freeze` after a batch of updates. In-place updates such as `Insert` and `Delete` require a lock shared by readers and writers. Details and costs: [Persistence and Transactions](https://gaissmai.github.io/bart/Persistence-and-Transactions/) and [Using BART](https://gaissmai.github.io/bart/Using-BART/).
 
 The snapshots of a `Table` share their values. If the value type is or contains a pointer, a slice or a map, never change a stored value in place; store a new value instead.
 
@@ -106,7 +106,7 @@ GOAMD64=v3 go build
 GOARM64=v8.2,lse go build
 ```
 
-Why this matters, and more on the performance: [Performance Engineering in Go](https://github.com/gaissmai/bart/wiki/Performance-Engineering-in-Go).
+Why this matters, and more on the performance: [Performance Engineering in Go](https://gaissmai.github.io/bart/Performance-Engineering-in-Go/).
 
 ## Benchmarks
 

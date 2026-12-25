@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 544" width="760" height="544" role="img" aria-label="Supernets and subnets of a prefix in one node">
+<title>Supernets and subnets of a prefix in one node</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Supernets and subnets of 10.1.0.0/21 in the node at depth 2, base 10.1.0.0/16.</text>
+<text x="20" y="42" class="ts" text-anchor="start">In this node the query is 0/5 = 00000₂/5, the ART index 32. Stored here: 1 = 10.1.0.0/16, 129 = 10.1.2.0/23.</text>
+<line x1="70" y1="93" x2="116" y2="107" class="ac"/>
+<line x1="116" y1="133" x2="162" y2="147" class="ac"/>
+<line x1="162" y1="173" x2="208" y2="187" class="ac"/>
+<line x1="208" y1="213" x2="254" y2="227" class="ac"/>
+<line x1="254" y1="253" x2="300" y2="267" class="ac"/>
+<circle cx="70" cy="80" r="13" class="bxh"/>
+<text x="70" y="85" class="tb" text-anchor="middle">1</text>
+<text x="50" y="85" class="ts" text-anchor="end">0/0</text>
+<circle cx="116" cy="120" r="13" class="bx"/>
+<text x="116" y="125" class="t" text-anchor="middle">2</text>
+<text x="96" y="125" class="ts" text-anchor="end">0/1</text>
+<circle cx="162" cy="160" r="13" class="bx"/>
+<text x="162" y="165" class="t" text-anchor="middle">4</text>
+<text x="142" y="165" class="ts" text-anchor="end">0/2</text>
+<circle cx="208" cy="200" r="13" class="bx"/>
+<text x="208" y="205" class="t" text-anchor="middle">8</text>
+<text x="188" y="205" class="ts" text-anchor="end">0/3</text>
+<circle cx="254" cy="240" r="13" class="bx"/>
+<text x="254" y="245" class="t" text-anchor="middle">16</text>
+<text x="234" y="245" class="ts" text-anchor="end">0/4</text>
+<circle cx="300" cy="280" r="13" class="bxw"/>
+<text x="300" y="285" class="tb" text-anchor="middle">32</text>
+<text x="280" y="285" class="ts" text-anchor="end">0/5</text>
+<text x="94" y="85" class="th" text-anchor="start">1 = 10.1.0.0/16 is an ancestor of 32: a supernet</text>
+<text x="278" y="232" class="tac" text-anchor="start">lpm.LookupTbl[32] = {1, 2, 4, 8, 16, 32}: upwards</text>
+<polygon points="300,293 150,400 450,400" class="bxw" opacity="0.8"/>
+<circle cx="220" cy="330" r="13" class="bx"/>
+<text x="220" y="335" class="t" text-anchor="middle">64</text>
+<circle cx="380" cy="330" r="13" class="bx"/>
+<text x="380" y="335" class="t" text-anchor="middle">65</text>
+<circle cx="180" cy="380" r="13" class="bx"/>
+<text x="180" y="385" class="t" text-anchor="middle">128</text>
+<circle cx="260" cy="380" r="13" class="bxh"/>
+<text x="260" y="385" class="tb" text-anchor="middle">129</text>
+<circle cx="340" cy="380" r="13" class="bx"/>
+<text x="340" y="385" class="t" text-anchor="middle">130</text>
+<circle cx="420" cy="380" r="13" class="bx"/>
+<text x="420" y="385" class="t" text-anchor="middle">131</text>
+<text x="470" y="340" class="tac" text-anchor="start">allot.PfxRoutesLookupTbl[32]:</text>
+<text x="470" y="358" class="ts" text-anchor="start">32 and its subtree, downwards</text>
+<text x="470" y="380" class="th" text-anchor="start">129 = 10.1.2.0/23 is in it: a subnet</text>
+<rect x="41.0" y="430" width="40.5" height="30" rx="3" class="bxw"/>
+<text x="61.25" y="450" class="tm" text-anchor="middle">0</text>
+<rect x="83.5" y="430" width="40.5" height="30" rx="3" class="bxw"/>
+<text x="103.75" y="450" class="tm" text-anchor="middle">1</text>
+<rect x="126.0" y="430" width="40.5" height="30" rx="3" class="bxw"/>
+<text x="146.25" y="450" class="tm" text-anchor="middle">2</text>
+<rect x="168.5" y="430" width="40.5" height="30" rx="3" class="bxw"/>
+<text x="188.75" y="450" class="tm" text-anchor="middle">3</text>
+<rect x="211.0" y="430" width="40.5" height="30" rx="3" class="bxw"/>
+<text x="231.25" y="450" class="tm" text-anchor="middle">4</text>
+<rect x="253.5" y="430" width="40.5" height="30" rx="3" class="bxw"/>
+<text x="273.75" y="450" class="tm" text-anchor="middle">5</text>
+<rect x="296.0" y="430" width="40.5" height="30" rx="3" class="bxw"/>
+<text x="316.25" y="450" class="tm" text-anchor="middle">6</text>
+<rect x="338.5" y="430" width="40.5" height="30" rx="3" class="bxh"/>
+<text x="358.75" y="450" class="tb" text-anchor="middle">7</text>
+<rect x="381.0" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="401.25" y="450" class="tm" text-anchor="middle">8</text>
+<rect x="423.5" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="443.75" y="450" class="tm" text-anchor="middle">9</text>
+<rect x="466.0" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="486.25" y="450" class="tm" text-anchor="middle">10</text>
+<rect x="508.5" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="528.75" y="450" class="tm" text-anchor="middle">11</text>
+<rect x="551.0" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="571.25" y="450" class="tm" text-anchor="middle">12</text>
+<rect x="593.5" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="613.75" y="450" class="tm" text-anchor="middle">13</text>
+<rect x="636.0" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="656.25" y="450" class="tm" text-anchor="middle">14</text>
+<rect x="678.5" y="430" width="40.5" height="30" rx="3" class="bx"/>
+<text x="698.75" y="450" class="tm" text-anchor="middle">15</text>
+<text x="724" y="450" class="tm" text-anchor="start">…</text>
+<text x="40" y="482" class="ts" text-anchor="start">allot.FringeRoutesLookupTbl[32]: the slots 0 … 7, the octets covered by 0/5. Slot 7 holds the fringe 10.1.7.0/24: a subnet,</text>
+<text x="40" y="500" class="ts" text-anchor="start">and so would be everything below any other occupied slot in this range.</text>
+<text x="20" y="530" class="th" text-anchor="start">Each direction is one AND with the stored bits: supernet 10.1.0.0/16, subnets 10.1.2.0/23 and 10.1.7.0/24.</text>
+</svg>

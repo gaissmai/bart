@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="The fuzz input is a stream of instructions">
+<title>The fuzz input is a stream of instructions</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">FuzzTableOps reads the fuzz input as a stream of small instructions:</text>
+<rect x="20" y="40" width="52" height="30" rx="3" class="bxw"/>
+<text x="46" y="60" class="tm" text-anchor="middle">02</text>
+<text x="46" y="88" class="ts" text-anchor="middle">header</text>
+<rect x="78" y="40" width="52" height="30" rx="3" class="bxa"/>
+<text x="104" y="60" class="tm" text-anchor="middle">02</text>
+<text x="104" y="88" class="ts" text-anchor="middle">op</text>
+<rect x="136" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="162" y="60" class="tm" text-anchor="middle">00</text>
+<text x="162" y="88" class="ts" text-anchor="middle">flags</text>
+<rect x="194" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="220" y="60" class="tm" text-anchor="middle">10</text>
+<text x="220" y="88" class="ts" text-anchor="middle">len</text>
+<rect x="252" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="278" y="60" class="tm" text-anchor="middle">00</text>
+<text x="278" y="88" class="ts" text-anchor="middle">addr</text>
+<rect x="310" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="336" y="60" class="tm" text-anchor="middle">01</text>
+<rect x="368" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="394" y="60" class="tm" text-anchor="middle">06</text>
+<rect x="426" y="40" width="52" height="30" rx="3" class="bxa"/>
+<text x="452" y="60" class="tm" text-anchor="middle">06</text>
+<text x="452" y="88" class="ts" text-anchor="middle">op</text>
+<rect x="484" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="510" y="60" class="tm" text-anchor="middle">00</text>
+<text x="510" y="88" class="ts" text-anchor="middle">flags</text>
+<rect x="542" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="568" y="60" class="tm" text-anchor="middle">18</text>
+<text x="568" y="88" class="ts" text-anchor="middle">len</text>
+<rect x="600" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="626" y="60" class="tm" text-anchor="middle">…</text>
+<rect x="658" y="40" width="52" height="30" rx="3" class="bx"/>
+<text x="684" y="60" class="tm" text-anchor="middle">01</text>
+<text x="684" y="88" class="ts" text-anchor="middle">count</text>
+<text x="20" y="118" class="tm" text-anchor="start">02</text>
+<text x="200" y="118" class="t" text-anchor="start">raw bit clear: pool mode, pool 1 = {0, 1, 2, 3, 127, 128, 254, 255}</text>
+<text x="20" y="140" class="tm" text-anchor="start">02 00 10 00 01 06</text>
+<text x="200" y="140" class="t" text-anchor="start">InsertPersist, IPv4, length 16, bytes 0, 1, 6 → pool → 0.1.254.0/16,</text>
+<text x="200" y="162" class="t" text-anchor="start">the table masks it to 0.1.0.0/16; the old version is kept, it must not change</text>
+<text x="20" y="184" class="tm" text-anchor="start">06 00 18 … 01</text>
+<text x="200" y="184" class="t" text-anchor="start">a transaction, its first update a /24, count 1 → 2 updates, …</text>
+<text x="20" y="216" class="t" text-anchor="start">Address bytes go through the pool: whatever the fuzzer writes, the prefixes collide and nest.</text>
+<text x="20" y="236" class="t" text-anchor="start">Every byte sequence is a valid program; the fuzzer mutates programs, not just numbers.</text>
+</svg>

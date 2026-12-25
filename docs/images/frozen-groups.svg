@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 400" width="840" height="400" role="img" aria-label="A frozen node in memory, ordered by field and by word">
+<title>A frozen node in memory, ordered by field and by word</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .bxp { fill: #fbefff; stroke: #8250df; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .bxp { fill: #271052; stroke: #ab7df8; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">A frozen node in memory: ordered by field, and ordered by word as stored.</text>
+<text x="20" y="56" class="t" text-anchor="start">by field: word 1 is spread over 48 bytes, in two cache lines if the node starts at an unlucky offset</text>
+<text x="180.0" y="74" class="tm" text-anchor="middle">slots</text>
+<text x="460.0" y="74" class="tm" text-anchor="middle">slotIdx</text>
+<text x="700.0" y="74" class="tm" text-anchor="middle">pfxIdx</text>
+<rect x="20" y="80" width="80" height="32" rx="2" class="bx"/>
+<text x="60.0" y="101" class="tm" text-anchor="middle">[0]</text>
+<rect x="100" y="80" width="80" height="32" rx="2" class="bxw"/>
+<text x="140.0" y="101" class="tm" text-anchor="middle">[1]</text>
+<rect x="180" y="80" width="80" height="32" rx="2" class="bx"/>
+<text x="220.0" y="101" class="tm" text-anchor="middle">[2]</text>
+<rect x="260" y="80" width="80" height="32" rx="2" class="bx"/>
+<text x="300.0" y="101" class="tm" text-anchor="middle">[3]</text>
+<rect x="340" y="80" width="60" height="32" rx="2" class="bx"/>
+<text x="370.0" y="101" class="tm" text-anchor="middle">[0]</text>
+<rect x="400" y="80" width="60" height="32" rx="2" class="bxw"/>
+<text x="430.0" y="101" class="tm" text-anchor="middle">[1]</text>
+<rect x="460" y="80" width="60" height="32" rx="2" class="bx"/>
+<text x="490.0" y="101" class="tm" text-anchor="middle">[2]</text>
+<rect x="520" y="80" width="60" height="32" rx="2" class="bx"/>
+<text x="550.0" y="101" class="tm" text-anchor="middle">[3]</text>
+<rect x="580" y="80" width="60" height="32" rx="2" class="bx"/>
+<text x="610.0" y="101" class="tm" text-anchor="middle">[0]</text>
+<rect x="640" y="80" width="60" height="32" rx="2" class="bxw"/>
+<text x="670.0" y="101" class="tm" text-anchor="middle">[1]</text>
+<rect x="700" y="80" width="60" height="32" rx="2" class="bx"/>
+<text x="730.0" y="101" class="tm" text-anchor="middle">[2]</text>
+<rect x="760" y="80" width="60" height="32" rx="2" class="bx"/>
+<text x="790.0" y="101" class="tm" text-anchor="middle">[3]</text>
+<rect x="270" y="176" width="100" height="32" rx="2" class="bxw"/>
+<text x="320.0" y="197" class="tm" text-anchor="middle">slots[1]</text>
+<rect x="370" y="176" width="90" height="32" rx="2" class="bxw"/>
+<text x="415.0" y="197" class="tm" text-anchor="middle">slotIdx[1]</text>
+<rect x="460" y="176" width="90" height="32" rx="2" class="bxw"/>
+<text x="505.0" y="197" class="tm" text-anchor="middle">pfxIdx[1]</text>
+<text x="258" y="197" class="t" text-anchor="end">group 1</text>
+<text x="562" y="197" class="ts" text-anchor="start">16 bytes, side by side</text>
+<line x1="140" y1="112" x2="320" y2="174" class="ac" marker-end="url(#arr)"/>
+<line x1="430" y1="112" x2="415" y2="174" class="ac" marker-end="url(#arr)"/>
+<line x1="670" y1="112" x2="505" y2="174" class="ac" marker-end="url(#arr)"/>
+<text x="820" y="246" class="t" text-anchor="end">by word, as stored in nodes[n]</text>
+<rect x="20" y="274" width="110" height="32" rx="2" class="bx"/>
+<text x="75.0" y="295" class="ts" text-anchor="middle">group 0</text>
+<rect x="130" y="274" width="110" height="32" rx="2" class="bxw"/>
+<text x="185.0" y="295" class="ts" text-anchor="middle">group 1</text>
+<rect x="240" y="274" width="110" height="32" rx="2" class="bx"/>
+<text x="295.0" y="295" class="ts" text-anchor="middle">group 2</text>
+<rect x="350" y="274" width="110" height="32" rx="2" class="bx"/>
+<text x="405.0" y="295" class="ts" text-anchor="middle">group 3</text>
+<rect x="460" y="274" width="150" height="32" rx="2" class="bx"/>
+<text x="535.0" y="295" class="ts" text-anchor="middle">prefixes bitset</text>
+<rect x="610" y="274" width="70" height="32" rx="2" class="bxp"/>
+<text x="645.0" y="295" class="ts" text-anchor="middle">above</text>
+<rect x="680" y="274" width="70" height="32" rx="2" class="bx"/>
+<text x="715.0" y="295" class="ts" text-anchor="middle">npfx</text>
+<rect x="750" y="274" width="70" height="32" rx="2" class="bx"/>
+<text x="785.0" y="295" class="ts" text-anchor="middle">pad</text>
+<text x="20" y="268" class="ts" text-anchor="middle">0</text>
+<text x="130" y="268" class="ts" text-anchor="middle">16</text>
+<text x="240" y="268" class="ts" text-anchor="middle">32</text>
+<text x="350" y="268" class="ts" text-anchor="middle">48</text>
+<text x="460" y="268" class="ts" text-anchor="middle">64</text>
+<text x="610" y="268" class="ts" text-anchor="middle">96</text>
+<text x="680" y="268" class="ts" text-anchor="middle">100</text>
+<text x="750" y="268" class="ts" text-anchor="middle">104</text>
+<text x="820" y="268" class="ts" text-anchor="middle">112</text>
+<line x1="270" y1="208" x2="130" y2="274" class="lnd"/>
+<line x1="550" y1="208" x2="240" y2="274" class="lnd"/>
+<text x="185" y="324" class="ts" text-anchor="middle">a level reads one group</text>
+<text x="640" y="324" class="ts" text-anchor="middle">read only where a lookup ends</text>
+<text x="20" y="362" class="ts" text-anchor="start">A level needs slots[w] and slotIdx[w] of one word w = i &gt;&gt; 6. Stored by word, the two are side by side, and pfxIdx[w]</text>
+<text x="20" y="382" class="ts" text-anchor="start">fills the group to 16 bytes. A node is padded to 112 bytes, a multiple of 16, so a group never crosses a cache line.</text>
+</svg>

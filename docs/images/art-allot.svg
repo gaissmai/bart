@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 530" width="460" height="530" role="img" aria-label="ART with allotment: A copied below it, B overwrites three copies">
+<title>ART with allotment: A copied below it, B overwrites three copies</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .tma { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #0969da; }
+  .tmw { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #9a6700; }
+  .dump { white-space: pre; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .acd { stroke: #0969da; stroke-width: 1.5; fill: none; stroke-dasharray: 4 3; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .tma { fill: #4493f8; }
+    .tmw { fill: #d29922; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .acd { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="tb" text-anchor="start">one node with stride 3:</text>
+<text x="20" y="46" class="tac" text-anchor="start">A = 1*  → index 3</text>
+<text x="200" y="46" class="th" text-anchor="start">B = 10*  → index 6</text>
+<text x="20" y="70" class="tb" text-anchor="start">key 5 = 101₂  → index 13</text>
+<line x1="20" y1="84" x2="440" y2="84" class="lnd"/>
+<g transform="translate(0,78)"><text x="20" y="24" class="tb" text-anchor="start">ART: the prefixes are copied down (allotment)</text>
+<circle cx="282.5" cy="164" r="18" class="acd"/>
+<circle cx="256.25" cy="216" r="18" class="acd"/>
+<circle cx="308.75" cy="216" r="18" class="acd"/>
+<line x1="230.0" y1="73" x2="125.0" y2="99" class="ln"/>
+<line x1="230.0" y1="73" x2="335.0" y2="99" class="ln"/>
+<line x1="125.0" y1="125" x2="72.5" y2="151" class="ln"/>
+<line x1="125.0" y1="125" x2="177.5" y2="151" class="ln"/>
+<line x1="335.0" y1="125" x2="282.5" y2="151" class="ln"/>
+<line x1="335.0" y1="125" x2="387.5" y2="151" class="ln"/>
+<line x1="72.5" y1="177" x2="46.25" y2="203" class="ln"/>
+<line x1="72.5" y1="177" x2="98.75" y2="203" class="ln"/>
+<line x1="177.5" y1="177" x2="151.25" y2="203" class="ln"/>
+<line x1="177.5" y1="177" x2="203.75" y2="203" class="ln"/>
+<line x1="282.5" y1="177" x2="256.25" y2="203" class="ln"/>
+<line x1="282.5" y1="177" x2="308.75" y2="203" class="ln"/>
+<line x1="387.5" y1="177" x2="361.25" y2="203" class="ln"/>
+<line x1="387.5" y1="177" x2="413.75" y2="203" class="ln"/>
+<circle cx="230.0" cy="60" r="13" class="bx"/>
+<text x="230.0" y="64" class="ts" text-anchor="middle">1</text>
+<circle cx="125.0" cy="112" r="13" class="bx"/>
+<text x="125.0" y="116" class="ts" text-anchor="middle">2</text>
+<circle cx="335.0" cy="112" r="13" class="bxa"/>
+<text x="335.0" y="116" class="tb" text-anchor="middle">3</text>
+<circle cx="72.5" cy="164" r="13" class="bx"/>
+<text x="72.5" y="168" class="ts" text-anchor="middle">4</text>
+<circle cx="177.5" cy="164" r="13" class="bx"/>
+<text x="177.5" y="168" class="ts" text-anchor="middle">5</text>
+<circle cx="282.5" cy="164" r="13" class="bxh"/>
+<text x="282.5" y="168" class="tb" text-anchor="middle">6</text>
+<circle cx="387.5" cy="164" r="13" class="bxa"/>
+<text x="387.5" y="168" class="ts" text-anchor="middle">7</text>
+<circle cx="46.25" cy="216" r="13" class="bx"/>
+<text x="46.25" y="220" class="ts" text-anchor="middle">8</text>
+<circle cx="98.75" cy="216" r="13" class="bx"/>
+<text x="98.75" y="220" class="ts" text-anchor="middle">9</text>
+<circle cx="151.25" cy="216" r="13" class="bx"/>
+<text x="151.25" y="220" class="ts" text-anchor="middle">10</text>
+<circle cx="203.75" cy="216" r="13" class="bx"/>
+<text x="203.75" y="220" class="ts" text-anchor="middle">11</text>
+<circle cx="256.25" cy="216" r="13" class="bxh"/>
+<text x="256.25" y="220" class="ts" text-anchor="middle">12</text>
+<circle cx="308.75" cy="216" r="13" class="bxh"/>
+<text x="308.75" y="220" class="ts" text-anchor="middle">13</text>
+<circle cx="361.25" cy="216" r="13" class="bxa"/>
+<text x="361.25" y="220" class="ts" text-anchor="middle">14</text>
+<circle cx="413.75" cy="216" r="13" class="bxa"/>
+<text x="413.75" y="220" class="ts" text-anchor="middle">15</text>
+<text x="353.0" y="102" class="tac" text-anchor="start">A</text>
+<text x="264.5" y="148" class="th" text-anchor="end">B</text>
+<text x="20" y="256" class="ts" text-anchor="start">the node: an array of 2³⁺¹ − 1 = 15 entries (0 is unused)</text>
+<rect x="22" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="33" y="301" class="tmd" text-anchor="middle">–</text>
+<text x="33" y="324" class="ts" text-anchor="middle">0</text>
+<rect x="48" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="59" y="301" class="tm" text-anchor="middle"></text>
+<text x="59" y="324" class="ts" text-anchor="middle">1</text>
+<rect x="74" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="85" y="301" class="tm" text-anchor="middle"></text>
+<text x="85" y="324" class="ts" text-anchor="middle">2</text>
+<rect x="100" y="282" width="22" height="28" rx="4" class="bxa"/>
+<text x="111" y="301" class="tm" text-anchor="middle">A</text>
+<text x="111" y="324" class="ts" text-anchor="middle">3</text>
+<rect x="126" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="137" y="301" class="tm" text-anchor="middle"></text>
+<text x="137" y="324" class="ts" text-anchor="middle">4</text>
+<rect x="152" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="163" y="301" class="tm" text-anchor="middle"></text>
+<text x="163" y="324" class="ts" text-anchor="middle">5</text>
+<rect x="183" y="275" width="22" height="28" rx="4" class="acd"/>
+<text x="196" y="271" class="tac" text-anchor="middle">A</text>
+<rect x="178" y="282" width="22" height="28" rx="4" class="bxh"/>
+<text x="189" y="301" class="tm" text-anchor="middle">B</text>
+<text x="189" y="324" class="ts" text-anchor="middle">6</text>
+<rect x="204" y="282" width="22" height="28" rx="4" class="bxa"/>
+<text x="215" y="301" class="tm" text-anchor="middle">A</text>
+<text x="215" y="324" class="ts" text-anchor="middle">7</text>
+<rect x="230" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="241" y="301" class="tm" text-anchor="middle"></text>
+<text x="241" y="324" class="ts" text-anchor="middle">8</text>
+<rect x="256" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="267" y="301" class="tm" text-anchor="middle"></text>
+<text x="267" y="324" class="ts" text-anchor="middle">9</text>
+<rect x="282" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="293" y="301" class="tm" text-anchor="middle"></text>
+<text x="293" y="324" class="ts" text-anchor="middle">10</text>
+<rect x="308" y="282" width="22" height="28" rx="4" class="bx"/>
+<text x="319" y="301" class="tm" text-anchor="middle"></text>
+<text x="319" y="324" class="ts" text-anchor="middle">11</text>
+<rect x="339" y="275" width="22" height="28" rx="4" class="acd"/>
+<text x="352" y="271" class="tac" text-anchor="middle">A</text>
+<rect x="334" y="282" width="22" height="28" rx="4" class="bxh"/>
+<text x="345" y="301" class="tm" text-anchor="middle">B</text>
+<text x="345" y="324" class="ts" text-anchor="middle">12</text>
+<rect x="365" y="275" width="22" height="28" rx="4" class="acd"/>
+<text x="378" y="271" class="tac" text-anchor="middle">A</text>
+<rect x="360" y="282" width="22" height="28" rx="4" class="bxh"/>
+<text x="371" y="301" class="tm" text-anchor="middle">B</text>
+<text x="371" y="324" class="ts" text-anchor="middle">13</text>
+<rect x="386" y="282" width="22" height="28" rx="4" class="bxa"/>
+<text x="397" y="301" class="tm" text-anchor="middle">A</text>
+<text x="397" y="324" class="ts" text-anchor="middle">14</text>
+<rect x="412" y="282" width="22" height="28" rx="4" class="bxa"/>
+<text x="423" y="301" class="tm" text-anchor="middle">A</text>
+<text x="423" y="324" class="ts" text-anchor="middle">15</text>
+<text x="20" y="350" class="t" text-anchor="start">lookup of key 5: one array access, its fringe 13 → B</text>
+<text x="20" y="370" class="ts" text-anchor="start">price: every node is the full array, a prefix is copied into</text>
+<text x="20" y="388" class="ts" text-anchor="start">all entries below it, an update rewrites that whole subtree</text>
+<rect x="20" y="404" width="16" height="16" rx="4" class="acd"/>
+<text x="44" y="417" class="ts" text-anchor="start">A, overwritten by B in 6, 12 and 13: not stored,</text>
+<text x="44" y="435" class="ts" text-anchor="start">deleting B must find A again and write it back</text></g>
+</svg>

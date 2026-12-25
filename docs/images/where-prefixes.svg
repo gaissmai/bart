@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 244" width="760" height="244" role="img" aria-label="Where the prefixes of the Tier-1 tables are stored">
+<title>Where the prefixes of the Tier-1 tables are stored</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">Where the prefixes of the Tier-1 tables are stored:</text>
+<text x="20" y="54" class="t" text-anchor="start">IPv4, 1,079,475 prefixes</text>
+<rect x="20" y="64" width="255.0293059125964" height="32" rx="2" class="bxa"/>
+<text x="147.51465295629822" y="85" class="t" text-anchor="middle">prefix tables 35%</text>
+<rect x="275.02930591259644" y="64" width="464.13295351907175" height="32" rx="2" class="bxh"/>
+<text x="507.0957826721323" y="85" class="t" text-anchor="middle">fringes 64%</text>
+<rect x="739.1622594316682" y="64" width="2" height="32" rx="2" class="bxw"/>
+<text x="740" y="114" class="ts" text-anchor="end">leaves 0.1% (1,256)</text>
+<text x="20" y="144" class="t" text-anchor="start">IPv6, 263,049 prefixes</text>
+<rect x="20" y="154" width="259.4117445799072" height="32" rx="2" class="bxa"/>
+<text x="149.7058722899536" y="175" class="t" text-anchor="middle">prefix tables 36%</text>
+<rect x="279.4117445799072" y="154" width="419.78581937205615" height="32" rx="2" class="bxh"/>
+<text x="489.30465426593526" y="175" class="t" text-anchor="middle">fringes 58%</text>
+<rect x="699.1975639519633" y="154" width="40.802436048036675" height="32" rx="2" class="bxw"/>
+<text x="740" y="204" class="ts" text-anchor="end">leaves 5.7% (14,907)</text>
+<text x="20" y="230" class="t" text-anchor="start">Six of ten prefixes are fringes: a pointer to their value in a slot, no node, no stored prefix.</text>
+</svg>

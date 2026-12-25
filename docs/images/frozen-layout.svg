@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 476" width="820" height="476" role="img" aria-label="A Table node with pointers and the same node in the flat arrays of a frozen table">
+<title>A Table node with pointers and the same node in the flat arrays of a frozen table</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .bxp { fill: #fbefff; stroke: #8250df; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .bxp { fill: #271052; stroke: #ab7df8; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">The same node, as a Table node with pointers and frozen into flat arrays.</text>
+<text x="20" y="58" class="t" text-anchor="start">Table: a node is a struct on the heap</text>
+<rect x="20" y="70" width="115" height="72" rx="4" class="bx"/>
+<text x="77.5" y="88" class="t" text-anchor="middle">Prefixes</text>
+<text x="77.5" y="106" class="ts" text-anchor="middle">bitset + items</text>
+<rect x="30" y="114" width="95" height="22" rx="3" class="bxp"/>
+<text x="77.5" y="129" class="ts" text-anchor="middle">covered</text>
+<rect x="147" y="70" width="115" height="72" rx="4" class="bxa"/>
+<text x="204.5" y="88" class="t" text-anchor="middle">Children</text>
+<text x="204.5" y="106" class="ts" text-anchor="middle">bitset + items</text>
+<line x1="77.5" y1="142" x2="77.5" y2="166" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="168" width="115" height="30" rx="4" class="bxh"/>
+<text x="77.5" y="188" class="ts" text-anchor="middle">[]T: the values</text>
+<line x1="204.5" y1="142" x2="204.5" y2="166" class="ac" marker-end="url(#arr)"/>
+<rect x="147" y="168" width="115" height="30" rx="4" class="bx"/>
+<text x="204.5" y="188" class="ts" text-anchor="middle">[]any, 16 B each</text>
+<line x1="165" y1="198" x2="47" y2="226" class="lnd" marker-end="url(#arrg)"/>
+<rect x="18" y="226" width="58" height="28" rx="4" class="bx"/>
+<text x="47" y="245" class="tm" text-anchor="middle">*Node</text>
+<line x1="190" y1="198" x2="109" y2="226" class="lnd" marker-end="url(#arrg)"/>
+<rect x="80" y="226" width="58" height="28" rx="4" class="bx"/>
+<text x="109" y="245" class="tm" text-anchor="middle">*Fringe</text>
+<line x1="219" y1="198" x2="171" y2="226" class="lnd" marker-end="url(#arrg)"/>
+<rect x="142" y="226" width="58" height="28" rx="4" class="bx"/>
+<text x="171" y="245" class="tm" text-anchor="middle">*Leaf</text>
+<line x1="244" y1="198" x2="233" y2="226" class="lnd" marker-end="url(#arrg)"/>
+<rect x="204" y="226" width="58" height="28" rx="4" class="bx"/>
+<text x="233" y="245" class="tm" text-anchor="middle">*Skip</text>
+<text x="20" y="280" class="ts" text-anchor="start">every child: an interface value</text>
+<text x="20" y="298" class="ts" text-anchor="start">and its own object on the heap</text>
+<text x="20" y="322" class="ts" text-anchor="start">covered: the octets a prefix covers,</text>
+<text x="20" y="340" class="ts" text-anchor="start">kept up to date on every update</text>
+<line x1="275" y1="50" x2="275" y2="468" class="lnd"/>
+<text x="295" y="58" class="t" text-anchor="start">Frozen: a node is an index n into nodes</text>
+<text x="295" y="110" class="tm" text-anchor="start">nodes[n]</text>
+<rect x="360" y="88" width="76" height="34" rx="2" class="bx"/>
+<text x="398.0" y="110" class="ts" text-anchor="middle">slots</text>
+<rect x="436" y="88" width="76" height="34" rx="2" class="bx"/>
+<text x="474.0" y="110" class="ts" text-anchor="middle">slotIdx</text>
+<rect x="512" y="88" width="76" height="34" rx="2" class="bx"/>
+<text x="550.0" y="110" class="ts" text-anchor="middle">prefixes</text>
+<rect x="588" y="88" width="70" height="34" rx="2" class="bx"/>
+<text x="623.0" y="110" class="ts" text-anchor="middle">pfxIdx</text>
+<rect x="658" y="88" width="52" height="34" rx="2" class="bxp"/>
+<text x="684.0" y="110" class="ts" text-anchor="middle">above</text>
+<rect x="710" y="88" width="46" height="34" rx="2" class="bx"/>
+<text x="733.0" y="110" class="ts" text-anchor="middle">npfx</text>
+<text x="632" y="142" class="ts" text-anchor="start">in memory by word, see below</text>
+<text x="295" y="236" class="tm" text-anchor="start">entries</text>
+<rect x="360" y="216" width="48" height="30" rx="0" class="bx"/>
+<rect x="408" y="216" width="48" height="30" rx="0" class="bx"/>
+<rect x="456" y="216" width="48" height="30" rx="0" class="bxa"/>
+<text x="480" y="236" class="tm" text-anchor="middle">n:7</text>
+<rect x="504" y="216" width="48" height="30" rx="0" class="bxa"/>
+<text x="528" y="236" class="tm" text-anchor="middle">l:3</text>
+<rect x="552" y="216" width="48" height="30" rx="0" class="bxa"/>
+<text x="576" y="236" class="tm" text-anchor="middle">s:0</text>
+<rect x="600" y="216" width="48" height="30" rx="0" class="bxa"/>
+<text x="624" y="236" class="tm" text-anchor="middle">f:41</text>
+<rect x="648" y="216" width="48" height="30" rx="0" class="bx"/>
+<text x="456" y="264" class="ts" text-anchor="start">the run of node n, in bitset order</text>
+<line x1="474" y1="122" x2="462" y2="214" class="ac" marker-end="url(#arr)"/>
+<polyline points="623,122 623,160 770,160 770,328" class="ac" marker-end="url(#arr)"/>
+<line x1="480" y1="272" x2="350" y2="328" class="lnd" marker-end="url(#arrg)"/>
+<rect x="295" y="330" width="110" height="30" rx="4" class="bx"/>
+<text x="350" y="350" class="tm" text-anchor="middle">nodes</text>
+<text x="350" y="378" class="ts" text-anchor="middle">node: the next node</text>
+<line x1="528" y1="272" x2="476" y2="328" class="lnd" marker-end="url(#arrg)"/>
+<rect x="421" y="330" width="110" height="30" rx="4" class="bx"/>
+<text x="476" y="350" class="tm" text-anchor="middle">leaves</text>
+<text x="476" y="378" class="ts" text-anchor="middle">prefix + value</text>
+<line x1="576" y1="272" x2="602" y2="328" class="lnd" marker-end="url(#arrg)"/>
+<rect x="547" y="330" width="110" height="30" rx="4" class="bx"/>
+<text x="602" y="350" class="tm" text-anchor="middle">skips</text>
+<text x="602" y="378" class="ts" text-anchor="middle">base, depth, node</text>
+<line x1="624" y1="272" x2="716" y2="328" class="lnd" marker-end="url(#arrg)"/>
+<rect x="673" y="330" width="110" height="30" rx="4" class="bxh"/>
+<text x="728" y="350" class="tm" text-anchor="middle">values</text>
+<text x="728" y="378" class="ts" text-anchor="middle">fringe + prefix values</text>
+<text x="295" y="414" class="ts" text-anchor="start">A level reads one word of the slot bitset and its slotIdx, nothing else of the node.</text>
+<text x="295" y="436" class="ts" text-anchor="start">No interface, no pointer: an index is a uint32, the kind sits in its top bits.</text>
+<text x="295" y="458" class="ts" text-anchor="start">The garbage collector scans only values and leaves, which hold the values, not the trie.</text>
+</svg>

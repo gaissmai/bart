@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 338" width="760" height="338" role="img" aria-label="A transaction copies each node at most once">
+<title>A transaction copies each node at most once</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Three updates below the same node C, as three persistent updates and as one transaction:</text>
+<text x="170" y="56" class="tb" text-anchor="middle">three times InsertPersist</text>
+<rect x="31.0" y="72" width="78" height="30" rx="4" class="bxw"/>
+<text x="70" y="92" class="tb" text-anchor="middle">root′</text>
+<rect x="31.0" y="132" width="78" height="30" rx="4" class="bxw"/>
+<text x="70" y="152" class="tb" text-anchor="middle">A′</text>
+<rect x="31.0" y="192" width="78" height="30" rx="4" class="bxw"/>
+<text x="70" y="212" class="tb" text-anchor="middle">C′</text>
+<line x1="70" y1="102" x2="70" y2="132" class="ac" marker-end="url(#arr)"/>
+<line x1="70" y1="162" x2="70" y2="192" class="ac" marker-end="url(#arr)"/>
+<rect x="131.0" y="72" width="78" height="30" rx="4" class="bxw"/>
+<text x="170" y="92" class="tb" text-anchor="middle">root′′</text>
+<rect x="131.0" y="132" width="78" height="30" rx="4" class="bxw"/>
+<text x="170" y="152" class="tb" text-anchor="middle">A′′</text>
+<rect x="131.0" y="192" width="78" height="30" rx="4" class="bxw"/>
+<text x="170" y="212" class="tb" text-anchor="middle">C′′</text>
+<line x1="170" y1="102" x2="170" y2="132" class="ac" marker-end="url(#arr)"/>
+<line x1="170" y1="162" x2="170" y2="192" class="ac" marker-end="url(#arr)"/>
+<rect x="231.0" y="72" width="78" height="30" rx="4" class="bxw"/>
+<text x="270" y="92" class="tb" text-anchor="middle">root′′′</text>
+<rect x="231.0" y="132" width="78" height="30" rx="4" class="bxw"/>
+<text x="270" y="152" class="tb" text-anchor="middle">A′′′</text>
+<rect x="231.0" y="192" width="78" height="30" rx="4" class="bxw"/>
+<text x="270" y="212" class="tb" text-anchor="middle">C′′′</text>
+<line x1="270" y1="102" x2="270" y2="132" class="ac" marker-end="url(#arr)"/>
+<line x1="270" y1="162" x2="270" y2="192" class="ac" marker-end="url(#arr)"/>
+<text x="170" y="250" class="t" text-anchor="middle">9 node copies; the first two versions</text>
+<text x="170" y="270" class="ts" text-anchor="middle">are thrown away at once</text>
+<text x="560" y="56" class="tb" text-anchor="middle">one transaction</text>
+<rect x="521.0" y="72" width="78" height="30" rx="4" class="bxw"/>
+<text x="560" y="92" class="tb" text-anchor="middle">root′</text>
+<rect x="521.0" y="132" width="78" height="30" rx="4" class="bxw"/>
+<text x="560" y="152" class="tb" text-anchor="middle">A′</text>
+<rect x="521.0" y="192" width="78" height="30" rx="4" class="bxw"/>
+<text x="560" y="212" class="tb" text-anchor="middle">C′</text>
+<line x1="560" y1="102" x2="560" y2="132" class="ac" marker-end="url(#arr)"/>
+<line x1="560" y1="162" x2="560" y2="192" class="ac" marker-end="url(#arr)"/>
+<text x="606" y="212" class="th" text-anchor="start">← 3 updates in place</text>
+<text x="560" y="250" class="t" text-anchor="middle">3 node copies: each node is copied</text>
+<text x="560" y="270" class="ts" text-anchor="middle">at most once, then changed in place</text>
+<text x="20" y="304" class="t" text-anchor="start">1,000 updates of neighboring IPv4 routes in the Tier-1 table:</text>
+<text x="20" y="324" class="th" text-anchor="start">9.0 MB as persistent updates, 33 KB as one transaction.</text>
+</svg>

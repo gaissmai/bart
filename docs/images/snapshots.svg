@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 334" width="760" height="334" role="img" aria-label="Snapshots behind an atomic pointer">
+<title>Snapshots behind an atomic pointer</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Lock-free readers, one writer at a time: the current version behind an atomic pointer.</text>
+<rect x="300" y="60" width="160" height="40" rx="4" class="bxw"/>
+<text x="380" y="85" class="tb" text-anchor="middle">atomic.Pointer</text>
+<rect x="160" y="170" width="160" height="40" rx="4" class="bx"/>
+<text x="240" y="195" class="t" text-anchor="middle">version N</text>
+<rect x="440" y="170" width="160" height="40" rx="4" class="bxh"/>
+<text x="520" y="195" class="tb" text-anchor="middle">version N+1</text>
+<line x1="380" y1="100" x2="500" y2="170" class="ac" marker-end="url(#arr)"/>
+<text x="470" y="128" class="tac" text-anchor="start">Store(N+1)</text>
+<line x1="380" y1="100" x2="260" y2="170" class="lnd"/>
+<text x="250" y="128" class="ts" text-anchor="end">was N</text>
+<rect x="40" y="52" width="200" height="26" rx="4" class="bx"/>
+<text x="50" y="70" class="ts" text-anchor="start">reader 1: Load(), Lookup(…)</text>
+<line x1="240" y1="65" x2="300" y2="80" class="ac" marker-end="url(#arr)"/>
+<rect x="40" y="86" width="200" height="26" rx="4" class="bx"/>
+<text x="50" y="104" class="ts" text-anchor="start">reader 2: Load(), Contains(…)</text>
+<line x1="240" y1="99" x2="300" y2="80" class="ac" marker-end="url(#arr)"/>
+<text x="60" y="250" class="t" text-anchor="start">Readers call Load() and look up without any lock. A reader that still holds</text>
+<text x="60" y="270" class="t" text-anchor="start">version N keeps a complete, consistent table; the garbage collector frees it later.</text>
+<text x="60" y="300" class="tm" text-anchor="start">The writer: Lock(), cur := Load(),</text>
+<text x="60" y="318" class="tm" text-anchor="start">next := cur.InsertPersist(…) or a transaction, Store(next), Unlock().</text>
+</svg>

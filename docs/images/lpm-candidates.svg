@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 444" width="640" height="444" role="img" aria-label="The candidates for a longest-prefix match of 10.1.2.3">
+<title>The candidates for a longest-prefix match of 10.1.2.3</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="t" text-anchor="start">Mask 10.1.2.3 to every length, longest first, and look each one up:</text>
+<rect x="60" y="40" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="57" class="tm" text-anchor="start">/32</text>
+<text x="120" y="57" class="tm" text-anchor="start">10.1.2.3/32</text>
+<text x="306" y="57" class="ts" text-anchor="start">not in the map</text>
+<rect x="60" y="70" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="87" class="tm" text-anchor="start">/31</text>
+<text x="120" y="87" class="tm" text-anchor="start">10.1.2.2/31</text>
+<text x="306" y="87" class="ts" text-anchor="start">not in the map</text>
+<rect x="60" y="100" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="117" class="tm" text-anchor="start">/30</text>
+<text x="120" y="117" class="tm" text-anchor="start">10.1.2.0/30</text>
+<text x="306" y="117" class="ts" text-anchor="start">not in the map</text>
+<text x="140" y="150" class="tmd" text-anchor="middle">⋮</text>
+<rect x="60" y="152" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="169" class="tm" text-anchor="start">/25</text>
+<text x="120" y="169" class="tm" text-anchor="start">10.1.2.0/25</text>
+<text x="306" y="169" class="ts" text-anchor="start">not in the map</text>
+<rect x="60" y="182" width="230" height="24" rx="4" class="bxh"/>
+<text x="72" y="199" class="tm" text-anchor="start">/24</text>
+<text x="120" y="199" class="tmh" text-anchor="start">10.1.2.0/24</text>
+<text x="306" y="199" class="th" text-anchor="start">← found in the map: the answer</text>
+<rect x="60" y="212" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="229" class="tm" text-anchor="start">/23</text>
+<text x="120" y="229" class="tm" text-anchor="start">10.1.2.0/23</text>
+<text x="306" y="229" class="ts" text-anchor="start">not in the map</text>
+<text x="140" y="262" class="tmd" text-anchor="middle">⋮</text>
+<rect x="60" y="264" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="281" class="tm" text-anchor="start">/16</text>
+<text x="120" y="281" class="tm" text-anchor="start">10.1.0.0/16</text>
+<text x="306" y="281" class="ts" text-anchor="start">also stored, but shorter</text>
+<text x="140" y="314" class="tmd" text-anchor="middle">⋮</text>
+<rect x="60" y="316" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="333" class="tm" text-anchor="start">/8</text>
+<text x="120" y="333" class="tm" text-anchor="start">10.0.0.0/8</text>
+<text x="306" y="333" class="ts" text-anchor="start">also stored, but shorter</text>
+<text x="140" y="366" class="tmd" text-anchor="middle">⋮</text>
+<rect x="60" y="368" width="230" height="24" rx="4" class="bx"/>
+<text x="72" y="385" class="tm" text-anchor="start">/0</text>
+<text x="120" y="385" class="tm" text-anchor="start">0.0.0.0/0</text>
+<text x="306" y="385" class="ts" text-anchor="start">also stored, but shorter</text>
+<text x="20" y="428" class="t" text-anchor="start">IPv4: up to 33 map lookups per address, IPv6: up to 129.</text>
+</svg>

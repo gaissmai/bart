@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 478" width="760" height="478" role="img" aria-label="The example trie of chapter 8">
+<title>The example trie of chapter 8</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<rect x="230" y="10" width="300" height="80" rx="4" class="bx"/>
+<line x1="230" y1="34" x2="530" y2="34" class="ln"/>
+<line x1="230" y1="56" x2="530" y2="56" class="lnd"/>
+<text x="238" y="27" class="ts" text-anchor="start">root, depth 0</text>
+<text x="238" y="50" class="tmd" text-anchor="start">prefixes: none</text>
+<text x="280.0" y="78" class="tm" text-anchor="middle">…</text>
+<line x1="330.0" y1="56" x2="330.0" y2="90" class="ln"/>
+<rect x="332.0" y="58" width="96.0" height="30" rx="3" class="bxa"/>
+<text x="380.0" y="78" class="tb" text-anchor="middle">10</text>
+<line x1="430.0" y1="56" x2="430.0" y2="90" class="ln"/>
+<text x="480.0" y="78" class="tm" text-anchor="middle">…</text>
+<line x1="380.0" y1="90" x2="380.0" y2="114" class="ac" marker-end="url(#arr)"/>
+<rect x="130" y="114" width="500" height="80" rx="4" class="bx"/>
+<line x1="130" y1="138" x2="630" y2="138" class="ln"/>
+<line x1="130" y1="160" x2="630" y2="160" class="lnd"/>
+<text x="138" y="131" class="ts" text-anchor="start">depth 1, base 10.0.0.0/8</text>
+<text x="138" y="154" class="tm" text-anchor="start">prefixes: 1 = 10.0.0.0/8</text>
+<text x="165.71428571428572" y="182" class="tm" text-anchor="middle">…</text>
+<line x1="201.42857142857144" y1="160" x2="201.42857142857144" y2="194" class="ln"/>
+<rect x="203.42857142857144" y="162" width="67.42857142857143" height="30" rx="3" class="bxa"/>
+<text x="237.14285714285717" y="182" class="tb" text-anchor="middle">1</text>
+<line x1="272.8571428571429" y1="160" x2="272.8571428571429" y2="194" class="ln"/>
+<text x="308.5714285714286" y="182" class="tm" text-anchor="middle">…</text>
+<line x1="344.2857142857143" y1="160" x2="344.2857142857143" y2="194" class="ln"/>
+<rect x="346.2857142857143" y="162" width="67.42857142857143" height="30" rx="3" class="bxw"/>
+<text x="380.0" y="182" class="tb" text-anchor="middle">5</text>
+<line x1="415.7142857142857" y1="160" x2="415.7142857142857" y2="194" class="ln"/>
+<text x="451.42857142857144" y="182" class="tm" text-anchor="middle">…</text>
+<line x1="487.14285714285717" y1="160" x2="487.14285714285717" y2="194" class="ln"/>
+<rect x="489.14285714285717" y="162" width="67.42857142857143" height="30" rx="3" class="bxa"/>
+<text x="522.8571428571429" y="182" class="tb" text-anchor="middle">20</text>
+<line x1="558.5714285714286" y1="160" x2="558.5714285714286" y2="194" class="ln"/>
+<text x="594.2857142857142" y="182" class="tm" text-anchor="middle">…</text>
+<line x1="237.14285714285717" y1="194" x2="120" y2="234" class="ac" marker-end="url(#arr)"/>
+<rect x="10" y="234" width="240" height="80" rx="4" class="bx"/>
+<line x1="10" y1="258" x2="250" y2="258" class="ln"/>
+<line x1="10" y1="280" x2="250" y2="280" class="lnd"/>
+<text x="18" y="251" class="ts" text-anchor="start">depth 2, base 10.1.0.0/16</text>
+<text x="18" y="274" class="tm" text-anchor="start">prefixes: 1, 129</text>
+<text x="40.0" y="302" class="tm" text-anchor="middle">…</text>
+<line x1="70.0" y1="280" x2="70.0" y2="314" class="ln"/>
+<text x="100.0" y="302" class="tm" text-anchor="middle">3</text>
+<line x1="130.0" y1="280" x2="130.0" y2="314" class="ln"/>
+<text x="160.0" y="302" class="tm" text-anchor="middle">…</text>
+<line x1="190.0" y1="280" x2="190.0" y2="314" class="ln"/>
+<rect x="192.0" y="282" width="56.0" height="30" rx="3" class="bxh"/>
+<text x="220.0" y="302" class="tb" text-anchor="middle">7</text>
+<text x="10" y="332" class="ts" text-anchor="start">1 = 10.1.0.0/16</text>
+<text x="10" y="348" class="ts" text-anchor="start">129 = 10.1.2.0/23</text>
+<line x1="220.0" y1="314" x2="220.0" y2="366" class="ac" marker-end="url(#arr)"/>
+<rect x="110.0" y="366" width="140" height="56" rx="4" class="bxh"/>
+<text x="118.0" y="385" class="th" text-anchor="start">fringe</text>
+<text x="118.0" y="403" class="tm" text-anchor="start">10.1.7.0/24 lab</text>
+<line x1="380.0" y1="194" x2="380" y2="234" class="ac" marker-end="url(#arr)"/>
+<rect x="290" y="234" width="190" height="74" rx="4" class="bxw"/>
+<text x="298" y="253" class="tac" text-anchor="start">skip edge</text>
+<text x="298" y="271" class="tm" text-anchor="start">depth 3</text>
+<text x="298" y="289" class="tm" text-anchor="start">base 10.5.6.0/24</text>
+<line x1="385" y1="308" x2="385" y2="332" class="ac" marker-end="url(#arr)"/>
+<rect x="270" y="332" width="230" height="80" rx="4" class="bx"/>
+<line x1="270" y1="356" x2="500" y2="356" class="ln"/>
+<line x1="270" y1="378" x2="500" y2="378" class="lnd"/>
+<text x="278" y="349" class="ts" text-anchor="start">depth 3, base 10.5.6.0/24</text>
+<text x="278" y="372" class="tm" text-anchor="start">prefixes: 5, 6</text>
+<text x="308.3333333333333" y="400" class="tm" text-anchor="middle">…</text>
+<line x1="346.6666666666667" y1="378" x2="346.6666666666667" y2="412" class="ln"/>
+<text x="385.0" y="400" class="tm" text-anchor="middle">200</text>
+<line x1="423.33333333333337" y1="378" x2="423.33333333333337" y2="412" class="ln"/>
+<text x="461.6666666666667" y="400" class="tm" text-anchor="middle">…</text>
+<text x="270" y="430" class="ts" text-anchor="start">5 = 10.5.6.64/26, 6 = 10.5.6.128/26</text>
+<line x1="522.8571428571429" y1="194" x2="640" y2="234" class="ac" marker-end="url(#arr)"/>
+<rect x="540" y="234" width="210" height="56" rx="4" class="bxa"/>
+<text x="548" y="253" class="tac" text-anchor="start">leaf</text>
+<text x="548" y="271" class="tm" text-anchor="start">10.20.30.0/24 branch</text>
+<text x="10" y="464" class="ts" text-anchor="start">Indices in the prefix tables are ART indices within the node, e.g. 129 = 2/7 = 0000001₂/7 in octet 2 of 10.1.</text>
+</svg>

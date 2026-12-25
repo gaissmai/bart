@@ -28,5 +28,5 @@ and convert it, in this directory:
     print('\n'.join(map(str, nets)))
     PY
 
-All numbers in the README, the Changelog and the wiki that are measured
-on this table have to be measured again after a refresh.
+All numbers in the README, the Changelog and the guide in docs/ that
+are measured on this table have to be measured again after a refresh.

@@ -1,0 +1,45 @@
+/* The look of GitHub: system fonts, tighter lines, zebra tables. */
+
+:root {
+  --md-text-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --md-code-font: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+body, input {
+  font-family: var(--md-text-font);
+}
+
+code, kbd, pre {
+  font-family: var(--md-code-font);
+}
+
+.md-typeset {
+  font-size: 0.8rem; /* 16px */
+  line-height: 1.5;
+}
+
+.md-typeset p,
+.md-typeset ul,
+.md-typeset ol {
+  margin-block: 0.8em;
+}
+
+.md-typeset li {
+  margin-bottom: 0.25em;
+}
+
+.md-typeset pre > code {
+  line-height: 1.45;
+}
+
+.md-typeset table:not([class]) {
+  font-size: inherit;
+}
+
+.md-typeset table:not([class]) :is(th, td) {
+  padding: 0.4em 0.8em;
+}
+
+.md-typeset table:not([class]) tbody tr:nth-child(even) {
+  background-color: rgba(128, 128, 128, 0.12);
+}
