@@ -103,6 +103,7 @@ into the L3 cache of the EPYC. See
 ## Credits
 
 BART stands on the shoulders of giants:
+
 * Donald E. Knuth, who invented the Allotment Routing Table (ART), [his CWEB sketch](https://github.com/hariguchi/art/blob/master/orig/iprt.w)
 * Yoichi Hariguchi, who [deciphered it](https://github.com/hariguchi/art/blob/master/docs/art.pdf)
 * the engineering team at Tailscale, whose ART implementation in Go was the starting point

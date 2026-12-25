@@ -86,7 +86,9 @@ How it works is in [11. Frozen Tables](Frozen-Tables.md).
 for every lookup, up to values equal by an `Equal` method of `T`: it
 removes prefixes covered by a prefix with the same value and merges
 neighbors with the same value. Such an `Equal` must be symmetric and
-transitive, see [9. Beyond Lookups](Beyond-Lookups.md#aggregation). For a
+transitive, and a `T` that is not comparable with `==`, e.g. a slice, must
+have one, otherwise `AggregatePersist` panics, see
+[9. Beyond Lookups](Beyond-Lookups.md#aggregation). For a
 `Lite` that is the classic compaction of a prefix list; for a `Table` it
 compacts a forwarding table with few next hops. Before `Freeze`, it makes the frozen
 copy smaller again.
