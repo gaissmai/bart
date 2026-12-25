@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/gaissmai/bart/internal/nodes"
@@ -483,4 +484,30 @@ func TestTableCopyCheck(t *testing.T) {
 	early := reflectCopy(fresh)
 	fresh.Insert(mpp("10.0.0.0/8"), 1)
 	early.Insert(mpp("10.0.0.0/8"), 1) // no panic
+}
+
+// TestLookupAllocs is not parallel: AllocsPerRun counts the allocations of
+// the whole process. One run does all lookups, so a single allocation in one
+// of them is not lost in the rounded average.
+func TestLookupAllocs(t *testing.T) {
+	tbl, lite := new(Table[int]), new(Lite)
+	for i, pfx := range append(tier1.routes4()[:10_000:10_000], tier1.routes6()[:10_000]...) {
+		tbl.Insert(pfx, i)
+		lite.Insert(pfx)
+	}
+	frozen, liteFrozen := tbl.Freeze(), lite.Freeze()
+
+	ips := slices.Concat(tier1.matchIP4(), tier1.missIP4(), tier1.matchIP6(), tier1.missIP6())
+	if a := testing.AllocsPerRun(1, func() {
+		for _, ip := range ips {
+			tbl.Lookup(ip)
+			tbl.Contains(ip)
+			frozen.Lookup(ip)
+			frozen.Contains(ip)
+			lite.Contains(ip)
+			liteFrozen.Contains(ip)
+		}
+	}); a != 0 {
+		t.Errorf("Lookup/Contains: %v allocations, want 0", a)
+	}
 }

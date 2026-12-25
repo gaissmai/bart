@@ -179,8 +179,9 @@ it was. The tests check that in several ways.
   `Commit` must panic, and a test makes sure it does.
 - **Concurrency.** Readers on old versions run while a writer publishes new
   ones, as in [chapter 10](Persistence-and-Transactions.md). These tests only
-  prove something under the race detector, so the CI runs the whole suite
-  a second time with `go test -race`.
+  prove something under the race detector, so the CI runs all
+  tests a second time, in their short variant, with
+  `go test -race -short ./...`.
 
 ## Fuzzing
 

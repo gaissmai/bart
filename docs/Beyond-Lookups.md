@@ -210,7 +210,7 @@ Two operations have no node-level algorithm of their own: both work prefix
 by prefix of the other table, with the public methods and the queries of
 this chapter. `Union` inserts its prefixes one by one. `Difference`
 deletes, for each prefix `q` of the other table, what lies inside `q`
-(`Subnets`), and replaces every prefix covering `q` (`Supernets`) by the
+(`Subnets`), and replaces the prefixes covering `q` (`Supernets`) by the
 siblings along the path down to `q`, the largest prefixes beside it:
 
 ```
@@ -218,6 +218,11 @@ siblings along the path down to `q`, the largest prefixes beside it:
   10.0.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/13,
   10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/10, 10.128.0.0/9
 ```
+
+With several covers, each one gives its value only to the siblings down to
+the next longer cover. With `10.0.0.0/8` → A and `10.1.0.0/16` → B, minus
+`10.1.2.0/24`, the siblings from `/9` to `/16` get A, those from `/17` to
+`/24` get B. A sibling that is already in the table keeps its value.
 
 So their cost grows with the other table and, for `Difference`, the
 prefixes of the table inside it, not with the size of the table: the full
