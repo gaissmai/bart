@@ -43,3 +43,79 @@ code, kbd, pre {
 .md-typeset table:not([class]) tbody tr:nth-child(even) {
   background-color: rgba(128, 128, 128, 0.12);
 }
+
+/* The interactive figures, see javascripts/demo.js, in the colors of the SVGs. */
+
+.bart-demo {
+  --text: #1f2328;
+  --muted: #59636e;
+  --gray: #8c959f;
+  --gray-bg: #f6f8fa;
+  --blue: #0969da;
+  --blue-bg: #ddf4ff;
+  --green: #1a7f37;
+  --green-bg: #dafbe1;
+  --yellow: #9a6700;
+  --yellow-bg: #fff8c5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .bart-demo {
+    --text: #e6edf3;
+    --muted: #9198a1;
+    --gray: #6e7681;
+    --gray-bg: #151b23;
+    --blue: #4493f8;
+    --blue-bg: #0d2a4a;
+    --green: #3fb950;
+    --green-bg: #12361f;
+    --yellow: #d29922;
+    --yellow-bg: #3b2e00;
+  }
+}
+
+.bart-demo form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 2rem;
+  margin: 1rem 0 0.6rem;
+}
+
+.bart-demo label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bart-demo input {
+  width: 11rem;
+  accent-color: var(--blue);
+}
+
+.bart-demo output {
+  min-width: 2rem;
+  font-family: var(--md-code-font);
+}
+
+.bart-demo svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bart-demo text { font: 14px var(--md-text-font); fill: var(--text); }
+.bart-demo text.small { font-size: 12px; fill: var(--muted); }
+.bart-demo text.mono { font: 13px var(--md-code-font); }
+.bart-demo text.mid { text-anchor: middle; }
+.bart-demo text.gray { fill: var(--gray); }
+.bart-demo text:is(.blue, .green, .yellow) { fill: var(--text); font-weight: bold; }
+.bart-demo text.way { fill: var(--blue); font-weight: bold; }
+.bart-demo .box { stroke-width: 1.5; }
+.bart-demo .box.gray { fill: var(--gray-bg); stroke: var(--gray); }
+.bart-demo .box.blue { fill: var(--blue-bg); stroke: var(--blue); }
+.bart-demo .box.green { fill: var(--green-bg); stroke: var(--green); }
+.bart-demo .box.yellow { fill: var(--yellow-bg); stroke: var(--yellow); }
+.bart-demo .dashed { stroke-dasharray: 4 3; }
+.bart-demo text.dashed { stroke: none; }
+.bart-demo .edge { stroke: var(--gray); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.bart-demo .edge.way { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: none; }

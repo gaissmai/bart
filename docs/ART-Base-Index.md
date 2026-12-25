@@ -87,7 +87,11 @@ walking the tree:
 idx = 1<<len | octet>>(8-len)
 ```
 
+<div class="bart-demo" data-demo="index" data-octet="160" data-len="3" markdown>
+
 ![The base index of 160/3 is 13](images/base-index.svg)
+
+</div>
 
 Why the formula gives the heap index: the walk starts at the root, index
 1, and every prefix bit is one step down, `i → 2i + bit`, that is, shift
@@ -116,7 +120,11 @@ drops the last 0. So its index is `1<<7 | 2>>1` = 128 + 1 =
 prefix bits. As a way through the heap: `1` the root, `000000` six times
 left, `1` once right.
 
+<div class="bart-demo" data-demo="heap" data-octet="2" data-len="7" markdown>
+
 ![The index 129 as a way through the heap: root, six times left, once right](images/heap-way.svg)
+
+</div>
 
 ### What the numbering gives for free
 

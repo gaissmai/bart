@@ -11,6 +11,7 @@ site_name = "BART"
 site_url = "https://gaissmai.github.io/bart/"
 repo_url = "https://github.com/gaissmai/bart"
 extra_css = ["stylesheets/extra.css"]
+extra_javascript = ["javascripts/demo.js"]
 nav = [
   { "How BART works" = "index.md" },
   { "The Idea Behind BART" = "The-Idea-Behind-BART.md" },
