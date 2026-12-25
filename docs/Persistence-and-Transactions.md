@@ -181,7 +181,9 @@ as nobody else reads it at the same time, or everybody uses a lock.
 They must not be mixed with persistent updates on versions that share
 nodes: an in-place update would change a shared node, and with it the other
 versions. If a table from `InsertPersist` or a transaction shall be
-changed in place again, `Clone` gives a deep copy that shares nothing.
+changed in place again, `Clone` gives a copy that shares no nodes. The
+values are copied by assignment: what they point to is still shared, unless
+`T` has a method `Clone() T`, which is then used to copy them.
 
 ---
 

@@ -50,7 +50,8 @@ must hold there:
   `-m` does not show this condition, the next section shows why it
   matters.
 
-`go build -gcflags=-m=2` shows the costs. The helpers on the lookup path:
+`go build -gcflags=all=-m=2 .` shows the costs, with `all=` also for the
+functions of the imported packages. The helpers on the lookup path:
 
 | function | cost |
 |---|---:|
@@ -105,8 +106,8 @@ nothing is allocated. The same holds for the stack of nodes in
 `Supernets`, a fixed array of 16 pointers; `Lookup` and `LookupPrefix`
 need none, they keep only the deepest matching node (see
 [8. A Lookup, Step by Step](A-Lookup-Step-by-Step.md)). With the inlining in
-place, a lookup allocates nothing, and the benchmarks check that with
-`-benchmem`.
+place, a lookup allocates nothing, and a test checks that with
+`testing.AllocsPerRun`.
 
 ## Generics are compiled where they are instantiated
 
@@ -494,7 +495,8 @@ and a look at the machine code, are the only arguments that count.
 
 For anyone who writes a hot path in Go:
 
-- Keep the helpers on the hot path below cost 80, check with `-gcflags=-m=2`.
+- Keep the helpers on the hot path below cost 80, check with
+  `-gcflags=all=-m=2`.
 - Import the packages whose functions you want inlined, a blank import is
   enough if you don't need them otherwise.
 - Write short fixed-size loops out by hand, as long as the cost stays
@@ -502,8 +504,10 @@ For anyone who writes a hot path in Go:
 - Write the hot loop in the function the user calls, not one call further.
 - Check the inlining in the machine code (`-gcflags=-S`) of the package
   where the generic code is instantiated.
-- Inlining decides about allocations, too: check `-benchmem` for 0
-  allocations.
+- Inlining decides about allocations, too: check the hot path for 0
+  allocations. `allocs/op` and `testing.AllocsPerRun` are averages, rounded
+  down, an allocation in only some of the calls may show as 0. So measure
+  many calls as one operation.
 - Keep few variables live across the hot loop.
 - In benchmarks, run the measured calls in a batch function, not directly
   in the `b.Loop` body.
