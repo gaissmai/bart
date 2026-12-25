@@ -168,6 +168,7 @@ const frozenDirMin = 1024
 // after each one.
 //
 //	var fib atomic.Pointer[bart.Frozen[*Route]]
+//	fib.Store(rib.Freeze()) // before the readers start, also with an empty rib
 //
 //	// writer, after a batch of updates
 //	fib.Store(rib.Freeze())
