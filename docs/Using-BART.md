@@ -364,8 +364,10 @@ for what "warm" means. The whole IPv4 table fits into the L3 cache of a
 server CPU. On a laptop with a small L3, lookups over the whole table take
 three to four times as long.
 
-Build with `GOAMD64=v3` or higher on amd64: the rank computation then uses
-the `POPCNT` instruction directly.
+On amd64, build with `GOAMD64=v3` or higher if every CPU that runs the
+program supports that level: the rank computation then uses the `POPCNT`
+instruction directly. On an older CPU such a binary does not start, see
+[12. Performance Engineering in Go](Performance-Engineering-in-Go.md#popcnt-and-goamd64).
 
 ### In packets per second
 
