@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 364" width="760" height="364" role="img" aria-label="Copy-on-write: a persistent update copies one path">
+<title>Copy-on-write: a persistent update copies one path</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">InsertPersist of a prefix below node C: only the path root → A → C is copied, everything else is shared.</text>
+<text x="160" y="52" class="tb" text-anchor="middle">version 1</text>
+<rect x="112.0" y="64" width="96" height="30" rx="4" class="bx"/>
+<text x="160" y="84" class="t" text-anchor="middle">root</text>
+<rect x="52.0" y="134" width="96" height="30" rx="4" class="bx"/>
+<text x="100" y="154" class="t" text-anchor="middle">A</text>
+<rect x="192.0" y="134" width="96" height="30" rx="4" class="bx"/>
+<text x="240" y="154" class="t" text-anchor="middle">B</text>
+<rect x="12.0" y="204" width="96" height="30" rx="4" class="bx"/>
+<text x="60" y="224" class="t" text-anchor="middle">C</text>
+<rect x="132.0" y="204" width="96" height="30" rx="4" class="bx"/>
+<text x="180" y="224" class="t" text-anchor="middle">D</text>
+<line x1="160" y1="94" x2="100" y2="134" class="ln" marker-end="url(#arrg)"/>
+<line x1="160" y1="94" x2="240" y2="134" class="ln" marker-end="url(#arrg)"/>
+<line x1="100" y1="164" x2="60" y2="204" class="ln" marker-end="url(#arrg)"/>
+<line x1="100" y1="164" x2="180" y2="204" class="ln" marker-end="url(#arrg)"/>
+<text x="560" y="52" class="tb" text-anchor="middle">version 2</text>
+<rect x="512.0" y="64" width="96" height="30" rx="4" class="bxw"/>
+<text x="560" y="84" class="tb" text-anchor="middle">root′</text>
+<rect x="422.0" y="134" width="96" height="30" rx="4" class="bxw"/>
+<text x="470" y="154" class="tb" text-anchor="middle">A′</text>
+<rect x="362.0" y="204" width="96" height="30" rx="4" class="bxw"/>
+<text x="410" y="224" class="tb" text-anchor="middle">C′</text>
+<rect x="355.0" y="274" width="110" height="30" rx="4" class="bxh"/>
+<text x="410" y="294" class="tb" text-anchor="middle">new prefix</text>
+<line x1="560" y1="94" x2="470" y2="134" class="ac" marker-end="url(#arr)"/>
+<line x1="470" y1="164" x2="410" y2="204" class="ac" marker-end="url(#arr)"/>
+<line x1="410" y1="234" x2="410" y2="274" class="ac" marker-end="url(#arr)"/>
+<path d="M 550 94 C 420 120, 300 120, 288 144" class="ac" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<path d="M 450 164 C 380 190, 260 190, 228 216" class="ac" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<text x="370" y="112" class="tac" text-anchor="middle">shared: B</text>
+<text x="330" y="180" class="tac" text-anchor="middle">shared: D</text>
+<text x="20" y="330" class="t" text-anchor="start">Version 1 is unchanged and stays valid for everybody who holds it. Version 2 costs the copies of</text>
+<text x="20" y="350" class="t" text-anchor="start">the nodes on one path: at most 4 nodes for IPv4, 16 for IPv6, and their items.</text>
+</svg>

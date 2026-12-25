@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 498" width="760" height="498" role="img" aria-label="Stored prefixes and the ancestors of an octet">
+<title>Stored prefixes and the ancestors of an octet</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<line x1="380.0" y1="105" x2="200.0" y2="145" class="ln"/>
+<text x="283.0" y="123.0" class="ts" text-anchor="end">0</text>
+<line x1="380.0" y1="105" x2="560.0" y2="145" class="ac"/>
+<text x="477.0" y="123.0" class="tac" text-anchor="start">1</text>
+<line x1="200.0" y1="171" x2="110.0" y2="211" class="ln"/>
+<text x="148.0" y="189.0" class="ts" text-anchor="end">0</text>
+<line x1="200.0" y1="171" x2="290.0" y2="211" class="ln"/>
+<text x="252.0" y="189.0" class="ts" text-anchor="start">1</text>
+<line x1="560.0" y1="171" x2="470.0" y2="211" class="ac"/>
+<text x="508.0" y="189.0" class="tac" text-anchor="end">0</text>
+<line x1="560.0" y1="171" x2="650.0" y2="211" class="ln"/>
+<text x="612.0" y="189.0" class="ts" text-anchor="start">1</text>
+<line x1="110.0" y1="237" x2="65.0" y2="277" class="ln"/>
+<text x="80.5" y="255.0" class="ts" text-anchor="end">0</text>
+<line x1="110.0" y1="237" x2="155.0" y2="277" class="ln"/>
+<text x="139.5" y="255.0" class="ts" text-anchor="start">1</text>
+<line x1="290.0" y1="237" x2="245.0" y2="277" class="ln"/>
+<text x="260.5" y="255.0" class="ts" text-anchor="end">0</text>
+<line x1="290.0" y1="237" x2="335.0" y2="277" class="ln"/>
+<text x="319.5" y="255.0" class="ts" text-anchor="start">1</text>
+<line x1="470.0" y1="237" x2="425.0" y2="277" class="ln"/>
+<text x="440.5" y="255.0" class="ts" text-anchor="end">0</text>
+<line x1="470.0" y1="237" x2="515.0" y2="277" class="ac"/>
+<text x="499.5" y="255.0" class="tac" text-anchor="start">1</text>
+<line x1="650.0" y1="237" x2="605.0" y2="277" class="ln"/>
+<text x="620.5" y="255.0" class="ts" text-anchor="end">0</text>
+<line x1="650.0" y1="237" x2="695.0" y2="277" class="ln"/>
+<text x="679.5" y="255.0" class="ts" text-anchor="start">1</text>
+<line x1="65.0" y1="303" x2="42.5" y2="343" class="ln"/>
+<text x="46.75" y="321.0" class="ts" text-anchor="end">0</text>
+<line x1="65.0" y1="303" x2="87.5" y2="343" class="ln"/>
+<text x="83.25" y="321.0" class="ts" text-anchor="start">1</text>
+<line x1="155.0" y1="303" x2="132.5" y2="343" class="ln"/>
+<text x="136.75" y="321.0" class="ts" text-anchor="end">0</text>
+<line x1="155.0" y1="303" x2="177.5" y2="343" class="ln"/>
+<text x="173.25" y="321.0" class="ts" text-anchor="start">1</text>
+<line x1="245.0" y1="303" x2="222.5" y2="343" class="ln"/>
+<text x="226.75" y="321.0" class="ts" text-anchor="end">0</text>
+<line x1="245.0" y1="303" x2="267.5" y2="343" class="ln"/>
+<text x="263.25" y="321.0" class="ts" text-anchor="start">1</text>
+<line x1="335.0" y1="303" x2="312.5" y2="343" class="ln"/>
+<text x="316.75" y="321.0" class="ts" text-anchor="end">0</text>
+<line x1="335.0" y1="303" x2="357.5" y2="343" class="ln"/>
+<text x="353.25" y="321.0" class="ts" text-anchor="start">1</text>
+<line x1="425.0" y1="303" x2="402.5" y2="343" class="ln"/>
+<text x="406.75" y="321.0" class="ts" text-anchor="end">0</text>
+<line x1="425.0" y1="303" x2="447.5" y2="343" class="ln"/>
+<text x="443.25" y="321.0" class="ts" text-anchor="start">1</text>
+<line x1="515.0" y1="303" x2="492.5" y2="343" class="ac"/>
+<text x="496.75" y="321.0" class="tac" text-anchor="end">0</text>
+<line x1="515.0" y1="303" x2="537.5" y2="343" class="ln"/>
+<text x="533.25" y="321.0" class="ts" text-anchor="start">1</text>
+<line x1="605.0" y1="303" x2="582.5" y2="343" class="ln"/>
+<text x="586.75" y="321.0" class="ts" text-anchor="end">0</text>
+<line x1="605.0" y1="303" x2="627.5" y2="343" class="ln"/>
+<text x="623.25" y="321.0" class="ts" text-anchor="start">1</text>
+<line x1="695.0" y1="303" x2="672.5" y2="343" class="ln"/>
+<text x="676.75" y="321.0" class="ts" text-anchor="end">0</text>
+<line x1="695.0" y1="303" x2="717.5" y2="343" class="ln"/>
+<text x="713.25" y="321.0" class="ts" text-anchor="start">1</text>
+<circle cx="380.0" cy="92" r="13" class="bx"/>
+<text x="380.0" y="97" class="tb" text-anchor="middle">1</text>
+<circle cx="200.0" cy="158" r="13" class="bxa"/>
+<text x="200.0" y="163" class="tb" text-anchor="middle">2</text>
+<circle cx="560.0" cy="158" r="13" class="bx"/>
+<text x="560.0" y="163" class="tb" text-anchor="middle">3</text>
+<circle cx="110.0" cy="224" r="13" class="bx"/>
+<text x="110.0" y="229" class="t" text-anchor="middle">4</text>
+<circle cx="290.0" cy="224" r="13" class="bx"/>
+<text x="290.0" y="229" class="t" text-anchor="middle">5</text>
+<circle cx="470.0" cy="224" r="13" class="bxh"/>
+<text x="470.0" y="229" class="tb" text-anchor="middle">6</text>
+<circle cx="650.0" cy="224" r="13" class="bx"/>
+<text x="650.0" y="229" class="t" text-anchor="middle">7</text>
+<circle cx="65.0" cy="290" r="13" class="bx"/>
+<text x="65.0" y="295" class="t" text-anchor="middle">8</text>
+<circle cx="155.0" cy="290" r="13" class="bx"/>
+<text x="155.0" y="295" class="t" text-anchor="middle">9</text>
+<circle cx="245.0" cy="290" r="13" class="bx"/>
+<text x="245.0" y="295" class="t" text-anchor="middle">10</text>
+<circle cx="335.0" cy="290" r="13" class="bx"/>
+<text x="335.0" y="295" class="t" text-anchor="middle">11</text>
+<circle cx="425.0" cy="290" r="13" class="bx"/>
+<text x="425.0" y="295" class="t" text-anchor="middle">12</text>
+<circle cx="515.0" cy="290" r="13" class="bx"/>
+<text x="515.0" y="295" class="tb" text-anchor="middle">13</text>
+<circle cx="605.0" cy="290" r="13" class="bx"/>
+<text x="605.0" y="295" class="t" text-anchor="middle">14</text>
+<circle cx="695.0" cy="290" r="13" class="bx"/>
+<text x="695.0" y="295" class="t" text-anchor="middle">15</text>
+<circle cx="42.5" cy="356" r="13" class="bx"/>
+<text x="42.5" y="361" class="t" text-anchor="middle">16</text>
+<circle cx="87.5" cy="356" r="13" class="bx"/>
+<text x="87.5" y="361" class="t" text-anchor="middle">17</text>
+<circle cx="132.5" cy="356" r="13" class="bxa"/>
+<text x="132.5" y="361" class="tb" text-anchor="middle">18</text>
+<circle cx="177.5" cy="356" r="13" class="bx"/>
+<text x="177.5" y="361" class="t" text-anchor="middle">19</text>
+<circle cx="222.5" cy="356" r="13" class="bx"/>
+<text x="222.5" y="361" class="t" text-anchor="middle">20</text>
+<circle cx="267.5" cy="356" r="13" class="bx"/>
+<text x="267.5" y="361" class="t" text-anchor="middle">21</text>
+<circle cx="312.5" cy="356" r="13" class="bx"/>
+<text x="312.5" y="361" class="t" text-anchor="middle">22</text>
+<circle cx="357.5" cy="356" r="13" class="bx"/>
+<text x="357.5" y="361" class="t" text-anchor="middle">23</text>
+<circle cx="402.5" cy="356" r="13" class="bx"/>
+<text x="402.5" y="361" class="t" text-anchor="middle">24</text>
+<circle cx="447.5" cy="356" r="13" class="bx"/>
+<text x="447.5" y="361" class="t" text-anchor="middle">25</text>
+<circle cx="492.5" cy="356" r="13" class="bxh"/>
+<text x="492.5" y="361" class="tb" text-anchor="middle">26</text>
+<circle cx="537.5" cy="356" r="13" class="bx"/>
+<text x="537.5" y="361" class="t" text-anchor="middle">27</text>
+<circle cx="582.5" cy="356" r="13" class="bx"/>
+<text x="582.5" y="361" class="t" text-anchor="middle">28</text>
+<circle cx="627.5" cy="356" r="13" class="bx"/>
+<text x="627.5" y="361" class="t" text-anchor="middle">29</text>
+<circle cx="672.5" cy="356" r="13" class="bx"/>
+<text x="672.5" y="361" class="t" text-anchor="middle">30</text>
+<circle cx="717.5" cy="356" r="13" class="bx"/>
+<text x="717.5" y="361" class="t" text-anchor="middle">31</text>
+<rect x="20" y="396" width="720" height="34" rx="4" class="bx"/>
+<text x="380" y="418" class="t" text-anchor="middle">/5 … /7: the path goes on through 53, 106, 213, none of them stored</text>
+<rect x="20" y="448" width="720" height="34" rx="4" class="bxw"/>
+<text x="380" y="470" class="t" text-anchor="middle">octet 170 = 10101010₂, its /7 is 1010101₂/7 with the index 213</text>
+<text x="20" y="22" class="t" text-anchor="start">Stored in the node (blue circles), index = prefix: 2 = 0₂/1, 6 = 10₂/2, 18 = 0010₂/4, 26 = 1010₂/4.</text>
+<text x="20" y="42" class="t" text-anchor="start">The octet 170 = 10101010₂ goes 1, 0, 1, 0, …, its ancestors are the array indices 1, 3, 6, 13, 26, 53, 106, 213.</text>
+<text x="20" y="62" class="th" text-anchor="start">In both sets (green): 6 = 10₂/2 and 26 = 1010₂/4, both start like 170. The longer one, 26, is the match.</text>
+</svg>

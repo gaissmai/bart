@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340" role="img" aria-label="Lookup walks down once and keeps best">
+<title>Lookup walks down once and keeps best</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .tma { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #0969da; }
+  .tmw { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #9a6700; }
+  .dump { white-space: pre; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .acd { stroke: #0969da; stroke-width: 1.5; fill: none; stroke-dasharray: 4 3; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .tma { fill: #4493f8; }
+    .tmw { fill: #d29922; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .acd { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="t" text-anchor="start">Lookup(10.5.6.200): one walk down, best is the deepest node with a covering prefix.</text>
+<text x="120" y="58" class="ts" text-anchor="start">the nodes passed</text>
+<text x="450" y="58" class="ts" text-anchor="start">best</text>
+<text x="40" y="98" class="tm" text-anchor="start">depth 0</text>
+<rect x="120" y="70" width="280" height="46" rx="4" class="bx"/>
+<text x="130" y="90" class="t" text-anchor="start">root, left downwards</text>
+<text x="130" y="108" class="ts" text-anchor="start">covered bit of octet 10: not set</text>
+<text x="450" y="98" class="ts" text-anchor="start">best: none</text>
+<text x="40" y="152" class="tm" text-anchor="start">depth 1</text>
+<rect x="120" y="124" width="280" height="46" rx="4" class="bxh"/>
+<text x="130" y="144" class="tb" text-anchor="start">node, left by the jump</text>
+<text x="130" y="162" class="th" text-anchor="start">covered bit of octet 5: set</text>
+<text x="450" y="152" class="tb" text-anchor="start">best = this node, octet 5</text>
+<text x="40" y="206" class="tm" text-anchor="start">depth 2</text>
+<rect x="120" y="178" width="280" height="46" rx="4" class="acd" style="stroke:#8c959f"/>
+<text x="130" y="206" class="tmd" text-anchor="start">skipped by the jump 10.5.6</text>
+<text x="450" y="206" class="ts" text-anchor="start">unchanged</text>
+<text x="40" y="260" class="tm" text-anchor="start">depth 3</text>
+<rect x="120" y="232" width="280" height="46" rx="4" class="bx"/>
+<text x="130" y="252" class="t" text-anchor="start">node, slot 200 empty: the end</text>
+<text x="130" y="270" class="ts" text-anchor="start">covered bit of octet 200: not set</text>
+<text x="450" y="260" class="ts" text-anchor="start">no hit here, so best</text>
+<line x1="424" y1="76" x2="424" y2="272" class="ac" marker-end="url(#arr)"/>
+<text x="20" y="304" class="t" text-anchor="start">On the way down a node costs one bit of covered: does one of its prefixes cover the octet?</text>
+<text x="20" y="326" class="th" text-anchor="start">At the end one AndTop, on the end node or else on best: index 1 = 10.0.0.0/8 → core.</text>
+</svg>

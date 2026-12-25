@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 374" width="760" height="374" role="img" aria-label="Choosing the kind of update">
+<title>Choosing the kind of update</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Which kind of update? It depends on the readers, not on the table.</text>
+<rect x="250" y="40" width="260" height="46" rx="6" class="bxa"/>
+<text x="380.0" y="62" class="t" text-anchor="middle">do readers run while</text>
+<text x="380.0" y="80" class="t" text-anchor="middle">the table changes?</text>
+<line x1="300" y1="86" x2="140" y2="130" class="ac" marker-end="url(#arr)"/>
+<text x="200" y="112" class="ts" text-anchor="end">no</text>
+<rect x="20" y="132" width="240" height="82" rx="6" class="bx"/>
+<text x="140.0" y="154" class="t" text-anchor="middle">in place</text>
+<text x="140.0" y="172" class="t" text-anchor="middle">Insert, Delete, Modify, Union</text>
+<text x="140.0" y="190" class="t" text-anchor="middle">if readers are possible:</text>
+<text x="140.0" y="208" class="t" text-anchor="middle">only under a lock</text>
+<line x1="460" y1="86" x2="560" y2="130" class="ac" marker-end="url(#arr)"/>
+<text x="520" y="112" class="ts" text-anchor="start">yes</text>
+<rect x="430" y="132" width="260" height="46" rx="6" class="bxa"/>
+<text x="560.0" y="154" class="t" text-anchor="middle">one writer publishes versions</text>
+<text x="560.0" y="172" class="t" text-anchor="middle">through an atomic.Pointer</text>
+<line x1="500" y1="178" x2="420" y2="220" class="ac" marker-end="url(#arr)"/>
+<line x1="620" y1="178" x2="680" y2="220" class="ac" marker-end="url(#arr)"/>
+<text x="440" y="204" class="ts" text-anchor="end">single updates</text>
+<text x="660" y="204" class="ts" text-anchor="start">batches</text>
+<rect x="300" y="222" width="230" height="82" rx="6" class="bxh"/>
+<text x="415.0" y="244" class="t" text-anchor="middle">persistent</text>
+<text x="415.0" y="262" class="t" text-anchor="middle">InsertPersist, DeletePersist,</text>
+<text x="415.0" y="280" class="t" text-anchor="middle">ModifyPersist</text>
+<text x="415.0" y="298" class="t" text-anchor="middle">a few µs each</text>
+<rect x="550" y="222" width="190" height="82" rx="6" class="bxh"/>
+<text x="645.0" y="244" class="t" text-anchor="middle">transaction</text>
+<text x="645.0" y="262" class="t" text-anchor="middle">Txn … Commit</text>
+<text x="645.0" y="280" class="t" text-anchor="middle">each node copied once</text>
+<text x="20" y="340" class="t" text-anchor="start">Readers never lock, never wait: they use whatever version they loaded. Old versions stay valid</text>
+<text x="20" y="360" class="t" text-anchor="start">as long as someone holds them, the garbage collector frees them afterwards.</text>
+</svg>

@@ -23,5 +23,12 @@
 # ...even if they are in subdirectories
 !*/
 
+# the guide
+!/docs/**
+!/zensical.toml
+
 !scripts/**
 !**/testdata/**
+
+# the built guide
+/site/

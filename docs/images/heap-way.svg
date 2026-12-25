@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 462" width="760" height="462" role="img" aria-label="The index 129 as a way through the heap: root, six times left, once right">
+<title>The index 129 as a way through the heap: root, six times left, once right</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .tma { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #0969da; }
+  .tmw { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #9a6700; }
+  .dump { white-space: pre; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .acd { stroke: #0969da; stroke-width: 1.5; fill: none; stroke-dasharray: 4 3; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .tma { fill: #4493f8; }
+    .tmw { fill: #d29922; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .acd { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="t" text-anchor="start">The index 129 = 10000001₂ is the way through the heap: 1 the root, then 0 left six times, 1 right.</text>
+<line x1="330" y1="75" x2="364" y2="95" class="lnd"/>
+<circle cx="364" cy="108" r="13" class="lnd"/>
+<text x="364" y="112" class="tmd" text-anchor="middle">3</text>
+<line x1="296" y1="121" x2="330" y2="141" class="lnd"/>
+<circle cx="330" cy="154" r="13" class="lnd"/>
+<text x="330" y="158" class="tmd" text-anchor="middle">5</text>
+<line x1="262" y1="167" x2="296" y2="187" class="lnd"/>
+<circle cx="296" cy="200" r="13" class="lnd"/>
+<text x="296" y="204" class="tmd" text-anchor="middle">9</text>
+<line x1="228" y1="213" x2="262" y2="233" class="lnd"/>
+<circle cx="262" cy="246" r="13" class="lnd"/>
+<text x="262" y="250" class="tmd" text-anchor="middle">17</text>
+<line x1="194" y1="259" x2="228" y2="279" class="lnd"/>
+<circle cx="228" cy="292" r="13" class="lnd"/>
+<text x="228" y="296" class="tmd" text-anchor="middle">33</text>
+<line x1="160" y1="305" x2="194" y2="325" class="lnd"/>
+<circle cx="194" cy="338" r="13" class="lnd"/>
+<text x="194" y="342" class="tmd" text-anchor="middle">65</text>
+<line x1="126" y1="351" x2="92" y2="371" class="lnd"/>
+<circle cx="92" cy="384" r="13" class="lnd"/>
+<text x="92" y="388" class="tmd" text-anchor="middle">128</text>
+<line x1="330" y1="75" x2="296" y2="95" class="ac"/>
+<text x="303.0" y="89.0" class="tac" text-anchor="end">0</text>
+<line x1="296" y1="121" x2="262" y2="141" class="ac"/>
+<text x="269.0" y="135.0" class="tac" text-anchor="end">0</text>
+<line x1="262" y1="167" x2="228" y2="187" class="ac"/>
+<text x="235.0" y="181.0" class="tac" text-anchor="end">0</text>
+<line x1="228" y1="213" x2="194" y2="233" class="ac"/>
+<text x="201.0" y="227.0" class="tac" text-anchor="end">0</text>
+<line x1="194" y1="259" x2="160" y2="279" class="ac"/>
+<text x="167.0" y="273.0" class="tac" text-anchor="end">0</text>
+<line x1="160" y1="305" x2="126" y2="325" class="ac"/>
+<text x="133.0" y="319.0" class="tac" text-anchor="end">0</text>
+<line x1="126" y1="351" x2="160" y2="371" class="ac"/>
+<text x="153.0" y="365.0" class="tac" text-anchor="start">1</text>
+<circle cx="330" cy="62" r="15" class="bxw"/>
+<text x="330" y="66" class="tb" text-anchor="middle">1</text>
+<circle cx="296" cy="108" r="15" class="bxa"/>
+<text x="296" y="112" class="ts" text-anchor="middle">2</text>
+<circle cx="262" cy="154" r="15" class="bxa"/>
+<text x="262" y="158" class="ts" text-anchor="middle">4</text>
+<circle cx="228" cy="200" r="15" class="bxa"/>
+<text x="228" y="204" class="ts" text-anchor="middle">8</text>
+<circle cx="194" cy="246" r="15" class="bxa"/>
+<text x="194" y="250" class="ts" text-anchor="middle">16</text>
+<circle cx="160" cy="292" r="15" class="bxa"/>
+<text x="160" y="296" class="ts" text-anchor="middle">32</text>
+<circle cx="126" cy="338" r="15" class="bxa"/>
+<text x="126" y="342" class="ts" text-anchor="middle">64</text>
+<circle cx="160" cy="384" r="15" class="bxh"/>
+<text x="160" y="388" class="tb" text-anchor="middle">129</text>
+<text x="470" y="44" class="ts" text-anchor="start">depth</text>
+<text x="530" y="44" class="ts" text-anchor="start">index in binary</text>
+<text x="488" y="67" class="ts" text-anchor="middle">0</text>
+<text x="530" y="67" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm">₂ = 1</tspan></text>
+<text x="660" y="67" class="ts" text-anchor="start">the root</text>
+<text x="488" y="113" class="ts" text-anchor="middle">1</text>
+<text x="530" y="113" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm"></tspan><tspan class="tma">0</tspan><tspan class="tm">₂ = 2</tspan></text>
+<text x="660" y="113" class="ts" text-anchor="start">0: left</text>
+<text x="488" y="159" class="ts" text-anchor="middle">2</text>
+<text x="530" y="159" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm">0</tspan><tspan class="tma">0</tspan><tspan class="tm">₂ = 4</tspan></text>
+<text x="660" y="159" class="ts" text-anchor="start">0: left</text>
+<text x="488" y="205" class="ts" text-anchor="middle">3</text>
+<text x="530" y="205" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm">00</tspan><tspan class="tma">0</tspan><tspan class="tm">₂ = 8</tspan></text>
+<text x="660" y="205" class="ts" text-anchor="start">0: left</text>
+<text x="488" y="251" class="ts" text-anchor="middle">4</text>
+<text x="530" y="251" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm">000</tspan><tspan class="tma">0</tspan><tspan class="tm">₂ = 16</tspan></text>
+<text x="660" y="251" class="ts" text-anchor="start">0: left</text>
+<text x="488" y="297" class="ts" text-anchor="middle">5</text>
+<text x="530" y="297" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm">0000</tspan><tspan class="tma">0</tspan><tspan class="tm">₂ = 32</tspan></text>
+<text x="660" y="297" class="ts" text-anchor="start">0: left</text>
+<text x="488" y="343" class="ts" text-anchor="middle">6</text>
+<text x="530" y="343" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm">00000</tspan><tspan class="tma">0</tspan><tspan class="tm">₂ = 64</tspan></text>
+<text x="660" y="343" class="ts" text-anchor="start">0: left</text>
+<text x="488" y="389" class="ts" text-anchor="middle">7</text>
+<text x="530" y="389" class="dump" xml:space="preserve"><tspan class="tmw">1</tspan><tspan class="tm">000000</tspan><tspan class="tma">1</tspan><tspan class="tm">₂ = 129</tspan></text>
+<text x="660" y="389" class="ts" text-anchor="start">1: right</text>
+<text x="20" y="430" class="ts" text-anchor="start">Every step down appends one bit, i → 2i + bit: 0 left, 1 right. The 1 of the root moves up one place per step;</text>
+<text x="20" y="448" class="ts" text-anchor="start">after 7 steps it stands at bit 7, the depth, the prefix length. 129 = 1&lt;&lt;7 | 0000001₂, the prefix 2/7.</text>
+</svg>

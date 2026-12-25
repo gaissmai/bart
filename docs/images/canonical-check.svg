@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 334" width="760" height="334" role="img" aria-label="The structure must be canonical">
+<title>The structure must be canonical</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">The structure check: two BART tables with the same prefixes, built in different ways,</text>
+<text x="20" y="42" class="t" text-anchor="start">must have exactly the same structure.</text>
+<rect x="20" y="64" width="300" height="46" rx="6" class="bxa"/>
+<text x="170.0" y="86" class="t" text-anchor="middle">BART table under test</text>
+<text x="170.0" y="104" class="t" text-anchor="middle">after Insert, Delete, Union, …Persist</text>
+<rect x="440" y="64" width="300" height="46" rx="6" class="bx"/>
+<text x="590.0" y="86" class="t" text-anchor="middle">golden table, a map</text>
+<text x="590.0" y="104" class="t" text-anchor="middle">with the same prefixes</text>
+<line x1="590" y1="110" x2="590" y2="136" class="ac" marker-end="url(#arr)"/>
+<text x="600" y="128" class="ts" text-anchor="start">its prefixes, in random order</text>
+<rect x="440" y="138" width="300" height="46" rx="6" class="bxa"/>
+<text x="590.0" y="160" class="t" text-anchor="middle">new BART table</text>
+<text x="590.0" y="178" class="t" text-anchor="middle">built from scratch by Insert</text>
+<line x1="170" y1="110" x2="170" y2="210" class="ac" marker-end="url(#arr)"/>
+<line x1="590" y1="184" x2="590" y2="210" class="ac" marker-end="url(#arr)"/>
+<rect x="40" y="212" width="260" height="34" rx="4" class="bx"/>
+<text x="170" y="234" class="tm" text-anchor="middle">dump of the BART structure</text>
+<rect x="460" y="212" width="260" height="34" rx="4" class="bx"/>
+<text x="590" y="234" class="tm" text-anchor="middle">dump of the BART structure</text>
+<line x1="300" y1="229" x2="460" y2="229" class="ac"/>
+<rect x="330" y="212" width="100" height="34" rx="4" class="bxh"/>
+<text x="380" y="234" class="tb" text-anchor="middle">equal?</text>
+<text x="20" y="280" class="t" text-anchor="start">Both dumps come from BART tables; the golden table only supplies the prefixes. A wrongly compressed</text>
+<text x="20" y="300" class="t" text-anchor="start">trie still gives the right lookup results, it only wastes memory and breaks Equal. Comparing the</text>
+<text x="20" y="320" class="t" text-anchor="start">content would never notice; comparing the structure does.</text>
+</svg>

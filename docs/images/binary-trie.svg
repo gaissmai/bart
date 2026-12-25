@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" width="760" height="440" role="img" aria-label="A binary trie with a lookup path">
+<title>A binary trie with a lookup path</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<line x1="320.0" y1="64" x2="170.0" y2="108" class="ac"/>
+<text x="233.0" y="86.0" class="ts" text-anchor="middle">0</text>
+<line x1="320.0" y1="64" x2="470.0" y2="108" class="ln"/>
+<text x="403.0" y="86.0" class="ts" text-anchor="middle">1</text>
+<line x1="170.0" y1="136" x2="245.0" y2="180" class="ac"/>
+<text x="215.5" y="158.0" class="ts" text-anchor="middle">1</text>
+<line x1="470.0" y1="136" x2="395.0" y2="180" class="ln"/>
+<text x="420.5" y="158.0" class="ts" text-anchor="middle">0</text>
+<line x1="245.0" y1="208" x2="282.5" y2="252" class="ac"/>
+<text x="271.75" y="230.0" class="ts" text-anchor="middle">1</text>
+<line x1="395.0" y1="208" x2="432.5" y2="252" class="ln"/>
+<text x="421.75" y="230.0" class="ts" text-anchor="middle">1</text>
+<line x1="282.5" y1="280" x2="263.75" y2="324" class="ln"/>
+<text x="261.125" y="302.0" class="ts" text-anchor="middle">0</text>
+<line x1="282.5" y1="280" x2="301.25" y2="324" class="lnd"/>
+<text x="299.875" y="302.0" class="ts" text-anchor="middle">1</text>
+<circle cx="320.0" cy="50" r="14" class="bxa"/>
+<text x="320.0" y="55" class="tb" text-anchor="middle">A</text>
+<circle cx="170.0" cy="122" r="14" class="bxa"/>
+<text x="170.0" y="127" class="tb" text-anchor="middle">B</text>
+<circle cx="470.0" cy="122" r="14" class="bxa"/>
+<text x="470.0" y="127" class="tb" text-anchor="middle">E</text>
+<circle cx="245.0" cy="194" r="14" class="bxh"/>
+<text x="245.0" y="199" class="tb" text-anchor="middle">C</text>
+<circle cx="395.0" cy="194" r="9" class="bx"/>
+<circle cx="282.5" cy="266" r="9" class="bx"/>
+<circle cx="432.5" cy="266" r="14" class="bxa"/>
+<text x="432.5" y="271" class="tb" text-anchor="middle">F</text>
+<circle cx="263.75" cy="338" r="14" class="bxa"/>
+<text x="263.75" y="343" class="tb" text-anchor="middle">D</text>
+<circle cx="301.25" cy="338" r="14" class="bx" stroke-dasharray="3 3"/>
+<text x="323.25" y="343" class="ts" text-anchor="start">no node: stop</text>
+<text x="650" y="120" class="tm" text-anchor="start">A = */0</text>
+<text x="650" y="140" class="tm" text-anchor="start">B = 0*/1</text>
+<text x="650" y="160" class="tm" text-anchor="start">C = 01*/2</text>
+<text x="650" y="180" class="tm" text-anchor="start">D = 0110/4</text>
+<text x="650" y="200" class="tm" text-anchor="start">E = 1*/1</text>
+<text x="650" y="220" class="tm" text-anchor="start">F = 101*/3</text>
+<text x="20" y="410" class="t" text-anchor="start">Lookup of 0111: follow the bits 0, 1, 1, 1 and remember the last prefix passed.</text>
+<text x="20" y="430" class="th" text-anchor="start">Passed: A, B, C. The path ends at depth 3, so the longest match is C = 01*/2.</text>
+</svg>

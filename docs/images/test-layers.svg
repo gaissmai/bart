@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 346" width="760" height="346" role="img" aria-label="Test layers and their references">
+<title>Test layers and their references</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Each layer is checked against a reference that is obviously right, at the size it needs:</text>
+<text x="34" y="56" class="tb" text-anchor="start">layer</text>
+<text x="220" y="56" class="tb" text-anchor="start">what is tested</text>
+<text x="520" y="56" class="tb" text-anchor="start">tested against</text>
+<line x1="20" y1="66" x2="740" y2="66" class="ln"/>
+<rect x="20" y="76" width="720" height="62" rx="4" class="bxa"/>
+<text x="34" y="100" class="tb" text-anchor="start">Table</text>
+<text x="220" y="100" class="t" text-anchor="start">the full Tier-1 tables, 1M prefixes,</text>
+<text x="520" y="100" class="t" text-anchor="start">oracle: candidates in a map</text>
+<text x="34" y="122" class="tb" text-anchor="start"></text>
+<text x="220" y="122" class="t" text-anchor="start">50k+ probes, before and after deletes</text>
+<text x="520" y="122" class="t" text-anchor="start"></text>
+<rect x="20" y="148" width="720" height="62" rx="4" class="bxa"/>
+<text x="34" y="172" class="tb" text-anchor="start">Table</text>
+<text x="220" y="172" class="t" text-anchor="start">small random tables that collide,</text>
+<text x="520" y="172" class="t" text-anchor="start">golden: a map, scans all</text>
+<text x="34" y="194" class="tb" text-anchor="start"></text>
+<text x="220" y="194" class="t" text-anchor="start">after every operation, also the structure</text>
+<text x="520" y="194" class="t" text-anchor="start">+ a freshly built table</text>
+<rect x="20" y="220" width="720" height="40" rx="4" class="bxw"/>
+<text x="34" y="244" class="tb" text-anchor="start">nodes</text>
+<text x="220" y="244" class="t" text-anchor="start">every node of every test table</text>
+<text x="520" y="244" class="t" text-anchor="start">Node.CheckInvariants</text>
+<rect x="20" y="270" width="720" height="62" rx="4" class="bxh"/>
+<text x="34" y="294" class="tb" text-anchor="start">bitset, sparse, art,</text>
+<text x="220" y="294" class="t" text-anchor="start">all 256 indices</text>
+<text x="520" y="294" class="t" text-anchor="start">the meaning: which prefix</text>
+<text x="34" y="316" class="tb" text-anchor="start">lpm, allot</text>
+<text x="220" y="316" class="t" text-anchor="start"></text>
+<text x="520" y="316" class="t" text-anchor="start">covers which</text>
+</svg>

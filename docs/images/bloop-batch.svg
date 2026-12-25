@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" width="760" height="290" role="img" aria-label="Batch functions keep the inlining of user code">
+<title>Batch functions keep the inlining of user code</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">What the benchmark measures, with Lite.Contains (cost 63, inlined in user code):</text>
+<text x="190" y="54" class="tb" text-anchor="middle">body of b.Loop</text>
+<rect x="20" y="66" width="340" height="84" rx="4" class="bx"/>
+<text x="34" y="90" class="tm" text-anchor="start">for b.Loop() {</text>
+<text x="34" y="112" class="tm" text-anchor="start">  l.Contains(ip)</text>
+<text x="34" y="134" class="tm" text-anchor="start">}</text>
+<rect x="20" y="164" width="340" height="30" rx="4" class="bxw"/>
+<text x="190" y="184" class="tm" text-anchor="middle">CALL Lite.Contains</text>
+<line x1="190" y1="150" x2="190" y2="164" class="ac" marker-end="url(#arr)"/>
+<text x="190" y="218" class="t" text-anchor="middle">a call that users don't have:</text>
+<text x="190" y="238" class="t" text-anchor="middle">inside a b.Loop body nothing is inlined</text>
+<text x="570" y="54" class="tb" text-anchor="middle">batch function</text>
+<rect x="400" y="66" width="340" height="84" rx="4" class="bx"/>
+<text x="414" y="90" class="tm" text-anchor="start">for b.Loop() {</text>
+<text x="414" y="112" class="tm" text-anchor="start">  sink = batch(ips, i)</text>
+<text x="414" y="134" class="tm" text-anchor="start">}</text>
+<rect x="400" y="164" width="340" height="30" rx="4" class="bxh"/>
+<text x="570" y="184" class="tm" text-anchor="middle">1 CALL per 1,024 lookups</text>
+<line x1="570" y1="150" x2="570" y2="164" class="ac" marker-end="url(#arr)"/>
+<text x="570" y="218" class="t" text-anchor="middle">inside batch: a plain loop of 1,024</text>
+<text x="570" y="238" class="t" text-anchor="middle">Contains, inlined as in user code</text>
+<text x="20" y="276" class="t" text-anchor="start">perOp divides the elapsed time by b.N × 1,024 and reports it as ns/op.</text>
+</svg>

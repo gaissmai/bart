@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 420" width="820" height="420" role="img" aria-label="Finding slot 71 of a frozen node in three steps">
+<title>Finding slot 71 of a frozen node in three steps</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .bxp { fill: #fbefff; stroke: #8250df; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .bxp { fill: #271052; stroke: #ab7df8; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">Slot 71 in three steps: one load, one popcount, one add.</text>
+<rect x="60" y="44" width="175" height="78" rx="4" class="bx"/>
+<text x="70" y="62" class="ts" text-anchor="start">word 0 · slots 0–63</text>
+<rect x="70" y="70" width="155" height="14" rx="1" class="bx"/>
+<rect x="77.3" y="70" width="2.42" height="14" class="dota"/>
+<text x="70" y="110" class="tm" text-anchor="start">slotIdx 100</text>
+<rect x="245" y="44" width="175" height="78" rx="4" class="bxw"/>
+<text x="255" y="62" class="ts" text-anchor="start">word 1 · slots 64–127</text>
+<rect x="255" y="70" width="155" height="14" rx="1" class="bx"/>
+<rect x="269.5" y="70" width="2.42" height="14" class="dota"/>
+<rect x="272.0" y="70" width="2.42" height="14" class="dota"/>
+<text x="255" y="110" class="tm" text-anchor="start">slotIdx 101</text>
+<rect x="430" y="44" width="175" height="78" rx="4" class="bx"/>
+<text x="440" y="62" class="ts" text-anchor="start">word 2 · slots 128–191</text>
+<rect x="440" y="70" width="155" height="14" rx="1" class="bx"/>
+<text x="440" y="110" class="tm" text-anchor="start">slotIdx 103</text>
+<rect x="615" y="44" width="175" height="78" rx="4" class="bx"/>
+<text x="625" y="62" class="ts" text-anchor="start">word 3 · slots 192–255</text>
+<rect x="625" y="70" width="155" height="14" rx="1" class="bx"/>
+<rect x="644.4" y="70" width="2.42" height="14" class="dota"/>
+<text x="625" y="110" class="tm" text-anchor="start">slotIdx 103</text>
+<text x="20" y="88" class="tm" text-anchor="start">node</text>
+<text x="20" y="160" class="tb" text-anchor="start">1  word</text>
+<text x="120" y="160" class="t" text-anchor="start">w = 71 &gt;&gt; 6 = 1, bit 71 &amp; 63 = 7: load word 1 and its slotIdx</text>
+<text x="800" y="160" class="tm" text-anchor="end">slots[1], slotIdx[1]</text>
+<text x="20" y="200" class="tb" text-anchor="start">2  rank</text>
+<text x="120" y="200" class="ts" text-anchor="start">word 1, bits 0–15 (slots 64–79), the higher bits are 0</text>
+<text x="138" y="222" class="ts" text-anchor="middle">0</text>
+<rect x="120" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="138" y="247" class="tm" text-anchor="middle">0</text>
+<text x="174" y="222" class="ts" text-anchor="middle">1</text>
+<rect x="156" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="174" y="247" class="tm" text-anchor="middle">0</text>
+<text x="210" y="222" class="ts" text-anchor="middle">2</text>
+<rect x="192" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="210" y="247" class="tm" text-anchor="middle">0</text>
+<text x="246" y="222" class="ts" text-anchor="middle">3</text>
+<rect x="228" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="246" y="247" class="tm" text-anchor="middle">0</text>
+<text x="282" y="222" class="ts" text-anchor="middle">4</text>
+<rect x="264" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="282" y="247" class="tm" text-anchor="middle">0</text>
+<text x="318" y="222" class="ts" text-anchor="middle">5</text>
+<rect x="300" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="318" y="247" class="tm" text-anchor="middle">0</text>
+<text x="354" y="222" class="ts" text-anchor="middle">6</text>
+<rect x="336" y="228" width="36" height="28" rx="0" class="bxa"/>
+<text x="354" y="247" class="tm" text-anchor="middle">1</text>
+<text x="390" y="222" class="ts" text-anchor="middle">7</text>
+<rect x="372" y="228" width="36" height="28" rx="0" class="bxh"/>
+<text x="390" y="247" class="tm" text-anchor="middle">1</text>
+<text x="426" y="222" class="ts" text-anchor="middle">8</text>
+<rect x="408" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="426" y="247" class="tm" text-anchor="middle">0</text>
+<text x="462" y="222" class="ts" text-anchor="middle">9</text>
+<rect x="444" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="462" y="247" class="tm" text-anchor="middle">0</text>
+<text x="498" y="222" class="ts" text-anchor="middle">10</text>
+<rect x="480" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="498" y="247" class="tm" text-anchor="middle">0</text>
+<text x="534" y="222" class="ts" text-anchor="middle">11</text>
+<rect x="516" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="534" y="247" class="tm" text-anchor="middle">0</text>
+<text x="570" y="222" class="ts" text-anchor="middle">12</text>
+<rect x="552" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="570" y="247" class="tm" text-anchor="middle">0</text>
+<text x="606" y="222" class="ts" text-anchor="middle">13</text>
+<rect x="588" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="606" y="247" class="tm" text-anchor="middle">0</text>
+<text x="642" y="222" class="ts" text-anchor="middle">14</text>
+<rect x="624" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="642" y="247" class="tm" text-anchor="middle">0</text>
+<text x="678" y="222" class="ts" text-anchor="middle">15</text>
+<rect x="660" y="228" width="36" height="28" rx="0" class="bx"/>
+<text x="678" y="247" class="tm" text-anchor="middle">0</text>
+<rect x="120" y="262" width="252" height="12" rx="2" class="bxp"/>
+<text x="380" y="273" class="ts" text-anchor="start">mask (1 &lt;&lt; 7) − 1: the bits below bit 7</text>
+<text x="120" y="296" class="t" text-anchor="start">one set bit below bit 7, slot 70</text>
+<text x="800" y="296" class="tm" text-anchor="end">popcount(slots[1] &amp; mask) = 1</text>
+<text x="20" y="336" class="tb" text-anchor="start">3  add</text>
+<text x="120" y="336" class="t" text-anchor="start">word 1 starts in entries at slotIdx[1] = 101, the rank adds 1</text>
+<text x="800" y="336" class="tm" text-anchor="end">slotIdx[1] + 1 = 102</text>
+<text x="20" y="378" class="tm" text-anchor="start">entries</text>
+<text x="156" y="354" class="ts" text-anchor="middle">98</text>
+<rect x="120" y="360" width="72" height="28" rx="0" class="bx"/>
+<text x="228" y="354" class="ts" text-anchor="middle">99</text>
+<rect x="192" y="360" width="72" height="28" rx="0" class="bx"/>
+<text x="300" y="354" class="ts" text-anchor="middle">100</text>
+<rect x="264" y="360" width="72" height="28" rx="0" class="bxa"/>
+<text x="300" y="379" class="tm" text-anchor="middle">slot 3</text>
+<text x="372" y="354" class="ts" text-anchor="middle">101</text>
+<rect x="336" y="360" width="72" height="28" rx="0" class="bxa"/>
+<text x="372" y="379" class="tm" text-anchor="middle">slot 70</text>
+<text x="444" y="354" class="ts" text-anchor="middle">102</text>
+<rect x="408" y="360" width="72" height="28" rx="0" class="bxh"/>
+<text x="444" y="379" class="tm" text-anchor="middle">slot 71</text>
+<text x="516" y="354" class="ts" text-anchor="middle">103</text>
+<rect x="480" y="360" width="72" height="28" rx="0" class="bxa"/>
+<text x="516" y="379" class="tm" text-anchor="middle">slot 200</text>
+<text x="588" y="354" class="ts" text-anchor="middle">104</text>
+<rect x="552" y="360" width="72" height="28" rx="0" class="bx"/>
+<text x="660" y="354" class="ts" text-anchor="middle">105</text>
+<rect x="624" y="360" width="72" height="28" rx="0" class="bx"/>
+<text x="264" y="408" class="ts" text-anchor="start">the run of the node, its slots in bitset order</text>
+</svg>

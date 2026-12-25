@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 390" width="760" height="390" role="img" aria-label="Overlaps compares two nodes at the same position">
+<title>Overlaps compares two nodes at the same position</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Overlaps(a, b) compares two nodes at the same position, same depth and base, in both tables:</text>
+<rect x="20" y="40" width="460" height="60" rx="4" class="bx"/>
+<line x1="20" y1="64" x2="480" y2="64" class="ln"/>
+<text x="28" y="57" class="ts" text-anchor="start">table a: node at depth 1, base 10.0.0.0/8</text>
+<text x="45.55555555555556" y="87" class="tm" text-anchor="middle">…</text>
+<line x1="71.11111111111111" y1="64" x2="71.11111111111111" y2="100" class="ln"/>
+<rect x="73.11111111111111" y="66" width="47.111111111111114" height="32" rx="3" class="bxa"/>
+<text x="96.66666666666667" y="87" class="tb" text-anchor="middle">1</text>
+<line x1="122.22222222222223" y1="64" x2="122.22222222222223" y2="100" class="ln"/>
+<text x="147.77777777777777" y="87" class="tm" text-anchor="middle">…</text>
+<line x1="173.33333333333334" y1="64" x2="173.33333333333334" y2="100" class="ln"/>
+<rect x="175.33333333333334" y="66" width="47.111111111111114" height="32" rx="3" class="bxa"/>
+<text x="198.8888888888889" y="87" class="tb" text-anchor="middle">5</text>
+<line x1="224.44444444444446" y1="64" x2="224.44444444444446" y2="100" class="ln"/>
+<text x="250.0" y="87" class="tm" text-anchor="middle">…</text>
+<line x1="275.55555555555554" y1="64" x2="275.55555555555554" y2="100" class="ln"/>
+<text x="301.1111111111111" y="87" class="tm" text-anchor="middle">9</text>
+<line x1="326.6666666666667" y1="64" x2="326.6666666666667" y2="100" class="ln"/>
+<text x="352.22222222222223" y="87" class="tm" text-anchor="middle">…</text>
+<line x1="377.7777777777778" y1="64" x2="377.7777777777778" y2="100" class="ln"/>
+<rect x="379.7777777777778" y="66" width="47.111111111111114" height="32" rx="3" class="bxa"/>
+<text x="403.33333333333337" y="87" class="tb" text-anchor="middle">20</text>
+<line x1="428.8888888888889" y1="64" x2="428.8888888888889" y2="100" class="ln"/>
+<text x="454.44444444444446" y="87" class="tm" text-anchor="middle">…</text>
+<rect x="20" y="120" width="460" height="60" rx="4" class="bx"/>
+<line x1="20" y1="144" x2="480" y2="144" class="ln"/>
+<text x="28" y="137" class="ts" text-anchor="start">table b: node at depth 1, base 10.0.0.0/8</text>
+<text x="45.55555555555556" y="167" class="tm" text-anchor="middle">…</text>
+<line x1="71.11111111111111" y1="144" x2="71.11111111111111" y2="180" class="ln"/>
+<text x="96.66666666666667" y="167" class="tm" text-anchor="middle">1</text>
+<line x1="122.22222222222223" y1="144" x2="122.22222222222223" y2="180" class="ln"/>
+<text x="147.77777777777777" y="167" class="tm" text-anchor="middle">…</text>
+<line x1="173.33333333333334" y1="144" x2="173.33333333333334" y2="180" class="ln"/>
+<rect x="175.33333333333334" y="146" width="47.111111111111114" height="32" rx="3" class="bxa"/>
+<text x="198.8888888888889" y="167" class="tb" text-anchor="middle">5</text>
+<line x1="224.44444444444446" y1="144" x2="224.44444444444446" y2="180" class="ln"/>
+<text x="250.0" y="167" class="tm" text-anchor="middle">…</text>
+<line x1="275.55555555555554" y1="144" x2="275.55555555555554" y2="180" class="ln"/>
+<rect x="277.55555555555554" y="146" width="47.111111111111114" height="32" rx="3" class="bxa"/>
+<text x="301.1111111111111" y="167" class="tb" text-anchor="middle">9</text>
+<line x1="326.6666666666667" y1="144" x2="326.6666666666667" y2="180" class="ln"/>
+<text x="352.22222222222223" y="167" class="tm" text-anchor="middle">…</text>
+<line x1="377.7777777777778" y1="144" x2="377.7777777777778" y2="180" class="ln"/>
+<rect x="379.7777777777778" y="146" width="47.111111111111114" height="32" rx="3" class="bxa"/>
+<text x="403.33333333333337" y="167" class="tb" text-anchor="middle">20</text>
+<line x1="428.8888888888889" y1="144" x2="428.8888888888889" y2="180" class="ln"/>
+<text x="454.44444444444446" y="167" class="tm" text-anchor="middle">…</text>
+<text x="500" y="80" class="tm" text-anchor="start">slots of a: 1, 5, 20</text>
+<text x="500" y="160" class="tm" text-anchor="start">slots of b: 5, 9, 20</text>
+<rect x="20" y="214" width="460" height="60" rx="4" class="bx"/>
+<line x1="20" y1="238" x2="480" y2="238" class="ln"/>
+<text x="28" y="231" class="ts" text-anchor="start">a.Children AND b.Children</text>
+<text x="45.55555555555556" y="261" class="tm" text-anchor="middle">…</text>
+<line x1="71.11111111111111" y1="238" x2="71.11111111111111" y2="274" class="ln"/>
+<text x="96.66666666666667" y="261" class="tm" text-anchor="middle">1</text>
+<line x1="122.22222222222223" y1="238" x2="122.22222222222223" y2="274" class="ln"/>
+<text x="147.77777777777777" y="261" class="tm" text-anchor="middle">…</text>
+<line x1="173.33333333333334" y1="238" x2="173.33333333333334" y2="274" class="ln"/>
+<rect x="175.33333333333334" y="240" width="47.111111111111114" height="32" rx="3" class="bxh"/>
+<text x="198.8888888888889" y="261" class="tb" text-anchor="middle">5</text>
+<line x1="224.44444444444446" y1="238" x2="224.44444444444446" y2="274" class="ln"/>
+<text x="250.0" y="261" class="tm" text-anchor="middle">…</text>
+<line x1="275.55555555555554" y1="238" x2="275.55555555555554" y2="274" class="ln"/>
+<text x="301.1111111111111" y="261" class="tm" text-anchor="middle">9</text>
+<line x1="326.6666666666667" y1="238" x2="326.6666666666667" y2="274" class="ln"/>
+<text x="352.22222222222223" y="261" class="tm" text-anchor="middle">…</text>
+<line x1="377.7777777777778" y1="238" x2="377.7777777777778" y2="274" class="ln"/>
+<rect x="379.7777777777778" y="240" width="47.111111111111114" height="32" rx="3" class="bxh"/>
+<text x="403.33333333333337" y="261" class="tb" text-anchor="middle">20</text>
+<line x1="428.8888888888889" y1="238" x2="428.8888888888889" y2="274" class="ln"/>
+<text x="454.44444444444446" y="261" class="tm" text-anchor="middle">…</text>
+<text x="500" y="254" class="tmh" text-anchor="start">both: 5, 20</text>
+<text x="500" y="274" class="th" text-anchor="start">descend only there</text>
+<text x="20" y="310" class="t" text-anchor="start">Before descending, three checks per node pair, each a few ANDs with the precomputed tables:</text>
+<text x="36" y="332" class="t" text-anchor="start">• a prefix of a covers a prefix of b, or the other way round (lpm and allot tables)</text>
+<text x="36" y="352" class="t" text-anchor="start">• a prefix of a covers an occupied slot of b, or the other way round (FringeRoutesLookupTbl)</text>
+<text x="36" y="372" class="t" text-anchor="start">• a slot that only one side occupies needs no descent: it can only overlap via such a prefix</text>
+</svg>

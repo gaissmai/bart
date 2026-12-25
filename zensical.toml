@@ -1,0 +1,44 @@
+# The guide in docs/, published at https://gaissmai.github.io/bart/ by
+# .github/workflows/docs.yml.
+#
+# Preview at http://localhost:8000/bart/:
+#
+#	pip install zensical==0.1.8
+#	zensical serve
+
+[project]
+site_name = "BART"
+site_url = "https://gaissmai.github.io/bart/"
+repo_url = "https://github.com/gaissmai/bart"
+extra_css = ["stylesheets/extra.css"]
+nav = [
+  { "How BART works" = "index.md" },
+  { "The Idea Behind BART" = "The-Idea-Behind-BART.md" },
+  { "Part I: The data structure" = [ "Longest-Prefix-Match.md", "From-Tries-to-Multibit-Tries.md", "ART-Base-Index.md", "The-Bitset-Trick.md", "Popcount-Compression.md", "Leaves-and-Fringes.md", "Path-Compression.md", "A-Lookup-Step-by-Step.md", "Beyond-Lookups.md" ] },
+  { "Part II: Beyond the data structure" = [ "Persistence-and-Transactions.md", "Frozen-Tables.md", "Performance-Engineering-in-Go.md", "Testing-a-Trie.md", "Using-BART.md" ] },
+]
+
+[project.theme]
+font = false
+features = ["toc.integrate"]
+
+# Follow the system, without a switch: the SVGs do the same.
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+footnotes = {}
+md_in_html = {}
+sane_lists = {}
+tables = {}
+toc = { permalink = true }
+"pymdownx.highlight" = {}
+"pymdownx.inlinehilite" = {}
+"pymdownx.superfences" = {}

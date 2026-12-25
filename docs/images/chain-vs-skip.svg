@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 506" width="760" height="506" role="img" aria-label="A chain of nodes and the same prefixes with a skip edge">
+<title>A chain of nodes and the same prefixes with a skip edge</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Two IPv6 host routes 2001:db8::1/128 and 2001:db8::2/128, they share 15 octets.</text>
+<text x="20" y="52" class="tb" text-anchor="start">without path compression: a chain</text>
+<rect x="20" y="66" width="300" height="60" rx="4" class="bx"/>
+<line x1="20" y1="90" x2="320" y2="90" class="ln"/>
+<text x="28" y="83" class="ts" text-anchor="start">root</text>
+<text x="70.0" y="113" class="tm" text-anchor="middle">…</text>
+<line x1="120.0" y1="90" x2="120.0" y2="126" class="ln"/>
+<rect x="122.0" y="92" width="96.0" height="32" rx="3" class="bxa"/>
+<text x="170.0" y="113" class="tb" text-anchor="middle">0x20</text>
+<line x1="220.0" y1="90" x2="220.0" y2="126" class="ln"/>
+<text x="270.0" y="113" class="tm" text-anchor="middle">…</text>
+<line x1="170.0" y1="126" x2="170.0" y2="144" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="144" width="300" height="60" rx="4" class="bx"/>
+<line x1="20" y1="168" x2="320" y2="168" class="ln"/>
+<text x="28" y="161" class="ts" text-anchor="start">depth 1, base 2000::/8</text>
+<text x="70.0" y="191" class="tm" text-anchor="middle">…</text>
+<line x1="120.0" y1="168" x2="120.0" y2="204" class="ln"/>
+<rect x="122.0" y="170" width="96.0" height="32" rx="3" class="bxa"/>
+<text x="170.0" y="191" class="tb" text-anchor="middle">0x01</text>
+<line x1="220.0" y1="168" x2="220.0" y2="204" class="ln"/>
+<text x="270.0" y="191" class="tm" text-anchor="middle">…</text>
+<line x1="170.0" y1="204" x2="170.0" y2="222" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="222" width="300" height="60" rx="4" class="bx"/>
+<line x1="20" y1="246" x2="320" y2="246" class="ln"/>
+<text x="28" y="239" class="ts" text-anchor="start">depth 2, base 2001::/16</text>
+<text x="70.0" y="269" class="tm" text-anchor="middle">…</text>
+<line x1="120.0" y1="246" x2="120.0" y2="282" class="ln"/>
+<rect x="122.0" y="248" width="96.0" height="32" rx="3" class="bxa"/>
+<text x="170.0" y="269" class="tb" text-anchor="middle">0x0d</text>
+<line x1="220.0" y1="246" x2="220.0" y2="282" class="ln"/>
+<text x="270.0" y="269" class="tm" text-anchor="middle">…</text>
+<line x1="170.0" y1="282" x2="170.0" y2="300" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="300" width="300" height="60" rx="4" class="bx"/>
+<line x1="20" y1="324" x2="320" y2="324" class="ln"/>
+<text x="28" y="317" class="ts" text-anchor="start">depth 3, base 2001:d00::/24</text>
+<text x="70.0" y="347" class="tm" text-anchor="middle">…</text>
+<line x1="120.0" y1="324" x2="120.0" y2="360" class="ln"/>
+<rect x="122.0" y="326" width="96.0" height="32" rx="3" class="bxa"/>
+<text x="170.0" y="347" class="tb" text-anchor="middle">0xb8</text>
+<line x1="220.0" y1="324" x2="220.0" y2="360" class="ln"/>
+<text x="270.0" y="347" class="tm" text-anchor="middle">…</text>
+<line x1="170.0" y1="360" x2="170.0" y2="378" class="ac" marker-end="url(#arr)"/>
+<text x="170" y="394" class="ts" text-anchor="middle">⋮  11 more nodes, one entry each</text>
+<rect x="20" y="408" width="300" height="60" rx="4" class="bx"/>
+<line x1="20" y1="432" x2="320" y2="432" class="ln"/>
+<text x="28" y="425" class="ts" text-anchor="start">depth 15, base 2001:db8::/120</text>
+<rect x="22.0" y="434" width="96.0" height="32" rx="3" class="bxh"/>
+<text x="70.0" y="455" class="tb" text-anchor="middle">0x01</text>
+<line x1="120.0" y1="432" x2="120.0" y2="468" class="ln"/>
+<rect x="122.0" y="434" width="96.0" height="32" rx="3" class="bxh"/>
+<text x="170.0" y="455" class="tb" text-anchor="middle">0x02</text>
+<line x1="220.0" y1="432" x2="220.0" y2="468" class="ln"/>
+<text x="270.0" y="455" class="tm" text-anchor="middle">…</text>
+<text x="20" y="490" class="t" text-anchor="start">16 nodes for 2 prefixes</text>
+<text x="400" y="52" class="tb" text-anchor="start">with path compression: one jump</text>
+<rect x="400" y="66" width="340" height="60" rx="4" class="bx"/>
+<line x1="400" y1="90" x2="740" y2="90" class="ln"/>
+<text x="408" y="83" class="ts" text-anchor="start">root</text>
+<text x="456.6666666666667" y="113" class="tm" text-anchor="middle">…</text>
+<line x1="513.3333333333334" y1="90" x2="513.3333333333334" y2="126" class="ln"/>
+<rect x="515.3333333333334" y="92" width="109.33333333333333" height="32" rx="3" class="bxa"/>
+<text x="570.0" y="113" class="tb" text-anchor="middle">0x20</text>
+<line x1="626.6666666666666" y1="90" x2="626.6666666666666" y2="126" class="ln"/>
+<text x="683.3333333333333" y="113" class="tm" text-anchor="middle">…</text>
+<line x1="570.0" y1="126" x2="570.0" y2="148" class="ac" marker-end="url(#arr)"/>
+<rect x="440" y="148" width="260" height="56" rx="4" class="bxw"/>
+<text x="448" y="167" class="tac" text-anchor="start">skip edge</text>
+<text x="448" y="185" class="tm" text-anchor="start">depth 15, base 2001:db8::/120</text>
+<line x1="570" y1="204" x2="570" y2="226" class="ac" marker-end="url(#arr)"/>
+<rect x="400" y="226" width="340" height="60" rx="4" class="bx"/>
+<line x1="400" y1="250" x2="740" y2="250" class="ln"/>
+<text x="408" y="243" class="ts" text-anchor="start">depth 15, base 2001:db8::/120</text>
+<rect x="402.0" y="252" width="109.33333333333333" height="32" rx="3" class="bxh"/>
+<text x="456.6666666666667" y="273" class="tb" text-anchor="middle">0x01</text>
+<line x1="513.3333333333334" y1="250" x2="513.3333333333334" y2="286" class="ln"/>
+<rect x="515.3333333333334" y="252" width="109.33333333333333" height="32" rx="3" class="bxh"/>
+<text x="570.0" y="273" class="tb" text-anchor="middle">0x02</text>
+<line x1="626.6666666666666" y1="250" x2="626.6666666666666" y2="286" class="ln"/>
+<text x="683.3333333333333" y="273" class="tm" text-anchor="middle">…</text>
+<text x="400" y="308" class="t" text-anchor="start">2 nodes, 1 skip; the slots hold two fringes</text>
+<text x="400" y="330" class="ts" text-anchor="start">The skip stores the first 15 octets, it jumps over 14:</text>
+<text x="400" y="348" class="ts" text-anchor="start">every address below it must start with all 15.</text>
+</svg>

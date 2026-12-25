@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 421" width="750" height="421" role="img" aria-label="The arrays of the frozen example table, node by node">
+<title>The arrays of the frozen example table, node by node</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .tma { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #0969da; }
+  .tmw { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #9a6700; }
+  .dump { white-space: pre; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .tma { fill: #4493f8; }
+    .tmw { fill: #d29922; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">The same table in its arrays: each node a run in entries, its values a run in values.</text>
+<rect x="12" y="44" width="726" height="339" rx="4" class="bx"/>
+<text x="24" y="66" class="dump" xml:space="preserve"><tspan class="tm">arrays  nodes 4 × 112 B  entries 5  values 6  leaves 1  skips 1</tspan></text>
+<text x="24" y="85" class="dump" xml:space="preserve"><tspan class="tmd">n#0  slots [10]  slotIdx [0 1 1 1]  npfx 0  prefixes []  pfxIdx [0 0 0 0]  IPv4 root</tspan></text>
+<text x="24" y="104" class="dump" xml:space="preserve"><tspan class="tmd">      slot 10  e#0  node n#1</tspan></text>
+<text x="24" y="123" class="dump" xml:space="preserve"><tspan class="tm">n#1  slots [1 5 20]  slotIdx [</tspan><tspan class="tma">1</tspan><tspan class="tm"> 4 4 4]  npfx 1  prefixes [1]  pfxIdx [0 1 1 1]</tspan></text>
+<text x="24" y="142" class="dump" xml:space="preserve"><tspan class="tm">      prefix 1  v#0</tspan></text>
+<text x="24" y="161" class="dump" xml:space="preserve"><tspan class="tm">      slot 1  </tspan><tspan class="tma">e#1</tspan><tspan class="tm">  node n#2</tspan></text>
+<text x="24" y="180" class="dump" xml:space="preserve"><tspan class="tm">      slot 5  </tspan><tspan class="tma">e#2</tspan><tspan class="tm">  skip s#0</tspan></text>
+<text x="24" y="199" class="dump" xml:space="preserve"><tspan class="tm">      slot 20  </tspan><tspan class="tma">e#3</tspan><tspan class="tm">  leaf l#0</tspan></text>
+<text x="24" y="218" class="dump" xml:space="preserve"><tspan class="tm">n#2  slots [7]  slotIdx [</tspan><tspan class="tmh">4</tspan><tspan class="tm"> 5 5 5]  npfx 2  above v#0  prefixes [</tspan><tspan class="tmh">1</tspan><tspan class="tm"> 129]  pfxIdx [</tspan><tspan class="tmh">1</tspan><tspan class="tm"> 2 </tspan><tspan class="tmh">2</tspan><tspan class="tm"> 3]</tspan></text>
+<text x="24" y="237" class="dump" xml:space="preserve"><tspan class="tm">      prefix 1  </tspan><tspan class="tmh">v#1</tspan></text>
+<text x="24" y="256" class="dump" xml:space="preserve"><tspan class="tm">      prefix 129  </tspan><tspan class="tmh">v#2</tspan></text>
+<text x="24" y="275" class="dump" xml:space="preserve"><tspan class="tm">      slot 7  </tspan><tspan class="tmh">e#4</tspan><tspan class="tm">  fringe v#3</tspan></text>
+<text x="24" y="294" class="dump" xml:space="preserve"><tspan class="tmd">n#3  slots []  slotIdx [5 5 5 5]  npfx 2  above v#0  prefixes [5 6]  pfxIdx [4 6 6 6]</tspan></text>
+<text x="24" y="313" class="dump" xml:space="preserve"><tspan class="tmd">      prefix 5  v#4</tspan></text>
+<text x="24" y="332" class="dump" xml:space="preserve"><tspan class="tmd">      prefix 6  v#5</tspan></text>
+<text x="24" y="351" class="dump" xml:space="preserve"><tspan class="tmd">l#0  10.20.30.0/24</tspan></text>
+<text x="24" y="370" class="dump" xml:space="preserve"><tspan class="tmd">s#0  n#3  10.5.6.0/24  depth 3</tspan></text>
+<text x="20" y="407" class="tma">■</text>
+<text x="36" y="407" class="ts" text-anchor="start">the run of n#1 in entries</text>
+<text x="225" y="407" class="tmh">■</text>
+<text x="241" y="407" class="ts" text-anchor="start">n#2: its run starts behind, prefix 129 in word 2</text>
+</svg>

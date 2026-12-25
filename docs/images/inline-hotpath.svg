@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" role="img" aria-label="The hot path is inlined into one function">
+<title>The hot path is inlined into one function</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Source level: Table.Contains calls small helpers. Machine code: one function, no call.</text>
+<text x="150" y="52" class="tb" text-anchor="middle">helpers, inline cost</text>
+<rect x="20" y="64" width="260" height="26" rx="4" class="bxa"/>
+<text x="30" y="82" class="tm" text-anchor="start">netip.Addr.AsSlice</text>
+<text x="270" y="82" class="tm" text-anchor="end">53</text>
+<line x1="280" y1="77" x2="400" y2="148" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="98" width="260" height="26" rx="4" class="bxa"/>
+<text x="30" y="116" class="tm" text-anchor="start">nodes.Prefixes.Covers</text>
+<text x="270" y="116" class="tm" text-anchor="end">21</text>
+<line x1="280" y1="111" x2="400" y2="166" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="132" width="260" height="26" rx="4" class="bxa"/>
+<text x="30" y="150" class="tm" text-anchor="start">sparse.Array256.Get</text>
+<text x="270" y="150" class="tm" text-anchor="end">49</text>
+<line x1="280" y1="145" x2="400" y2="184" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="166" width="260" height="26" rx="4" class="bxa"/>
+<text x="30" y="184" class="tm" text-anchor="start">nodes.OctetsToU128</text>
+<text x="270" y="184" class="tm" text-anchor="end">31</text>
+<line x1="280" y1="179" x2="400" y2="202" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="200" width="260" height="26" rx="4" class="bxa"/>
+<text x="30" y="218" class="tm" text-anchor="start">nodes.Leaf.Covers</text>
+<text x="270" y="218" class="tm" text-anchor="end">58</text>
+<line x1="280" y1="213" x2="400" y2="220" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="234" width="260" height="26" rx="4" class="bxa"/>
+<text x="30" y="252" class="tm" text-anchor="start">nodes.Skip.Covers</text>
+<text x="270" y="252" class="tm" text-anchor="end">72</text>
+<line x1="280" y1="247" x2="400" y2="238" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="268" width="260" height="26" rx="4" class="bxa"/>
+<text x="30" y="286" class="tm" text-anchor="start">nodes.Skip.Target, Depth</text>
+<text x="270" y="286" class="tm" text-anchor="end">3</text>
+<line x1="280" y1="281" x2="400" y2="256" class="ac" marker-end="url(#arr)"/>
+<rect x="400" y="64" width="330" height="270" rx="6" class="bxh"/>
+<text x="565" y="86" class="tb" text-anchor="middle">Table.Contains</text>
+<text x="565" y="106" class="ts" text-anchor="middle">one function, 901 bytes of machine code</text>
+<text x="565" y="124" class="ts" text-anchor="middle">(GOAMD64=v3)</text>
+<rect x="420" y="140" width="290" height="15" rx="2" class="bx" stroke-dasharray="3 2"/>
+<text x="428" y="152" class="ts" text-anchor="start">inlined: Addr.AsSlice</text>
+<rect x="420" y="158" width="290" height="15" rx="2" class="bx" stroke-dasharray="3 2"/>
+<text x="428" y="170" class="ts" text-anchor="start">inlined: Prefixes.Covers</text>
+<rect x="420" y="176" width="290" height="15" rx="2" class="bx" stroke-dasharray="3 2"/>
+<text x="428" y="188" class="ts" text-anchor="start">inlined: Array256.Get</text>
+<rect x="420" y="194" width="290" height="15" rx="2" class="bx" stroke-dasharray="3 2"/>
+<text x="428" y="206" class="ts" text-anchor="start">inlined: OctetsToU128</text>
+<rect x="420" y="212" width="290" height="15" rx="2" class="bx" stroke-dasharray="3 2"/>
+<text x="428" y="224" class="ts" text-anchor="start">inlined: Leaf.Covers</text>
+<rect x="420" y="230" width="290" height="15" rx="2" class="bx" stroke-dasharray="3 2"/>
+<text x="428" y="242" class="ts" text-anchor="start">inlined: Skip.Covers</text>
+<rect x="420" y="248" width="290" height="15" rx="2" class="bx" stroke-dasharray="3 2"/>
+<text x="428" y="260" class="ts" text-anchor="start">inlined: Skip.Target, Depth</text>
+<text x="565" y="292" class="ts" text-anchor="middle">a leaf and a jump are both checked</text>
+<text x="565" y="310" class="ts" text-anchor="middle">on the octets, no netip.Prefix.Contains</text>
+<text x="20" y="366" class="t" text-anchor="start">Budget: the compiler inlines a function only up to cost 80. Every helper fits, the walk calls</text>
+<text x="20" y="386" class="t" text-anchor="start">no function. Table.Contains itself, cost 478, is far too large and stays one call.</text>
+</svg>

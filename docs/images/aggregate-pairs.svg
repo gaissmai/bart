@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 376" width="760" height="376" role="img" aria-label="Aggregation merges pairs of siblings">
+<title>Aggregation merges pairs of siblings</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">AggregatePersist in the node at depth 2, base 10.1.0.0/16: pairs of siblings merge into their parent.</text>
+<text x="20" y="78" class="ts" text-anchor="start">/24: slots</text>
+<rect x="176.0" y="56" width="78.0" height="32" rx="3" class="bxh"/>
+<text x="215.0" y="77" class="tb" text-anchor="middle">2</text>
+<rect x="266.0" y="56" width="78.0" height="32" rx="3" class="bxh"/>
+<text x="305.0" y="77" class="tb" text-anchor="middle">3</text>
+<rect x="356.0" y="56" width="78.0" height="32" rx="3" class="bxh"/>
+<text x="395.0" y="77" class="tb" text-anchor="middle">4</text>
+<rect x="446.0" y="56" width="78.0" height="32" rx="3" class="bxh"/>
+<text x="485.0" y="77" class="tb" text-anchor="middle">5</text>
+<text x="548" y="77" class="ts" text-anchor="start">fringes 10.1.2.0/24 … 10.1.5.0/24</text>
+<text x="20" y="148" class="ts" text-anchor="start">/23: idx 128 … 131</text>
+<rect x="176.0" y="126" width="78.0" height="32" rx="3" class="bxa"/>
+<text x="215.0" y="147" class="tb" text-anchor="middle">128</text>
+<rect x="266.0" y="126" width="78.0" height="32" rx="3" class="bxw"/>
+<text x="305.0" y="147" class="tb" text-anchor="middle">129</text>
+<rect x="356.0" y="126" width="78.0" height="32" rx="3" class="bxw"/>
+<text x="395.0" y="147" class="tb" text-anchor="middle">130</text>
+<rect x="446.0" y="126" width="78.0" height="32" rx="3" class="bxa"/>
+<text x="485.0" y="147" class="tb" text-anchor="middle">131</text>
+<line x1="215.0" y1="88" x2="305.0" y2="126" class="ac"/>
+<line x1="305.0" y1="88" x2="305.0" y2="126" class="ac"/>
+<line x1="395.0" y1="88" x2="395.0" y2="126" class="ac"/>
+<line x1="485.0" y1="88" x2="395.0" y2="126" class="ac"/>
+<text x="548" y="147" class="ts" text-anchor="start">128, 131 stored; 129, 130 new</text>
+<text x="20" y="218" class="ts" text-anchor="start">/22: idx 64, 65</text>
+<rect x="176.0" y="196" width="168.0" height="32" rx="3" class="bxw"/>
+<text x="260.0" y="217" class="tb" text-anchor="middle">64</text>
+<rect x="356.0" y="196" width="168.0" height="32" rx="3" class="bxw"/>
+<text x="440.0" y="217" class="tb" text-anchor="middle">65</text>
+<line x1="215.0" y1="158" x2="260.0" y2="196" class="ac"/>
+<line x1="305.0" y1="158" x2="260.0" y2="196" class="ac"/>
+<line x1="395.0" y1="158" x2="440.0" y2="196" class="ac"/>
+<line x1="485.0" y1="158" x2="440.0" y2="196" class="ac"/>
+<text x="548" y="217" class="ts" text-anchor="start">new from two pairs each</text>
+<text x="20" y="288" class="ts" text-anchor="start">/21: idx 32</text>
+<rect x="176.0" y="266" width="348.0" height="32" rx="3" class="bxh"/>
+<text x="350.0" y="287" class="tb" text-anchor="middle">32</text>
+<line x1="260.0" y1="228" x2="350.0" y2="266" class="ac"/>
+<line x1="440.0" y1="228" x2="350.0" y2="266" class="ac"/>
+<text x="548" y="287" class="ts" text-anchor="start">10.1.0.0/21</text>
+<text x="20" y="340" class="t" text-anchor="start">10.1.0.0/25 below it is dropped first: it is covered by 10.1.0.0/23 (128). Seven prefixes become one.</text>
+<text x="20" y="362" class="th" text-anchor="start">AlignedPairs finds all pairs (2k, 2k+1) of a bitset in one step, without a loop over the bits.</text>
+</svg>

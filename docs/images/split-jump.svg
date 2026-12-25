@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 472" width="760" height="472" role="img" aria-label="Splitting a skip edge on insert">
+<title>Splitting a skip edge on insert</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="22" class="t" text-anchor="start">Insert 2001:db8:9::/64 below a jump to 2001:db8:1::/64, a split of the skip:</text>
+<text x="20" y="46" class="tm" text-anchor="start">2001:db8:1:: = 20 01 0d b8 00 01 00 00 …</text>
+<text x="20" y="64" class="tm" text-anchor="start">2001:db8:9:: = 20 01 0d b8 00 09 00 00 …</text>
+<text x="380" y="55" class="ts" text-anchor="start">the first 5 octets are common, they part at octet 5</text>
+<text x="20" y="100" class="tb" text-anchor="start">before</text>
+<rect x="20" y="112" width="300" height="60" rx="4" class="bx"/>
+<line x1="20" y1="136" x2="320" y2="136" class="ln"/>
+<text x="28" y="129" class="ts" text-anchor="start">depth 2, base 2001::/16</text>
+<text x="70.0" y="159" class="tm" text-anchor="middle">…</text>
+<line x1="120.0" y1="136" x2="120.0" y2="172" class="ln"/>
+<rect x="122.0" y="138" width="96.0" height="32" rx="3" class="bxa"/>
+<text x="170.0" y="159" class="tb" text-anchor="middle">0x0d</text>
+<line x1="220.0" y1="136" x2="220.0" y2="172" class="ln"/>
+<text x="270.0" y="159" class="tm" text-anchor="middle">…</text>
+<line x1="170.0" y1="172" x2="170.0" y2="194" class="ac" marker-end="url(#arr)"/>
+<rect x="40" y="194" width="260" height="56" rx="4" class="bxw"/>
+<text x="48" y="213" class="tac" text-anchor="start">skip edge</text>
+<text x="48" y="231" class="tm" text-anchor="start">depth 8, base 2001:db8:1::/64</text>
+<line x1="170" y1="250" x2="170" y2="272" class="ac" marker-end="url(#arr)"/>
+<rect x="20" y="272" width="300" height="60" rx="4" class="bx"/>
+<line x1="20" y1="296" x2="320" y2="296" class="ln"/>
+<text x="28" y="289" class="ts" text-anchor="start">depth 8, base 2001:db8:1::/64</text>
+<text x="170.0" y="319" class="tm" text-anchor="middle">…</text>
+<text x="400" y="100" class="tb" text-anchor="start">after</text>
+<rect x="400" y="112" width="340" height="60" rx="4" class="bx"/>
+<line x1="400" y1="136" x2="740" y2="136" class="ln"/>
+<text x="408" y="129" class="ts" text-anchor="start">depth 2, base 2001::/16</text>
+<text x="456.6666666666667" y="159" class="tm" text-anchor="middle">…</text>
+<line x1="513.3333333333334" y1="136" x2="513.3333333333334" y2="172" class="ln"/>
+<rect x="515.3333333333334" y="138" width="109.33333333333333" height="32" rx="3" class="bxa"/>
+<text x="570.0" y="159" class="tb" text-anchor="middle">0x0d</text>
+<line x1="626.6666666666666" y1="136" x2="626.6666666666666" y2="172" class="ln"/>
+<text x="683.3333333333333" y="159" class="tm" text-anchor="middle">…</text>
+<line x1="570.0" y1="172" x2="570.0" y2="194" class="ac" marker-end="url(#arr)"/>
+<rect x="440" y="194" width="260" height="56" rx="4" class="bxw"/>
+<text x="448" y="213" class="tac" text-anchor="start">new skip edge</text>
+<text x="448" y="231" class="tm" text-anchor="start">depth 5, base 2001:db8::/40</text>
+<line x1="570" y1="250" x2="570" y2="272" class="ac" marker-end="url(#arr)"/>
+<rect x="400" y="272" width="340" height="60" rx="4" class="bx"/>
+<line x1="400" y1="296" x2="740" y2="296" class="ln"/>
+<text x="408" y="289" class="ts" text-anchor="start">new node, depth 5, base 2001:db8::/40</text>
+<text x="434.0" y="319" class="tm" text-anchor="middle">…</text>
+<line x1="468.0" y1="296" x2="468.0" y2="332" class="ln"/>
+<rect x="470.0" y="298" width="64.0" height="32" rx="3" class="bxw"/>
+<text x="502.0" y="319" class="tb" text-anchor="middle">0x01</text>
+<line x1="536.0" y1="296" x2="536.0" y2="332" class="ln"/>
+<text x="570.0" y="319" class="tm" text-anchor="middle">…</text>
+<line x1="604.0" y1="296" x2="604.0" y2="332" class="ln"/>
+<rect x="606.0" y="298" width="64.0" height="32" rx="3" class="bxa"/>
+<text x="638.0" y="319" class="tb" text-anchor="middle">0x09</text>
+<line x1="672.0" y1="296" x2="672.0" y2="332" class="ln"/>
+<text x="706.0" y="319" class="tm" text-anchor="middle">…</text>
+<line x1="502.0" y1="332" x2="462.0" y2="358" class="ac" marker-end="url(#arr)"/>
+<rect x="400" y="358" width="180" height="56" rx="4" class="bxw"/>
+<text x="408" y="377" class="tac" text-anchor="start">the old skip edge</text>
+<text x="408" y="395" class="tm" text-anchor="start">depth 8, unchanged</text>
+<line x1="638.0" y1="332" x2="668.0" y2="358" class="ac" marker-end="url(#arr)"/>
+<rect x="600" y="358" width="140" height="56" rx="4" class="bxa"/>
+<text x="608" y="377" class="tac" text-anchor="start">leaf</text>
+<text x="608" y="395" class="tm" text-anchor="start">2001:db8:9::/64</text>
+<text x="400" y="440" class="ts" text-anchor="start">The old skip object is reused as it is:</text>
+<text x="400" y="458" class="ts" text-anchor="start">base and depth are absolute, valid in every slot of its path.</text>
+</svg>

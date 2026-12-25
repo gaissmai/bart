@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 652 308" width="652" height="308" role="img" aria-label="The direct pointing entries of the example table, equal neighbors as one range">
+<title>The direct pointing entries of the example table, equal neighbors as one range</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .tma { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #0969da; }
+  .tmw { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #9a6700; }
+  .dump { white-space: pre; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .tma { fill: #4493f8; }
+    .tmw { fill: #d29922; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">Direct pointing for the example: 65,536 entries in 9 runs.</text>
+<rect x="12" y="44" width="628" height="206" rx="4" class="bx"/>
+<text x="24" y="66" class="dump" xml:space="preserve"><tspan class="tm">dir  65536 entries  miss 65280 value 253 node 1 leaf 1 skip 1  fallback set 3</tspan></text>
+<text x="24" y="85" class="dump" xml:space="preserve"><tspan class="tmd">  [0.0..9.255]  miss  (2560 entries)</tspan></text>
+<text x="24" y="104" class="dump" xml:space="preserve"><tspan class="tm">  [10.0]  </tspan><tspan class="tmh">value v#0</tspan></text>
+<text x="24" y="123" class="dump" xml:space="preserve"><tspan class="tm">  [10.1]  </tspan><tspan class="tma">node n#2</tspan><tspan class="tm">  </tspan><tspan class="tmw">fallback v#0</tspan></text>
+<text x="24" y="142" class="dump" xml:space="preserve"><tspan class="tm">  [10.2..10.4]  </tspan><tspan class="tmh">value v#0</tspan><tspan class="tm">  (3 entries)</tspan></text>
+<text x="24" y="161" class="dump" xml:space="preserve"><tspan class="tm">  [10.5]  </tspan><tspan class="tma">skip s#0</tspan><tspan class="tm">  </tspan><tspan class="tmw">fallback v#0</tspan></text>
+<text x="24" y="180" class="dump" xml:space="preserve"><tspan class="tm">  [10.6..10.19]  </tspan><tspan class="tmh">value v#0</tspan><tspan class="tm">  (14 entries)</tspan></text>
+<text x="24" y="199" class="dump" xml:space="preserve"><tspan class="tm">  [10.20]  </tspan><tspan class="tma">leaf l#0</tspan><tspan class="tm">  </tspan><tspan class="tmw">fallback v#0</tspan></text>
+<text x="24" y="218" class="dump" xml:space="preserve"><tspan class="tm">  [10.21..10.255]  </tspan><tspan class="tmh">value v#0</tspan><tspan class="tm">  (235 entries)</tspan></text>
+<text x="24" y="237" class="dump" xml:space="preserve"><tspan class="tmd">  [11.0..255.255]  miss  (62720 entries)</tspan></text>
+<text x="20" y="274" class="tmh">■</text>
+<text x="36" y="274" class="ts" text-anchor="start">done after one access</text>
+<text x="198" y="274" class="tma">■</text>
+<text x="214" y="274" class="ts" text-anchor="start">go on below depth 1</text>
+<text x="363" y="274" class="tmw">■</text>
+<text x="379" y="274" class="ts" text-anchor="start">the match of depth 0 and 1</text>
+<text x="20" y="294" class="tmd">■</text>
+<text x="36" y="294" class="ts" text-anchor="start">no match</text>
+</svg>
