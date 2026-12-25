@@ -183,7 +183,9 @@ nodes: an in-place update would change a shared node, and with it the other
 versions. If a table from `InsertPersist` or a transaction shall be
 changed in place again, `Clone` gives a copy that shares no nodes. The
 values are copied by assignment: what they point to is still shared, unless
-`T` has a method `Clone() T`, which is then used to copy them.
+`T` has a method `Clone() T`. Then this method copies them, and how deep the
+copy goes is up to it. For an interface type `T`, e.g. `Table[any]`, the
+values are always assigned, even if they implement `Clone`.
 
 ---
 

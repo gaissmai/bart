@@ -176,9 +176,11 @@ takes about 33 ms for a `Lite`.
 `Table.AggregatePersist` applies the same two rules with values: a prefix
 is dropped only if its nearest cover has an equal value, two siblings are
 merged only if their values are equal, compared with an `Equal` method of
-`T` if it has one, otherwise with `==`. That needs a comparison per pair
-and per prefix, not one bitset operation for all of them, and takes about
-100 ms for the full table with `Table[*T]`.
+`T` if it has one, otherwise with `==`. A `T` that is not comparable, a
+slice for example, needs the method: without it, the first comparison
+panics. That is a comparison per pair and per prefix, not one bitset
+operation for all of them, and takes about 100 ms for the full table with
+`Table[*T]`.
 
 Afterwards every lookup gives a value equal to the one before, by the
 `Equal` method of `T` if it has one: with routes compared only by their

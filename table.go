@@ -561,8 +561,9 @@ func (t *Table[T]) shallowCopy() *Table[T] {
 //
 // If the value type T implements a method Clone() T, it is used to copy
 // the values; otherwise values are copied by assignment, which shares
-// whatever they point to. If Clone has a pointer receiver, it should handle
-// nil receivers.
+// whatever they point to. This is decided on T: for an interface type T,
+// e.g. Table[any], values are always assigned, whatever they implement. If
+// Clone has a pointer receiver, it should handle nil receivers.
 func (t *Table[T]) Clone() *Table[T] {
 	cloneFn := value.CloneFnFactory[T]()
 	return &Table[T]{
