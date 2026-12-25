@@ -167,8 +167,12 @@ on have it. With the default `GOAMD64=v1` the compiler therefore checks
 a CPU flag before every `POPCNT` and keeps a call to the software fallback.
 With `GOAMD64=v3` it may assume the instruction: in `Table.Contains` the
 flag tests and the fallback call disappear, the function shrinks from 1,031
-to 901 bytes. **Build with `GOAMD64=v3` or higher** for the numbers that
-matter. The benchmarks in the README are run with `GOAMD64=v4`.
+to 901 bytes. **Build with `GOAMD64=v3` or higher if every CPU that runs
+the program supports that level.** On an older CPU such a binary stops at
+the start with an error message, even if the CPU has `POPCNT`: v3 requires
+more, AVX2 for example. `POPCNT` alone is already in v2. If you don't know
+the CPUs, stay with the default, it runs everywhere. The benchmarks in the
+README are run with `GOAMD64=v4`.
 
 ## Loops, registers and bounds checks
 
@@ -511,7 +515,8 @@ For anyone who writes a hot path in Go:
 - Keep few variables live across the hot loop.
 - In benchmarks, run the measured calls in a batch function, not directly
   in the `b.Loop` body.
-- Build with `GOAMD64=v3` or higher when bit counting matters.
+- When bit counting matters, build with the highest `GOAMD64` level that
+  every target CPU supports.
 - Measure every idea, keep only what pays, and write down what did not.
 
 ---

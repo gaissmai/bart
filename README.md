@@ -96,10 +96,10 @@ See the concurrent examples:
 
 ## Build for your CPU
 
-A lookup consists mainly of bitmask operations on 256-bit bitsets, which the CPU executes with instructions like `POPCNT`, `LZCNT`, and `TZCNT`. Tell the compiler the feature level of your CPU at build time:
+A lookup consists mainly of bitmask operations on 256-bit bitsets, which the CPU executes with instructions like `POPCNT`, `LZCNT`, and `TZCNT`. Tell the compiler the feature level at build time, the highest one that every CPU running the program supports:
 
 ```bash
-# Example for AMD64, choose v2/v3/v4 to match your CPU features.
+# Example for AMD64, choose v2/v3/v4 to match your CPUs, on an older one the program does not start.
 GOAMD64=v3 go build
 
 # On ARM64, the default target is v8.0. Set GOARM64 for newer targets, for example:
