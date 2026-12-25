@@ -108,8 +108,9 @@ octet of the stride, set if a prefix of this node covers that octet. It
 follows from the prefixes, insert and delete keep it up to date, and it
 lets a lookup ask with a single bit whether this node holds a match on
 its way ([chapter 8](A-Lookup-Step-by-Step.md)). **A node is 160 bytes**,
-whatever its content. The items live in their own slices on the heap, and
-only as many as there are.
+whatever its content. The items live in their own slices on the heap, only
+those that are there. A slice may have some spare capacity, because `append`
+grows it by more than one item and a delete does not shrink it.
 
 The size of the items is known:
 
@@ -126,7 +127,9 @@ The size of the items is known:
 An uncompressed ART node needs 4 KiB, however few entries it has. A
 popcount-compressed BART node needs 160 bytes plus 8 bytes per prefix and 16
 bytes per occupied slot: with 3 prefixes and 2 slots that is
-160 + 3 × 8 + 2 × 16 = **216 bytes**, about a nineteenth.
+160 + 3 × 8 + 2 × 16 = **216 bytes**, about a nineteenth. On both sides that
+is the node alone, without spare capacity and without the objects its slots
+point to; [chapter 6](Leaves-and-Fringes.md) counts those.
 
 Real nodes are mostly far from full. The nodes of the Tier-1 tables,
 counted by their entries, prefixes plus occupied slots:

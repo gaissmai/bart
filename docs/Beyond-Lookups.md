@@ -21,7 +21,8 @@ in chapter 7. Nothing else in the table moves.
 
 The lookups of chapter 8 take an address. These methods take a prefix:
 
-- `LookupPrefix(pfx)`: the longest stored prefix that covers all of `pfx`;
+- `LookupPrefix(pfx)`: the value of the longest stored prefix that covers
+  all of `pfx`; for a `Lite` only whether there is one;
 - `LookupPrefixLPM(pfx)`: the same, and also that stored prefix itself;
 - `Supernets(pfx)`: all stored prefixes that cover `pfx`, the longest first;
 - `Subnets(pfx)`: all stored prefixes inside `pfx`, in CIDR order;
@@ -175,14 +176,16 @@ takes about 33 ms for a `Lite`.
 
 `Table.AggregatePersist` applies the same two rules with values: a prefix
 is dropped only if its nearest cover has an equal value, two siblings are
-merged only if their values are equal, compared with an `Equal` method of
-`T` if it has one, otherwise with `==`. That needs a comparison per pair
+merged only if their values are equal, compared with the method
+`Equal(T) bool` of `T` if it has one, otherwise with `==`. That needs a comparison per pair
 and per prefix, not one bitset operation for all of them, and takes about
 100 ms for the full table with `Table[*T]`.
 
-The `Equal` method is looked up once, on the type `T`, not on each value.
-`Table.Equal` compares the values in the same way:
+Whether there is an `Equal` method is decided on the type `T`, not on each
+value. `Table.Equal` compares the values in the same way:
 
+- The signature must match exactly: an `Equal(any) bool`, for example, is
+  not used, and the values are compared with `==`.
 - For an interface type `T` it is always `==`, even if the interface itself
   asks for an `Equal` method. Two pointers to equal routes are then
   different values. Use the concrete type instead, e.g. `Table[*Route]`.

@@ -275,8 +275,9 @@ contains: func(ips []netip.Addr, start int) (hits int) {
 The `b.Loop` body calls the batch function once per 1,024 lookups. Inside
 it, `Contains` is inlined exactly as in user code. `lcg` draws the next of
 the 1,024 probes at random, see below. A helper `perOp`
-divides the elapsed time by `b.N × 1024` and reports it as `ns/op`. The
-result goes to a package variable, so the compiler cannot drop the work.
+divides the elapsed time by `b.N × 1024` and reports it as `ns/op`. Only
+the time: with `-benchmem`, `B/op` and `allocs/op` stay those of a whole
+batch. The result goes to a package variable, so the compiler cannot drop the work.
 
 A few more rules, each learned the hard way:
 

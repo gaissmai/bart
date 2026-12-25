@@ -34,7 +34,9 @@ octet has between 1 and 8 bits in it:
 octet, it is a /8 of the node at depth 1, on its fringe. **A stride ends
 with its octet**: the node at depth *d* holds the prefixes of the lengths
 8*d*+1 to 8*d*+8, here /17 to /24, the root /1 to /8. Only the root holds a
-/0 in addition, the default route.
+/0 in addition, the default route. That is the rule of ART; BART makes one
+exception: if the slot of a fringe holds a node, the fringe is the /0 of
+that node, see [An ART node](#an-art-node) below.
 
 I write a prefix within its stride as `octet/length`, e.g. `2/7` for
 `10.1.2.0/23`. In binary I write only the prefix bits and the length, with
