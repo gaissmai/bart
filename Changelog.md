@@ -1,3 +1,27 @@
+## [Unreleased]
+
+### Changed
+
+- `LiteFrozen` has a node of its own, made for `Contains` only. `Lite.Freeze`
+  decides for each octet of a node in advance: contained, not contained, or
+  go on below. On the full Internet table `LiteFrozen.Contains` is 23%
+  faster than before for IPv4 addresses with a match and 39% without, for
+  IPv6 32% and 17%; compared with `Lite.Contains` it takes half the time
+  for IPv4 matches. The memory shrinks from 5.9 to 1.1 bytes per prefix for
+  IPv4 and from 22.2 to 7.7 for IPv6, `Lite.Freeze` takes 50% and 40% less
+  time. Only on an artificial chain, a node for every octet, some lookups
+  are 3 to 8% slower.
+- `Lite.Freeze` does not store what a shorter prefix covers and merges what
+  fills an octet: an `AggregatePersist` before it is no longer necessary.
+
+### Documentation
+
+- The wiki has moved into the repository, to docs/, and is published at
+  https://gaissmai.github.io/bart/, with interactive figures of the base
+  index and of a lookup.
+- An interface type `T` with a `Clone` or `Equal` method: `Table.Clone` and
+  the comparison of values do not use these methods, now documented.
+
 ## [0.31.4] - 2026-12-24
 
 ### Changed

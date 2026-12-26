@@ -9,8 +9,9 @@
 > prefixes of one node only. Freezing
 > is optional: a `Table` or `Lite` does everything on its own, a frozen
 > copy pays off only for large tables that are read far more often than
-> they change. This chapter explains how a frozen table is built, as a
-> guide to `frozen.go`.
+> they change. A frozen `Lite` keeps even less, only the answers for
+> `Contains`. This chapter explains how a frozen table is built, as a
+> guide to `frozen.go` and `frozen_lite.go`.
 
 ## Why a second structure
 
@@ -42,6 +43,10 @@ updated at any time and has the full API. Unlike a classic FIB, a frozen
 table keeps every prefix and any value `T`; `AggregatePersist` before
 `Freeze` does what FIB compression does in a router, it removes the
 prefixes that change no lookup and merges neighbors with the same value.
+
+The chapter describes the frozen `Table` first. A frozen `Lite` has the same
+kind of arrays, but a simpler node, see
+[Lite: only yes or no](#lite-only-yes-or-no).
 
 How the frozen table came about is told at the end, in
 [How it came about](#how-it-came-about).
@@ -372,9 +377,49 @@ It could stop earlier, at the first node with a match above. But that is
 the test per level, the branch without a pattern; the descent to the end
 without it is faster, clearly so for IPv4 hits.
 
-`Lite.Freeze` freezes the `Table[struct{}]` inside a `Lite` and wraps it as
-a `LiteFrozen`, which has only `Contains`. Its `values` is a slice of empty
-structs, it takes no memory.
+This is the `Contains` of a frozen `Table`. For a `Lite` there is a better way.
+
+## Lite: only yes or no
+
+A `LiteFrozen` has only `Contains`, and *is there a match* is a simpler
+question than *which match is the longest*: for most octets of a node,
+`Freeze` can answer it in advance. So the node of a `LiteFrozen` does not
+store its prefixes, it stores the answers, two bits per octet:
+
+| `yes` | `inner` | every address below this octet |
+|---|---|---|
+| 1 | 0 | is contained: a prefix of the node covers it, or the slot holds a fringe |
+| 0 | 0 | is not contained |
+| 0 | 1 | is not decided yet: go on at the node, leaf or jump below |
+
+The lookup starts with direct pointing as above and descends as long as the
+`inner` bit is set. Then the `yes` bit is the answer. The full IPv4 table has
+no routes longer than /24, there a lookup reads one node at most, at depth
+2, and in it one word with a bit test, instead of an entry to load, its
+kind to look at and maybe prefixes to intersect. And 84% of the 65,536
+direct pointing entries are decided already, without any node.
+
+The two bits of an octet lie in one group of 16 bytes, word by word as in
+[The node in memory](#the-node-in-memory), then come four indices into
+`entries`, for the `inner` slots only. That is a node of 80 instead of 112
+bytes, and prefixes, match above, `values` and `fallback` are gone.
+
+What saves most of the memory is what is not stored at all:
+
+- **Below a `yes` there is nothing.** What a shorter prefix covers cannot
+  change the answer. In the example table that is everything: 10.0.0.0/8
+  covers the other six prefixes, frozen it is a single node with a single
+  bit, for the octet 10.
+- **A node with 256 times `yes` is not a node**, but one `yes` in the node
+  above. 10.0.0.0/9 and 10.128.0.0/9 are frozen like 10.0.0.0/8.
+
+This is what `AggregatePersist` does for a `Lite`, except that a node may
+remain where a leaf or a jump would do. So aggregating before `Lite.Freeze`
+is not necessary: it saves another 1% for the full IPv4 table and 6% for
+IPv6.
+
+It only works because a `LiteFrozen` can answer nothing else. A `Frozen` must
+find the value of the longest match, so it keeps every prefix.
 
 ## Freezing
 
@@ -420,11 +465,11 @@ order:
 |---|---|---|
 | `Lookup` in the caches, `Table` → `Frozen`, match / miss | −33% / −7% | −28% / ~ |
 | `Lookup` over the whole table ([cache sweep](Performance-Engineering-in-Go.md#what-the-numbers-mean-caches)), throughput / latency | −52% / −50% | |
-| `Contains` in the caches, `Lite` → `LiteFrozen`, match / miss | −36% / −8% | −5% / −2% |
+| `Contains` in the caches, `Lite` → `LiteFrozen`, match / miss | −51% / −41% | −36% / −19% |
 | bytes per prefix, `Table` → `Frozen` | 28.6 → 13.9 | 49.4 → 30.3 |
-| bytes per prefix, `Lite` → `LiteFrozen` | 19.4 → 5.9 | 40.6 → 22.2 |
+| bytes per prefix, `Lite` → `LiteFrozen` | 19.4 → 1.1 | 40.6 → 7.7 |
 
-Freezing the full IPv4 table takes about 50 ms with pointer values, 14 ms
+Freezing the full IPv4 table takes about 50 ms with pointer values, 8 ms
 for a `Lite`; with pointers every value stored costs a write barrier of
 the garbage collector.
 
@@ -433,9 +478,10 @@ the caches. An address without a match gains little: its walk mostly ends
 at an empty slot, without loading an item or a value, and that is cheap in
 the `Table` too. Over the whole table, where L1 and L2 are too small, the
 frozen copy is more than twice as fast, with half the memory. Direct
-pointing is worth a quarter to a third at every size. For IPv6 hits
-`Contains` gains little: the early stop of `Table.Contains` at the first
-match pays off there about as much as the missing branch.
+pointing is worth a quarter to a third at every size.
+
+A frozen `Lite` gains more, also without a match: the answer is one bit in
+the node, no matter whether it is yes or no.
 
 The gap to a pure forwarding structure like Poptrie gets smaller, but does
 not close: Poptrie resolves 18 bits instead of 16 and has 16-bit leaves
@@ -520,6 +566,12 @@ match got 28% faster for IPv4 and 20% for IPv6. The last step merged the
 hot and the cold array into one array of nodes, see
 [the node in memory](#the-node-in-memory).
 
+Up to then a frozen `Lite` was a frozen `Table` without values. The idea to
+decide the octets in advance came from a look at
+[netipz](https://github.com/oschwald/netipz) by Gregory Oschwald, an IP set
+that stores only where membership changes, for large IPv4 sets in a bitmap
+over all /24s. In a trie the same works for each node on its own.
+
 ## Using it
 
 A frozen table has a much smaller API than a `Table`: `Frozen` has only
@@ -546,7 +598,8 @@ route, ok := fib.Load().Lookup(ip)
 
 With `rib.AggregatePersist().Freeze()` the frozen table gets smaller
 again, every lookup gives the same result, up to values equal by an
-`Equal` method of `T`.
+`Equal` method of `T`. For a `Lite` it is not necessary, see
+[Lite: only yes or no](#lite-only-yes-or-no).
 
 One thing to keep in mind: the frozen table has its own trie, but the
 values are copied by assignment, as by every method except `Table.Clone`.

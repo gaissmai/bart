@@ -72,14 +72,15 @@ the same speed, with an API without values.
 
 `Freeze` turns a `Table` into a `Frozen` and a `Lite` into a `LiteFrozen`:
 an immutable copy that answers only `Lookup` and `Contains` (`LiteFrozen`
-only `Contains`), with about half the memory, a third for a `Lite`,
-about 30% faster for IPv4 lookups with a match in the caches and twice as
-fast over the whole table. Freezing is optional, a `Table` or `Lite` does everything
+only `Contains`). A frozen `Table` takes about half the memory and is about
+30% faster for IPv4 lookups with a match in the caches, twice as fast over
+the whole table. A frozen `Lite` keeps only what `Contains` needs: for the
+full IPv4 table about a twentieth of the memory, and half the time for a match. Freezing is optional, a `Table` or `Lite` does everything
 on its own; a frozen copy pays off for large tables that are read far
 more often than they change. Then think of the `Table` as the RIB of a
 router, complete and updatable, and of the frozen copy as its FIB,
 compiled for lookups and replaced as a whole. Freezing the full IPv4
-table takes about 50 ms with pointer values, 14 ms for a `Lite`.
+table takes about 50 ms with pointer values, 8 ms for a `Lite`.
 How it works is in [11. Frozen Tables](Frozen-Tables.md).
 
 `AggregatePersist` returns a table with fewer prefixes and the same result
@@ -90,8 +91,8 @@ transitive, and a `T` that is not comparable with `==`, e.g. a slice, must
 have one, otherwise `AggregatePersist` panics, see
 [9. Beyond Lookups](Beyond-Lookups.md#aggregation). For a
 `Lite` that is the classic compaction of a prefix list; for a `Table` it
-compacts a forwarding table with few next hops. Before `Freeze`, it makes the frozen
-copy smaller again.
+compacts a forwarding table with few next hops. Before `Table.Freeze`, it
+makes the frozen copy smaller again; `Lite.Freeze` does not need it.
 
 ## Choosing the payload
 
@@ -117,9 +118,9 @@ So:
   between a table and its frozen copies. Never change a stored value in
   place; store a new one instead, see [the rules](#rules).
 
-A frozen copy stores the values the same way, once per prefix and fringe,
-but without the overhead of the nodes: 14 instead of 29 bytes per IPv4
-prefix with `*Route`, 6 instead of 19 for a `Lite`.
+A frozen `Table` stores the values the same way, once per prefix and fringe,
+but with less overhead for the nodes: 14 instead of 29 bytes per IPv4
+prefix with `*Route`. A frozen `Lite` takes 1 byte instead of 19.
 
 ## Which method answers which question
 
@@ -310,7 +311,8 @@ every `Freeze` builds the whole copy, about 50 ms for the full Internet
 table. That is nothing after a batch, but too much after every single
 route change in a busy BGP session: collect the changes and freeze at most
 a few times per second. With `d.rib.AggregatePersist().Freeze()` the
-frozen copy gets smaller again. `Lite.Freeze` does the same for ACLs.
+frozen copy gets smaller again. For ACLs there is `Lite.Freeze`, without
+the aggregation.
 
 ## Rules
 
@@ -350,13 +352,13 @@ From the measurements in this guide, for the full Tier-1 tables:
 |---|---:|---:|
 | prefixes | 1,079,475 | 263,049 |
 | memory, `Lite` / `Table[*T]` | 20 / 29 MiB | 10 / 12 MiB |
-| memory, frozen: `LiteFrozen` / `Frozen[*T]` | 6 / 14 MiB | 6 / 8 MiB |
-| `Contains`, warm, `Lite` / `LiteFrozen` | 15 / 10 ns | 27 / 26 ns |
+| memory, frozen: `LiteFrozen` / `Frozen[*T]` | 1.1 / 14 MiB | 1.9 / 8 MiB |
+| `Contains`, warm, `Lite` / `LiteFrozen` | 15 / 8 ns | 28 / 18 ns |
 | `Lookup`, warm, `Table` / `Frozen` | 18 / 12 ns | 38 / 27 ns |
 | `Lookup`, random addresses over the whole table, `Table` / `Frozen` | about 39 / 19 ns | |
 | one persistent update | 5.0 µs | 3.0 µs |
 | 1,000 neighboring updates in one transaction | 58 µs | 114 µs |
-| `Freeze` of the whole table, `Lite` / `Table[*T]` | 14 / 50 ms | 12 / 21 ms |
+| `Freeze` of the whole table, `Lite` / `Table[*T]` | 8 / 50 ms | 6 / 21 ms |
 
 The times are from an AMD EPYC 9275F, see [Home](index.md) and
 [12. Performance Engineering in Go](Performance-Engineering-in-Go.md#what-the-numbers-mean-caches)
