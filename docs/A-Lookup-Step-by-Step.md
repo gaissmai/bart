@@ -42,6 +42,11 @@ And this is the trie that BART builds from these prefixes:
 
 ![The example trie of chapter 8](images/example-trie.svg)
 
+The prefixes and the children of a node are both sparse arrays
+([chapter 5](Popcount-Compression.md)): only the entries in use are stored,
+packed without gaps. The numbers come from the bitsets: for a prefix it is
+the index in the node, for a child the octet of its slot.
+
 The picture is not drawn freely, it follows BART's internal debug dump,
 which the tests use to compare structures:
 

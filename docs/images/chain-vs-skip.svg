@@ -49,66 +49,49 @@
 <rect x="20" y="66" width="300" height="60" rx="4" class="bx"/>
 <line x1="20" y1="90" x2="320" y2="90" class="ln"/>
 <text x="28" y="83" class="ts" text-anchor="start">root</text>
-<text x="70.0" y="113" class="tm" text-anchor="middle">…</text>
-<line x1="120.0" y1="90" x2="120.0" y2="126" class="ln"/>
-<rect x="122.0" y="92" width="96.0" height="32" rx="3" class="bxa"/>
-<text x="170.0" y="113" class="tb" text-anchor="middle">0x20</text>
-<line x1="220.0" y1="90" x2="220.0" y2="126" class="ln"/>
-<text x="270.0" y="113" class="tm" text-anchor="middle">…</text>
-<line x1="170.0" y1="126" x2="170.0" y2="144" class="ac" marker-end="url(#arr)"/>
+<text x="28" y="113" class="tm" text-anchor="start">children:</text>
+<rect x="102" y="92" width="216" height="32" rx="3" class="bxa"/>
+<text x="210" y="113" class="tb" text-anchor="middle">0x20</text>
+<line x1="210" y1="126" x2="210" y2="144" class="ac" marker-end="url(#arr)"/>
 <rect x="20" y="144" width="300" height="60" rx="4" class="bx"/>
 <line x1="20" y1="168" x2="320" y2="168" class="ln"/>
 <text x="28" y="161" class="ts" text-anchor="start">depth 1, base 2000::/8</text>
-<text x="70.0" y="191" class="tm" text-anchor="middle">…</text>
-<line x1="120.0" y1="168" x2="120.0" y2="204" class="ln"/>
-<rect x="122.0" y="170" width="96.0" height="32" rx="3" class="bxa"/>
-<text x="170.0" y="191" class="tb" text-anchor="middle">0x01</text>
-<line x1="220.0" y1="168" x2="220.0" y2="204" class="ln"/>
-<text x="270.0" y="191" class="tm" text-anchor="middle">…</text>
-<line x1="170.0" y1="204" x2="170.0" y2="222" class="ac" marker-end="url(#arr)"/>
+<text x="28" y="191" class="tm" text-anchor="start">children:</text>
+<rect x="102" y="170" width="216" height="32" rx="3" class="bxa"/>
+<text x="210" y="191" class="tb" text-anchor="middle">0x01</text>
+<line x1="210" y1="204" x2="210" y2="222" class="ac" marker-end="url(#arr)"/>
 <rect x="20" y="222" width="300" height="60" rx="4" class="bx"/>
 <line x1="20" y1="246" x2="320" y2="246" class="ln"/>
 <text x="28" y="239" class="ts" text-anchor="start">depth 2, base 2001::/16</text>
-<text x="70.0" y="269" class="tm" text-anchor="middle">…</text>
-<line x1="120.0" y1="246" x2="120.0" y2="282" class="ln"/>
-<rect x="122.0" y="248" width="96.0" height="32" rx="3" class="bxa"/>
-<text x="170.0" y="269" class="tb" text-anchor="middle">0x0d</text>
-<line x1="220.0" y1="246" x2="220.0" y2="282" class="ln"/>
-<text x="270.0" y="269" class="tm" text-anchor="middle">…</text>
-<line x1="170.0" y1="282" x2="170.0" y2="300" class="ac" marker-end="url(#arr)"/>
+<text x="28" y="269" class="tm" text-anchor="start">children:</text>
+<rect x="102" y="248" width="216" height="32" rx="3" class="bxa"/>
+<text x="210" y="269" class="tb" text-anchor="middle">0x0d</text>
+<line x1="210" y1="282" x2="210" y2="300" class="ac" marker-end="url(#arr)"/>
 <rect x="20" y="300" width="300" height="60" rx="4" class="bx"/>
 <line x1="20" y1="324" x2="320" y2="324" class="ln"/>
 <text x="28" y="317" class="ts" text-anchor="start">depth 3, base 2001:d00::/24</text>
-<text x="70.0" y="347" class="tm" text-anchor="middle">…</text>
-<line x1="120.0" y1="324" x2="120.0" y2="360" class="ln"/>
-<rect x="122.0" y="326" width="96.0" height="32" rx="3" class="bxa"/>
-<text x="170.0" y="347" class="tb" text-anchor="middle">0xb8</text>
-<line x1="220.0" y1="324" x2="220.0" y2="360" class="ln"/>
-<text x="270.0" y="347" class="tm" text-anchor="middle">…</text>
-<line x1="170.0" y1="360" x2="170.0" y2="378" class="ac" marker-end="url(#arr)"/>
-<text x="170" y="394" class="ts" text-anchor="middle">⋮  11 more nodes, one entry each</text>
+<text x="28" y="347" class="tm" text-anchor="start">children:</text>
+<rect x="102" y="326" width="216" height="32" rx="3" class="bxa"/>
+<text x="210" y="347" class="tb" text-anchor="middle">0xb8</text>
+<line x1="210" y1="360" x2="210" y2="378" class="ac" marker-end="url(#arr)"/>
+<text x="210" y="394" class="ts" text-anchor="middle">⋮  11 more nodes, one entry each</text>
 <rect x="20" y="408" width="300" height="60" rx="4" class="bx"/>
 <line x1="20" y1="432" x2="320" y2="432" class="ln"/>
 <text x="28" y="425" class="ts" text-anchor="start">depth 15, base 2001:db8::/120</text>
-<rect x="22.0" y="434" width="96.0" height="32" rx="3" class="bxh"/>
-<text x="70.0" y="455" class="tb" text-anchor="middle">0x01</text>
-<line x1="120.0" y1="432" x2="120.0" y2="468" class="ln"/>
-<rect x="122.0" y="434" width="96.0" height="32" rx="3" class="bxh"/>
-<text x="170.0" y="455" class="tb" text-anchor="middle">0x02</text>
-<line x1="220.0" y1="432" x2="220.0" y2="468" class="ln"/>
-<text x="270.0" y="455" class="tm" text-anchor="middle">…</text>
+<text x="28" y="455" class="tm" text-anchor="start">children:</text>
+<rect x="102" y="434" width="106" height="32" rx="3" class="bxh"/>
+<text x="155" y="455" class="tb" text-anchor="middle">0x01</text>
+<rect x="212" y="434" width="106" height="32" rx="3" class="bxh"/>
+<text x="265" y="455" class="tb" text-anchor="middle">0x02</text>
 <text x="20" y="490" class="t" text-anchor="start">16 nodes for 2 prefixes</text>
 <text x="400" y="52" class="tb" text-anchor="start">with path compression: one jump</text>
 <rect x="400" y="66" width="340" height="60" rx="4" class="bx"/>
 <line x1="400" y1="90" x2="740" y2="90" class="ln"/>
 <text x="408" y="83" class="ts" text-anchor="start">root</text>
-<text x="456.6666666666667" y="113" class="tm" text-anchor="middle">…</text>
-<line x1="513.3333333333334" y1="90" x2="513.3333333333334" y2="126" class="ln"/>
-<rect x="515.3333333333334" y="92" width="109.33333333333333" height="32" rx="3" class="bxa"/>
-<text x="570.0" y="113" class="tb" text-anchor="middle">0x20</text>
-<line x1="626.6666666666666" y1="90" x2="626.6666666666666" y2="126" class="ln"/>
-<text x="683.3333333333333" y="113" class="tm" text-anchor="middle">…</text>
-<line x1="570.0" y1="126" x2="570.0" y2="148" class="ac" marker-end="url(#arr)"/>
+<text x="408" y="113" class="tm" text-anchor="start">children:</text>
+<rect x="482" y="92" width="256" height="32" rx="3" class="bxa"/>
+<text x="610" y="113" class="tb" text-anchor="middle">0x20</text>
+<line x1="610" y1="126" x2="610" y2="148" class="ac" marker-end="url(#arr)"/>
 <rect x="440" y="148" width="260" height="56" rx="4" class="bxw"/>
 <text x="448" y="167" class="tac" text-anchor="start">skip edge</text>
 <text x="448" y="185" class="tm" text-anchor="start">depth 15, base 2001:db8::/120</text>
@@ -116,13 +99,11 @@
 <rect x="400" y="226" width="340" height="60" rx="4" class="bx"/>
 <line x1="400" y1="250" x2="740" y2="250" class="ln"/>
 <text x="408" y="243" class="ts" text-anchor="start">depth 15, base 2001:db8::/120</text>
-<rect x="402.0" y="252" width="109.33333333333333" height="32" rx="3" class="bxh"/>
-<text x="456.6666666666667" y="273" class="tb" text-anchor="middle">0x01</text>
-<line x1="513.3333333333334" y1="250" x2="513.3333333333334" y2="286" class="ln"/>
-<rect x="515.3333333333334" y="252" width="109.33333333333333" height="32" rx="3" class="bxh"/>
-<text x="570.0" y="273" class="tb" text-anchor="middle">0x02</text>
-<line x1="626.6666666666666" y1="250" x2="626.6666666666666" y2="286" class="ln"/>
-<text x="683.3333333333333" y="273" class="tm" text-anchor="middle">…</text>
+<text x="408" y="273" class="tm" text-anchor="start">children:</text>
+<rect x="482" y="252" width="126" height="32" rx="3" class="bxh"/>
+<text x="545" y="273" class="tb" text-anchor="middle">0x01</text>
+<rect x="612" y="252" width="126" height="32" rx="3" class="bxh"/>
+<text x="675" y="273" class="tb" text-anchor="middle">0x02</text>
 <text x="400" y="308" class="t" text-anchor="start">2 nodes, 1 skip; the slots hold two fringes</text>
 <text x="400" y="330" class="ts" text-anchor="start">The skip stores the first 15 octets, it jumps over 14:</text>
 <text x="400" y="348" class="ts" text-anchor="start">every address below it must start with all 15.</text>

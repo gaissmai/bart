@@ -48,39 +48,28 @@
 <rect x="20" y="40" width="300" height="60" rx="4" class="bx"/>
 <line x1="20" y1="64" x2="320" y2="64" class="ln"/>
 <text x="28" y="57" class="ts" text-anchor="start">IPv6 root</text>
-<rect x="22.0" y="66" width="71.0" height="32" rx="3" class="bxa"/>
-<text x="57.5" y="87" class="tb" text-anchor="middle">0x00</text>
-<line x1="95.0" y1="64" x2="95.0" y2="100" class="ln"/>
-<text x="132.5" y="87" class="tm" text-anchor="middle">…</text>
-<line x1="170.0" y1="64" x2="170.0" y2="100" class="ln"/>
-<text x="207.5" y="87" class="tm" text-anchor="middle">0x20</text>
-<line x1="245.0" y1="64" x2="245.0" y2="100" class="ln"/>
-<text x="282.5" y="87" class="tm" text-anchor="middle">…</text>
-<line x1="57.5" y1="100" x2="57.5" y2="122" class="ac" marker-end="url(#arr)"/>
+<text x="28" y="87" class="tm" text-anchor="start">children:</text>
+<rect x="102" y="66" width="106" height="32" rx="3" class="bxa"/>
+<text x="155" y="87" class="tb" text-anchor="middle">0x00</text>
+<rect x="212" y="66" width="106" height="32" rx="3" class="bx"/>
+<text x="265" y="87" class="tb" text-anchor="middle">0x20</text>
+<line x1="155" y1="100" x2="155" y2="122" class="ac" marker-end="url(#arr)"/>
 <rect x="30" y="122" width="280" height="56" rx="4" class="bxw"/>
 <text x="38" y="141" class="tac" text-anchor="start">skip edge</text>
 <text x="38" y="159" class="tm" text-anchor="start">depth 12, base ::ffff:0:0/96</text>
-<line x1="110" y1="178" x2="110" y2="200" class="ac" marker-end="url(#arr)"/>
+<line x1="170" y1="178" x2="170" y2="200" class="ac" marker-end="url(#arr)"/>
 <rect x="20" y="200" width="300" height="60" rx="4" class="bx"/>
 <line x1="20" y1="224" x2="320" y2="224" class="ln"/>
 <text x="28" y="217" class="ts" text-anchor="start">depth 12: like the IPv4 root</text>
-<text x="50.0" y="247" class="tm" text-anchor="middle">0</text>
-<line x1="80.0" y1="224" x2="80.0" y2="260" class="ln"/>
-<text x="110.0" y="247" class="tm" text-anchor="middle">…</text>
-<line x1="140.0" y1="224" x2="140.0" y2="260" class="ln"/>
-<text x="170.0" y="247" class="tm" text-anchor="middle">10</text>
-<line x1="200.0" y1="224" x2="200.0" y2="260" class="ln"/>
-<text x="230.0" y="247" class="tm" text-anchor="middle">…</text>
-<line x1="260.0" y1="224" x2="260.0" y2="260" class="ln"/>
-<text x="290.0" y="247" class="tm" text-anchor="middle">255</text>
+<text x="170" y="247" class="t" text-anchor="middle">the same entries as in the IPv4 root</text>
 <text x="20" y="282" class="ts" text-anchor="start">below: the same nodes as the IPv4 table</text>
 <text x="400" y="64" class="tb" text-anchor="start">memory, Tier-1 IPv4 table, Table[*T]</text>
 <text x="400" y="104" class="t" text-anchor="start">as IPv4</text>
-<rect x="530" y="88" width="111.28" height="24" rx="2" class="bxh"/>
-<text x="649.28" y="105" class="t" text-anchor="start">28.6 bytes/prefix</text>
+<rect x="530" y="88" width="96" height="24" rx="2" class="bxh"/>
+<text x="634" y="105" class="t" text-anchor="start">28.6 bytes/prefix</text>
 <text x="400" y="144" class="t" text-anchor="start">mapped into IPv6</text>
-<rect x="530" y="128" width="111.28" height="24" rx="2" class="bxh"/>
-<text x="649.28" y="145" class="t" text-anchor="start">28.6 bytes/prefix</text>
+<rect x="530" y="128" width="96" height="24" rx="2" class="bxh"/>
+<text x="634" y="145" class="t" text-anchor="start">28.6 bytes/prefix</text>
 <text x="400" y="178" class="ts" text-anchor="start">Without path compression, all mapped prefixes</text>
 <text x="400" y="196" class="ts" text-anchor="start">would hang below a common chain of 12 nodes,</text>
 <text x="400" y="214" class="ts" text-anchor="start">and every lookup would take 12 extra steps.</text>
