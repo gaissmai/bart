@@ -171,12 +171,12 @@
   // The example trie of chapter 8, with the places of its parts in the
   // drawing. The prefixes are by base index, the slots by octet.
   const depth3 = {
-    kind: "node", depth: 3, title: "depth 3, base 10.5.6.0/24", x: 280, y: 440, w: 270,
+    kind: "node", depth: 3, title: "depth 3, base 10.5.6.0/24", x: 280, y: 440, w: 285,
     prefixes: { 5: ["10.5.6.64/26", "dmz 1"], 6: ["10.5.6.128/26", "dmz 2"] },
     slots: {},
   };
   const depth2 = {
-    kind: "node", depth: 2, title: "depth 2, base 10.1.0.0/16", x: 1, y: 330, w: 250,
+    kind: "node", depth: 2, title: "depth 2, base 10.1.0.0/16", x: 1, y: 330, w: 275,
     prefixes: { 1: ["10.1.0.0/16", "site A"], 129: ["10.1.2.0/23", "office"] },
     slots: { 7: { kind: "fringe", prefix: "10.1.7.0/24", value: "lab", x: 1, y: 470, w: 190 } },
   };
@@ -355,35 +355,36 @@
       if (s.best && s.best.node === p) {
         g.append(svg("text", { x: p.x + p.w - 8, y: p.y + 17, class: "end way" }, "best"));
       }
+
+      // prefixes and children are both sparse arrays: only the entries in use
+      const left = p.x + 80;
+      g.append(svg("text", { x: p.x + 8, y: p.y + 36, class: "mono" }, "prefixes:"));
       if (idxs.length === 0) {
-        g.append(svg("text", { x: p.x + 8, y: p.y + 36, class: "mono gray" }, "no prefixes"));
+        g.append(svg("text", { x: left + 3, y: p.y + 36, class: "mono gray" }, "none"));
       }
       idxs.forEach((i, row) => {
         const y = p.y + 36 + 18 * row;
         const hit = has(p) && s.found[1] === Number(i);
-        if (hit) g.append(svg("rect", { x: p.x + 4, y: y - 14, width: p.w - 8, height: 18, rx: 3, class: "box green" }));
-        g.append(svg("text", { x: p.x + 8, y: y, class: "mono" + (hit ? " green" : "") }, `${i} = ${p.prefixes[i].join(" ")}`));
+        if (hit) g.append(svg("rect", { x: left, y: y - 14, width: p.w - 83, height: 18, rx: 3, class: "box green" }));
+        g.append(svg("text", { x: left + 3, y: y, class: "mono" + (hit ? " green" : "") }, `${i} = ${p.prefixes[i].join(" ")}`));
       });
 
-      // the slots in use, with gaps for the others
+      g.append(svg("text", { x: p.x + 8, y: slotY + 19, class: "mono" }, "children:"));
       const slots = Object.keys(p.slots);
       if (slots.length === 0) {
-        g.append(svg("text", { x: p.x + 8, y: slotY + 19, class: "mono gray" }, "no slots in use"));
+        g.append(svg("text", { x: left + 3, y: slotY + 19, class: "mono gray" }, "none"));
         return;
       }
-      const gap = 24;
-      const w = (p.w - gap * (slots.length + 1)) / slots.length;
+      const w = (p.w - 80) / slots.length;
       slots.forEach((o, i) => {
-        const x = p.x + gap + i * (w + gap);
+        const x = left + i * w;
         const chosen = s.asked.includes(p) && Number(o) === octets[p.depth];
         const cls = chosen ? (p === s.n ? "yellow" : "blue") : "gray";
-        g.append(svg("text", { x: x - gap / 2, y: slotY + 19, class: "mono mid gray" }, "…"));
-        g.append(svg("rect", { x: x, y: slotY, width: w, height: 28, rx: 3, class: "box " + cls }));
+        g.append(svg("rect", { x: x, y: slotY, width: w - 3, height: 28, rx: 3, class: "box " + cls }));
         g.append(svg("text", { x: x + w / 2, y: slotY + 19, class: "mono mid " + (chosen ? cls : "") }, o));
         edge(x + w / 2, slotY + 28, p.slots[o]);
         drawPart(p.slots[o]);
       });
-      g.append(svg("text", { x: p.x + p.w - gap / 2, y: slotY + 19, class: "mono mid gray" }, "…"));
     }
     if (s.sum) drawSum(g, s.sum);
     drawPart(root);

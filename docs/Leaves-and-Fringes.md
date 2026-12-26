@@ -59,6 +59,11 @@ with the base `10.0.0.0/8`:
 
 ![Fringe, leaf and node in the slots of a node](images/leaf-fringe.svg)
 
+From here on, the pictures show a node as it is stored: only the occupied
+slots, packed without gaps. The number in a slot is its octet; it comes from
+the bitset of [chapter 5](Popcount-Compression.md), it is not the position in
+the array.
+
 - slot 1 holds a **fringe**: the prefix `10.1.0.0/16` ends exactly with
   octet 1, only its value is stored;
 - slot 2 holds a **leaf** with the prefix `10.2.3.0/24`: it is the only
