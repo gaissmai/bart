@@ -202,6 +202,24 @@ func TestLiteFrozenSmall(t *testing.T) {
 	}
 }
 
+// A node is contained as a whole with all 256 octets, not with 255.
+func TestLiteFrozenFullNode(t *testing.T) {
+	t.Parallel()
+	l := new(Lite)
+	for o := range 255 {
+		l.Insert(netip.PrefixFrom(netip.AddrFrom4([4]byte{10, uint8(o)}), 16))
+	}
+	last := netip.MustParseAddr("10.255.1.2")
+
+	if lf := l.Freeze(); len(lf.nodes) != 2 || lf.Contains(last) {
+		t.Errorf("255 octets: %d nodes, want 2, Contains(%v) %v, want false", len(lf.nodes), last, lf.Contains(last))
+	}
+	l.Insert(netip.MustParsePrefix("10.255.0.0/16"))
+	if lf := l.Freeze(); len(lf.nodes) != 1 || !lf.Contains(last) {
+		t.Errorf("256 octets: %d nodes, want 1, Contains(%v) %v, want true", len(lf.nodes), last, lf.Contains(last))
+	}
+}
+
 func TestLiteFrozenEmpty(t *testing.T) {
 	t.Parallel()
 	l := new(Lite)
