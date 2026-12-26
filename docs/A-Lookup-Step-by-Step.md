@@ -158,8 +158,9 @@ this path, nothing below them exists.
 
 <div class="bart-demo" data-demo="lookup" data-ips="10.1.7.9 10.20.30.40 10.20.31.1 10.1.3.5 10.5.6.200 10.5.6.100" markdown>
 
-In the [guide on the web](https://gaissmai.github.io/bart/A-Lookup-Step-by-Step/#five-lookups)
-you can go through these lookups step by step.
+With JavaScript, you can go through these lookups step by step in the
+[guide on the web](https://gaissmai.github.io/bart/A-Lookup-Step-by-Step/#five-lookups).
+They are described one by one below.
 
 </div>
 
