@@ -172,6 +172,7 @@ code, kbd, pre {
 .bart-demo .rule { stroke: var(--gray); }
 .bart-demo .dashed { stroke-dasharray: 4 3; }
 .bart-demo text.dashed { stroke: none; }
+.bart-demo polyline { fill: none; }
 .bart-demo .edge { stroke: var(--gray); stroke-width: 1.2; stroke-dasharray: 4 3; }
 .bart-demo .edge:is(.green, .yellow, .blue) { stroke-width: 2; stroke-dasharray: none; }
 .bart-demo .edge.green { stroke: var(--green); }

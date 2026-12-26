@@ -348,9 +348,9 @@ The three addresses end in three different ways: at a fringe, at a prefix of
 the last node, and at the match above it.
 
 **10.1.7.9** ends at a fringe. The way goes from the root n#0 to n#1 and
-n#2. In slot 7 of n#2 is the fringe 10.1.7.0/24. Nothing in the trie can be
-longer, so its value v#3 is the answer. The prefixes of the three nodes are
-not read.
+n#2. In slot 7 of n#2 is the fringe 10.1.7.0/24. No longer prefix can match
+the address: there is nothing below a fringe. So its value v#3 is the answer,
+and the prefixes of the three nodes are not read.
 
 ![The lookup of 10.1.7.9 ends at a fringe](images/frozen-lookup-fringe.svg)
 
