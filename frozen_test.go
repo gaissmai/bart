@@ -61,27 +61,6 @@ func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr
 	}
 }
 
-// checkLiteFrozen compares l with both frozen copies for every probe.
-func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
-	t.Helper()
-	for _, mode := range []struct {
-		name   string
-		dirMin int
-	}{{"direct pointing", 0}, {"from the root", math.MaxInt}} {
-		lf := &LiteFrozen{frozen: *newFrozen[struct{}]()}
-		l.tbl.freeze(&lf.frozen, mode.dirMin)
-		if got, want := lf.frozen.dumpString(), l.tbl.dumpString(); got != want {
-			t.Fatalf("%s, %s: the frozen tree differs from the lite:\n%s\nwant:\n%s",
-				what, mode.name, got, want)
-		}
-		for _, a := range probes {
-			if c1, c2 := l.Contains(a), lf.Contains(a); c1 != c2 {
-				t.Fatalf("%s, %s: Contains(%v): lite %v, frozen %v", what, mode.name, a, c1, c2)
-			}
-		}
-	}
-}
-
 // TestFrozenDump: the dump with notes, arrays and direct pointing of a
 // small table, as an example of the format and to keep the notes right:
 // the match above a node, the indices into the arrays.
@@ -372,31 +351,6 @@ func TestFrozenRandom(t *testing.T) {
 	}
 }
 
-func TestLiteFrozenRandom(t *testing.T) {
-	t.Parallel()
-	for seed := range 300 {
-		prng := rand.New(rand.NewPCG(uint64(seed), 78))
-		l, tbl := new(Lite), new(Table[int])
-		for range 1 + prng.IntN(500) {
-			a := random.ClusterAddr(prng, prng.IntN(2) == 0)
-			pfx := netip.PrefixFrom(a, prng.IntN(a.BitLen()+1)).Masked()
-			l.Insert(pfx)
-			tbl.Insert(pfx, 0) // only for probeAddrs
-		}
-		probes := probeAddrs(prng, tbl, 300)
-		checkLiteFrozen(t, "random", l, probes)
-		checkLiteFrozen(t, "random, aggregated", l.AggregatePersist(), probes)
-	}
-
-	// the public constructor, with the default threshold
-	l := new(Lite)
-	l.Insert(netip.MustParsePrefix("10.0.0.0/8"))
-	lf := l.Freeze()
-	if !lf.Contains(netip.MustParseAddr("10.1.2.3")) || lf.Contains(netip.MustParseAddr("11.0.0.0")) {
-		t.Fatal("Lite.Freeze: wrong Contains")
-	}
-}
-
 // TestFrozenSmall: tables of 1 to 6 prefixes of any length. There the
 // direct pointing meets leaves, fringes and jumps in the root and at depth
 // 1, the special cases of directPointing.
@@ -496,14 +450,5 @@ func TestTableFreezeEmptyAllocs(t *testing.T) {
 		_ = empty.Freeze()
 	}); a > 0 {
 		t.Errorf("Table.Freeze: %v allocations, want 0", a)
-	}
-}
-
-func TestLiteFreezeEmptyAllocs(t *testing.T) {
-	if a := testing.AllocsPerRun(5, func() {
-		var empty Lite
-		_ = empty.Freeze()
-	}); a > 0 {
-		t.Errorf("Lite.Freeze: %v allocations, want 0", a)
 	}
 }

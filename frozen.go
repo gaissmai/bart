@@ -121,9 +121,8 @@ package bart
 //
 // # Lite
 //
-// Lite.Freeze freezes the Table[struct{}] inside a Lite, LiteFrozen wraps
-// the Frozen[struct{}] with only Contains. values is then a slice of
-// empty structs, it takes no memory.
+// Lite.Freeze does not use this layout: a LiteFrozen has only Contains and
+// needs less, see frozen_lite.go.
 
 import (
 	"math/bits"
@@ -772,31 +771,4 @@ func (f *Frozen[T]) fallbackValue(v uint32) (val T, ok bool) {
 		return val, false
 	}
 	return f.values[v-1], true
-}
-
-// LiteFrozen is an immutable copy of a Lite for fast Contains, made by
-// [Lite.Freeze], see [Frozen].
-//
-// The zero value and a nil *LiteFrozen are not valid, use Lite.Freeze.
-type LiteFrozen struct {
-	// by value, not a pointer: Contains needs no extra load
-	frozen Frozen[struct{}]
-}
-
-// Freeze returns an immutable copy of l for fast Contains, see [Frozen]
-// and [LiteFrozen]. l is not changed and can still be used and modified,
-// the frozen copy shares nothing with it, a Lite has no values.
-func (l *Lite) Freeze() *LiteFrozen {
-	// Table[struct{}].Freeze is manually inlined here to avoid exceeding
-	// the inlining budget. This allows the caller to take advantage of
-	// mid-stack inlining to eliminate this allocation.
-	f := &LiteFrozen{frozen: Frozen[struct{}]{root4: noNode, root6: noNode}}
-	l.tbl.freeze(&f.frozen, frozenDirMin)
-	return f
-}
-
-// Contains reports whether any prefix matches ip, like [Lite.Contains] on
-// the table that was frozen.
-func (lf *LiteFrozen) Contains(ip netip.Addr) bool {
-	return lf.frozen.Contains(ip)
 }
