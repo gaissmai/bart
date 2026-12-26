@@ -132,7 +132,11 @@ update that touches a node copies it, as a persistent update would. But the
 copy belongs to the transaction, nobody else can see it yet, so every
 later update in the same transaction changes it in place.
 
+<div class="bart-demo" data-demo="txn" markdown>
+
 ![A transaction copies each node at most once](images/txn-copies.svg)
+
+</div>
 
 How much that saves depends on how close the updates are to each other.
 Measured with batches of 1,000 updates of existing routes in the Tier-1
