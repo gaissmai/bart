@@ -100,6 +100,7 @@ code, kbd, pre {
 }
 
 .bart-demo :is(select, button) {
+  font: inherit;
   padding: 0.2rem 0.6rem;
   color: var(--text);
   background: var(--gray-bg);
@@ -112,11 +113,13 @@ code, kbd, pre {
   cursor: pointer;
 }
 
-/* the labels change, the buttons must not */
-.bart-demo form.wide {
-  gap: 0.4rem 0.6rem;
+.bart-demo .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
 }
 
+/* the labels change, the buttons must not */
 .bart-demo form.wide button {
   min-width: 10.5rem;
 }
@@ -139,6 +142,12 @@ code, kbd, pre {
 
 .bart-demo .note p {
   margin: 0.2em 0 0;
+}
+
+@media (max-width: 45em) {
+  .bart-demo .note {
+    min-height: 7.7em;
+  }
 }
 
 /* below this width the labels are too small, better scroll */
@@ -171,7 +180,6 @@ code, kbd, pre {
 .bart-demo .head { fill: var(--blue); }
 .bart-demo .rule { stroke: var(--gray); }
 .bart-demo .dashed { stroke-dasharray: 4 3; }
-.bart-demo text.dashed { stroke: none; }
 .bart-demo polyline { fill: none; }
 .bart-demo .edge { stroke: var(--gray); stroke-width: 1.2; stroke-dasharray: 4 3; }
 .bart-demo .edge:is(.green, .yellow, .blue) { stroke-width: 2; stroke-dasharray: none; }
@@ -179,3 +187,9 @@ code, kbd, pre {
 .bart-demo .edge.yellow { stroke: var(--yellow); }
 .bart-demo .edge.blue { stroke: var(--blue); }
 .bart-demo .edge.way { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: none; }
+
+/* on paper there is nothing to scroll and nothing to click */
+@media print {
+  .bart-demo form { display: none; }
+  .bart-demo svg { min-width: 0; }
+}
