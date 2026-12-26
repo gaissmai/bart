@@ -49,11 +49,9 @@
 <line x1="20" y1="64" x2="320" y2="64" class="ln"/>
 <text x="28" y="57" class="ts" text-anchor="start">IPv6 root</text>
 <text x="28" y="87" class="tm" text-anchor="start">children:</text>
-<rect x="102" y="66" width="106" height="32" rx="3" class="bxa"/>
-<text x="155" y="87" class="tb" text-anchor="middle">0x00</text>
-<rect x="212" y="66" width="106" height="32" rx="3" class="bx"/>
-<text x="265" y="87" class="tb" text-anchor="middle">0x20</text>
-<line x1="155" y1="100" x2="155" y2="122" class="ac" marker-end="url(#arr)"/>
+<rect x="102" y="66" width="216" height="32" rx="3" class="bxa"/>
+<text x="210" y="87" class="tb" text-anchor="middle">0x00</text>
+<line x1="210" y1="100" x2="210" y2="122" class="ac" marker-end="url(#arr)"/>
 <rect x="30" y="122" width="280" height="56" rx="4" class="bxw"/>
 <text x="38" y="141" class="tac" text-anchor="start">skip edge</text>
 <text x="38" y="159" class="tm" text-anchor="start">depth 12, base ::ffff:0:0/96</text>
