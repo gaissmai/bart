@@ -24,7 +24,7 @@ How BART works, from multibit tries to frozen tables, is explained step by step 
 BART offers two table variants for different use cases, and a frozen copy of each:
 - **`bart.Table[T]`**: stores a payload of type `T` with each prefix.
 - **`bart.Lite`**: a payload-free variant for ACLs and other prefix sets, a thin wrapper around `Table[struct{}]`.
-- **`bart.Frozen[T]`** and **`bart.LiteFrozen`**: optional immutable copies made by `Table.Freeze` and `Lite.Freeze`, faster and smaller: `Frozen[T]` has only `Lookup` and `Contains`, `LiteFrozen` only `Contains`. Worth it for large tables that are read far more often than they change, e.g. a forwarding table (FIB) frozen from the routing table (RIB) after a batch of updates.
+- **`bart.Frozen[T]`** and **`bart.LiteFrozen`**: optional immutable copies made by `Table.Freeze` and `Lite.Freeze`, faster and smaller: `Frozen[T]` has only `Lookup` and `Contains`, `LiteFrozen` only `Contains`, for the full Internet table in 3 MiB. Worth it for large tables that are read far more often than they change, e.g. a forwarding table (FIB) frozen from the routing table (RIB) after a batch of updates.
 
 BART is a multibit trie with a stride of 8 bits, built on Donald E. Knuth’s **Allotment Routing Table** (ART). [Popcount compression](https://gaissmai.github.io/bart/Popcount-Compression/), [leaves and fringes](https://gaissmai.github.io/bart/Leaves-and-Fringes/) and [internal path compression](https://gaissmai.github.io/bart/Path-Compression/) cut the memory to a fraction of that of ART, with comparable lookup times. There are never more nodes than prefixes, and the structure depends only on the stored prefixes, not on the order of the updates. A [frozen table](https://gaissmai.github.io/bart/Frozen-Tables/) compiles the same trie into flat arrays, with direct pointing over the first 16 bits for an IP version with at least 1,024 prefixes (below, a lookup starts at the root): on the full Internet table, lookups with a match are about 30% faster for IPv4 and 25% for IPv6 in the caches, twice as fast over the whole table, with half the memory for IPv4 and two thirds for IPv6, see [Benchmarks](#benchmarks).
 
@@ -148,21 +148,21 @@ pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
                   │     Lite     │             LiteFrozen              │
                   │    sec/op    │   sec/op     vs base                │
-Contains v4 match   15.290n ± 1%   9.839n ± 1%  -35.65% (p=0.000 n=10)
-Contains v4 miss     7.690n ± 0%   7.093n ± 1%   -7.77% (p=0.000 n=10)
-Contains v6 match    27.59n ± 1%   26.15n ± 2%   -5.22% (p=0.000 n=10)
-Contains v6 miss     25.57n ± 1%   25.11n ± 2%   -1.80% (p=0.000 n=10)
-geomean              16.97n        14.63n       -13.79%
+Contains v4 match   15.250n ± 1%   7.531n ± 1%  -50.61% (p=0.000 n=10)
+Contains v4 miss     7.684n ± 1%   4.521n ± 1%  -41.15% (p=0.000 n=10)
+Contains v6 match    27.79n ± 1%   17.73n ± 1%  -36.21% (p=0.000 n=10)
+Contains v6 miss     25.52n ± 0%   20.77n ± 1%  -18.62% (p=0.000 n=10)
+geomean              16.98n        10.58n       -37.68%
 ```
 
-For an ACL, freeze `l.AggregatePersist()` instead of `l`: the fewest prefixes with the same `Contains`, on the full table about a fifth, a smaller and faster copy.
+`Lite.Freeze` keeps only what `Contains` needs: prefixes covered by others are not stored, neighbors that fill an octet are merged. An `AggregatePersist` before it is not necessary.
 
 The frozen copies also need less memory, in bytes per prefix of the same table (`go test -run='^$' -bench='^BenchmarkMem$/^data=tier1-[46]$/'`):
 
 |      | Table | Frozen | Lite | LiteFrozen |
 |------|------:|-------:|-----:|-----------:|
-| IPv4 |  28.6 |   13.9 | 19.4 |        5.9 |
-| IPv6 |  49.4 |   30.3 | 40.6 |       22.2 |
+| IPv4 |  28.6 |   13.9 | 19.4 |        1.1 |
+| IPv6 |  49.4 |   30.3 | 40.6 |        7.7 |
 
 The table holds 1,079,475 IPv4 and 263,049 IPv6 prefixes, a snapshot of [bgp.tools](https://bgp.tools), see [Credit](#credit).
 

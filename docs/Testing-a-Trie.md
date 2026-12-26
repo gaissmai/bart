@@ -219,7 +219,7 @@ There are seven targets, all against the golden table or a reference:
 | `FuzzTableDifference` | two tables: `DifferencePersist` and `Difference` against a simple reference, the lookups at all borders, both tables unchanged |
 | `FuzzTableAggregate` | `Table.AggregatePersist` against the golden aggregation with values; `Lookup` at the borders of all prefixes before and after; idempotence |
 | `FuzzLiteAggregate` | `Lite.AggregatePersist` against the golden aggregation |
-| `FuzzFrozen` | `Freeze` of a `Table` and a `Lite`: the dump of the frozen trie against the dump of the table, `Lookup` and `Contains` of the frozen copy against the table, with and without direct pointing |
+| `FuzzFrozen` | `Freeze` of a `Table` and a `Lite`: the dump of the frozen trie against the dump of the table, for a `Lite` the prefixes read back from the arrays, both aggregated, `Lookup` and `Contains` of the frozen copy against the table, with and without direct pointing |
 
 `FuzzTableOps` keeps every persistent version and the base of every
 transaction, together with a copy of its golden table. At the end, the

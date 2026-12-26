@@ -150,7 +150,7 @@ const frozenDirMin = 1024
 // match is about 30% faster for IPv4 and 25% for IPv6 than on the table,
 // in the caches; over the whole table it is twice as fast. The frozen table
 // needs half the memory for IPv4 and two thirds for IPv6, less with small
-// values: a frozen Lite needs a third of the memory of the Lite for IPv4.
+// values. For a Lite see [LiteFrozen].
 //
 // The trie of the table is compiled into flat arrays, linked by indices
 // instead of pointers.
@@ -163,8 +163,7 @@ const frozenDirMin = 1024
 // for updates, freeze a snapshot and publish it, e.g. with atomic.Pointer;
 // the readers use the frozen table without locks while the next one is
 // made. Freezing the full IPv4 Internet table takes about 50 ms with
-// pointer values, 14 ms for a Lite: freeze after a batch of updates, not
-// after each one.
+// pointer values: freeze after a batch of updates, not after each one.
 //
 //	var fib atomic.Pointer[bart.Frozen[*Route]]
 //	fib.Store(rib.Freeze()) // before the readers start, also with an empty rib
