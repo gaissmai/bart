@@ -54,7 +54,7 @@
 <text x="28" y="129" class="ts" text-anchor="start">depth 2, base 2001::/16</text>
 <text x="28" y="159" class="tm" text-anchor="start">children:</text>
 <rect x="102" y="138" width="106" height="32" rx="3" class="bx"/>
-<text x="155" y="159" class="tb" text-anchor="middle">0x06</text>
+<text x="155" y="159" class="tb" text-anchor="middle">0x0c</text>
 <rect x="212" y="138" width="106" height="32" rx="3" class="bxa"/>
 <text x="265" y="159" class="tb" text-anchor="middle">0x0d</text>
 <line x1="265" y1="172" x2="265" y2="194" class="ac" marker-end="url(#arr)"/>
@@ -72,7 +72,7 @@
 <text x="408" y="129" class="ts" text-anchor="start">depth 2, base 2001::/16</text>
 <text x="408" y="159" class="tm" text-anchor="start">children:</text>
 <rect x="482" y="138" width="126" height="32" rx="3" class="bx"/>
-<text x="545" y="159" class="tb" text-anchor="middle">0x06</text>
+<text x="545" y="159" class="tb" text-anchor="middle">0x0c</text>
 <rect x="612" y="138" width="126" height="32" rx="3" class="bxa"/>
 <text x="675" y="159" class="tb" text-anchor="middle">0x0d</text>
 <line x1="675" y1="172" x2="675" y2="194" class="ac" marker-end="url(#arr)"/>
