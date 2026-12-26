@@ -87,7 +87,7 @@ code, kbd, pre {
   gap: 0.5rem;
 }
 
-.bart-demo input {
+.bart-demo input[type="range"] {
   width: 11rem;
   accent-color: var(--blue);
 }
@@ -95,6 +95,39 @@ code, kbd, pre {
 .bart-demo output {
   min-width: 2rem;
   font-family: var(--md-code-font);
+}
+
+.bart-demo :is(select, button) {
+  padding: 0.2rem 0.6rem;
+  color: var(--text);
+  background: var(--gray-bg);
+  border: 1px solid var(--gray);
+  border-radius: 0.2rem;
+}
+
+.bart-demo button {
+  min-width: 3.6rem;
+  cursor: pointer;
+}
+
+.bart-demo button:last-child {
+  background: var(--blue-bg);
+  border-color: var(--blue);
+}
+
+.bart-demo button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* room for the longest text, the picture below must not jump */
+.bart-demo .note {
+  min-height: 4.8em;
+  margin-top: 1rem;
+}
+
+.bart-demo .note p {
+  margin: 0.2em 0 0;
 }
 
 .bart-demo svg {
@@ -107,8 +140,10 @@ code, kbd, pre {
 .bart-demo text.small { font-size: 12px; fill: var(--muted); }
 .bart-demo text.mono { font: 13px var(--md-code-font); }
 .bart-demo text.mid { text-anchor: middle; }
+.bart-demo text.end { text-anchor: end; }
 .bart-demo text.gray { fill: var(--gray); }
 .bart-demo text:is(.blue, .green, .yellow) { fill: var(--text); font-weight: bold; }
+.bart-demo tspan.hit { fill: var(--green); font-weight: bold; }
 .bart-demo text.way { fill: var(--blue); font-weight: bold; }
 .bart-demo .box { stroke-width: 1.5; }
 .bart-demo .box.gray { fill: var(--gray-bg); stroke: var(--gray); }

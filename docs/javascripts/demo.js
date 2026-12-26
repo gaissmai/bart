@@ -1,12 +1,14 @@
-// Interactive versions of two figures of chapter 3, ART-Base-Index.md.
-//
-// A figure stands in the Markdown as usual, wrapped in
+// The interactive figures of the guide. In the Markdown there is a
 //
 //	<div class="bart-demo" data-demo="index" data-octet="160" data-len="3" markdown>
 //
-// and is replaced here by a drawing of the same kind with two sliders. It
-// starts with the values of the figure, so the text around it fits. Without
-// JavaScript, and on GitHub, the figure stays.
+// around a normal figure or a text. Its content is replaced here; without
+// JavaScript, and on GitHub, it stays.
+//
+//   - index, heap: the base index, chapter 3, ART-Base-Index.md. They start
+//     with the values of the figure they replace, so the text around fits.
+//   - lookup: a lookup in the example trie, step by step, chapter 8,
+//     A-Lookup-Step-by-Step.md.
 (function () {
   "use strict";
 
@@ -107,10 +109,11 @@
     g.append(nodes);
   }
 
-  const demos = {
-    index: { width: 760, height: 254, draw: drawIndex },
-    heap: { width: 860, height: 504, draw: drawHeap },
-  };
+  function picture(width, height) {
+    const pic = svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img" });
+    pic.style.maxWidth = width + "px";
+    return pic;
+  }
 
   function slider(form, name, max, value) {
     const label = document.createElement("label");
@@ -125,30 +128,310 @@
     return { input, out };
   }
 
-  document.querySelectorAll(".bart-demo").forEach((div) => {
-    const demo = demos[div.dataset.demo];
-    if (!demo) return;
+  // sliders builds a demo with a drawing for an octet and a prefix length
+  function sliders(width, height, draw) {
+    return (data) => {
+      const form = document.createElement("form");
+      form.addEventListener("submit", (e) => e.preventDefault());
+      const octet = slider(form, "octet", 255, data.octet);
+      const len = slider(form, "length", 8, data.len);
+      const pic = picture(width, height);
 
-    const form = document.createElement("form");
-    form.addEventListener("submit", (e) => e.preventDefault());
-    const octet = slider(form, "octet", 255, div.dataset.octet);
-    const len = slider(form, "length", 8, div.dataset.len);
-    const pic = svg("svg", { viewBox: `0 0 ${demo.width} ${demo.height}`, role: "img" });
-    pic.style.maxWidth = demo.width + "px";
+      function update() {
+        const o = Number(octet.input.value);
+        const l = Number(len.input.value);
+        octet.out.textContent = o;
+        len.out.textContent = "/" + l;
+        pic.replaceChildren();
+        pic.setAttribute("aria-label", `The base index of ${masked(o, l)}/${l} is ${baseIndex(o, l)}`);
+        draw(pic, o, l);
+      }
+      form.addEventListener("input", update);
+      update();
+      return [form, pic];
+    };
+  }
 
-    function update() {
-      const o = Number(octet.input.value);
-      const l = Number(len.input.value);
-      octet.out.textContent = o;
-      len.out.textContent = "/" + l;
-      pic.replaceChildren();
-      pic.setAttribute("aria-label", `The base index of ${masked(o, l)}/${l} is ${baseIndex(o, l)}`);
-      demo.draw(pic, o, l);
+  // The example trie of chapter 8, with the places of its parts in the
+  // drawing. The prefixes are by base index, the slots by octet.
+  const depth3 = {
+    kind: "node", depth: 3, title: "depth 3, base 10.5.6.0/24", x: 280, y: 440, w: 270,
+    prefixes: { 5: ["10.5.6.64/26", "dmz 1"], 6: ["10.5.6.128/26", "dmz 2"] },
+    slots: {},
+  };
+  const depth2 = {
+    kind: "node", depth: 2, title: "depth 2, base 10.1.0.0/16", x: 1, y: 330, w: 250,
+    prefixes: { 1: ["10.1.0.0/16", "site A"], 129: ["10.1.2.0/23", "office"] },
+    slots: { 7: { kind: "fringe", prefix: "10.1.7.0/24", value: "lab", x: 1, y: 470, w: 190 } },
+  };
+  const depth1 = {
+    kind: "node", depth: 1, title: "depth 1, base 10.0.0.0/8", x: 180, y: 214, w: 480,
+    prefixes: { 1: ["10.0.0.0/8", "core"] },
+    slots: {
+      1: depth2,
+      5: { kind: "skip", prefix: "10.5.6.0/24", target: depth3, x: 310, y: 340, w: 190 },
+      20: { kind: "leaf", prefix: "10.20.30.0/24", octets: [10, 20, 30], value: "branch", x: 620, y: 340, w: 200 },
+    },
+  };
+  const root = {
+    kind: "node", depth: 0, title: "root, depth 0", x: 300, y: 98, w: 240,
+    prefixes: {}, slots: { 10: depth1 },
+  };
+
+  // match returns the index of the longest prefix of the node that covers
+  // the octet, 0 if there is none: AndTop with the ancestors of the /7.
+  function match(node, octet) {
+    for (let i = baseIndex(octet, 7); i > 0; i >>= 1) {
+      if (node.prefixes[i]) return i;
     }
-    form.addEventListener("input", update);
-    update();
+    return 0;
+  }
 
-    // last, so that the figure stays if something fails above
-    div.replaceChildren(form, pic);
+  // walk does the lookup of chapter 8 and returns its steps, for the
+  // addresses there: each has a match, and each at slot 5 is below the skip
+  // edge. A step has a title and a text, the node n where the walk is, best,
+  // and what is visited and found so far. "Here" in the texts is n.
+  function walk(octets) {
+    const steps = [];
+    const path = []; // the parts of the trie visited so far
+    const asked = []; // the nodes whose slot was read
+    let n = root;
+    let best = null; // {node, octet}
+
+    const step = (title, text, more) =>
+      steps.push({ title, text, n, best, path: [...path], asked: [...asked], ...more });
+
+    // the longest match in a node, the end of the lookup
+    function answer(node, octet) {
+      const i = match(node, octet);
+      return { n: node, found: [node, i], result: node.prefixes[i][1], sum: { node, octet, i } };
+    }
+
+    path.push(n);
+    for (;;) {
+      const octet = octets[n.depth];
+      const kid = n.slots[octet];
+      asked.push(n);
+      if (!kid) {
+        step(`slot ${octet}, empty`, "The walk ends here.");
+        break;
+      }
+      path.push(kid);
+      if (kid.kind === "fringe") {
+        step(`slot ${octet}, a fringe`, `It covers everything below the slot: **${kid.value}**. Nothing can be longer, done.`,
+          { found: [kid], result: kid.value });
+        return steps;
+      }
+      if (kid.kind === "leaf") {
+        if (kid.octets.every((o, i) => o === octets[i])) {
+          step(`slot ${octet}, a leaf`, `The address lies in ${kid.prefix}: **${kid.value}**. Nothing can be longer, done.`,
+            { found: [kid], result: kid.value });
+          return steps;
+        }
+        step(`slot ${octet}, a leaf`, `The address does not lie in ${kid.prefix}, and nothing else is below a leaf. The walk ends here.`);
+        break;
+      }
+
+      // leaving n downwards: does one of its prefixes cover the octet?
+      let text = `No prefix here covers octet ${octet}.`;
+      if (match(n, octet)) {
+        best = { node: n, octet };
+        text = `A prefix here covers octet ${octet}: remember this node as \`best\`.`;
+      }
+      if (kid.kind === "skip") {
+        step(`slot ${octet}, a skip edge`, `The address lies in ${kid.prefix}. ${text} Jump to depth 3.`);
+        n = kid.target;
+      } else {
+        step(`slot ${octet}, a node`, `${text} Go down.`);
+        n = kid;
+      }
+      path.push(n);
+    }
+
+    const octet = octets[n.depth];
+    if (match(n, octet)) {
+      step("ask the last node first", `It is the deepest. A prefix here covers octet ${octet}, so the answer is in this node.`);
+      step("the longest match in this node", "The highest index in both lists, see the box at the bottom right.", answer(n, octet));
+    } else {
+      step("ask the last node first", `It is the deepest. No prefix here covers octet ${octet}, so the answer is in \`best\`.`);
+      step("the longest match in `best`", "The highest index in both lists, see the box at the bottom right.", answer(best.node, best.octet));
+    }
+    return steps;
+  }
+
+  // drawSum: how AndTop finds the longest match, with the numbers
+  function drawSum(g, { node, octet, i }) {
+    const own = Object.keys(node.prefixes).map(Number);
+    const ancestors = [];
+    for (let a = baseIndex(octet, 7); a > 0; a >>= 1) ancestors.push(a);
+
+    g.append(svg("rect", { x: 580, y: 414, width: 270, height: 174, rx: 4, class: "box gray" }));
+    let y = 433;
+    function row(name, numbers, rest) {
+      g.append(svg("text", { x: 590, y: y, class: "small" }, name));
+      const line = svg("text", { x: 590, y: y + 18, class: "mono" });
+      numbers.forEach((n) => {
+        const both = own.includes(n) && ancestors.includes(n);
+        line.append(svg("tspan", both ? { class: "hit" } : {}, n), " ");
+      });
+      line.append(rest || "");
+      g.append(line);
+      y += 41;
+    }
+    row(`art.OctetToIdx(${octet})`, [ancestors[0]]);
+    row("with its ancestors", ancestors);
+    row("prefixes in the node", own);
+    row("in both, the highest (AndTop)", [i], "= " + node.prefixes[i].join(" "));
+  }
+
+  // drawTrie: the address, the state, and the trie with the way so far
+  function drawTrie(g, octets, s) {
+    const active = s.n.depth;
+    const has = (part) => s.found && s.found[0] === part;
+    const color = (part) => (has(part) && part.kind !== "node" ? "green" : part === s.n ? "yellow" : s.path.includes(part) ? "blue" : "gray");
+
+    octets.forEach((o, i) => {
+      const x = 300 + i * 62;
+      const cls = i === active ? "yellow" : i < active ? "blue" : "gray";
+      g.append(svg("rect", { x: x, y: 8, width: 54, height: 34, rx: 4, class: "box " + cls }));
+      g.append(svg("text", { x: x + 27, y: 30, class: "mono mid " + cls }, o));
+      g.append(svg("text", { x: x + 27, y: 58, class: "small mid" }, "depth " + i));
+    });
+    g.append(svg("text", { x: 580, y: 20 }, "best: " + (s.best ? `depth ${s.best.node.depth}, octet ${s.best.octet}` : "none")));
+    g.append(svg("text", { x: 580, y: 44, class: s.result ? "way" : "" }, "result: " + (s.result || "…")));
+
+    const edges = svg("g", {});
+    g.append(edges);
+    function edge(x1, y1, kid) {
+      const cls = s.path.includes(kid) ? "edge way" : "edge";
+      edges.append(svg("line", { x1, y1, x2: kid.x + kid.w / 2, y2: kid.y, class: cls }));
+    }
+
+    function drawPart(p) {
+      if (p.kind !== "node") {
+        g.append(svg("rect", { x: p.x, y: p.y, width: p.w, height: 48, rx: 4, class: "box " + color(p) }));
+        g.append(svg("text", { x: p.x + 8, y: p.y + 19, class: "small" }, p.kind === "skip" ? "skip edge to depth 3" : p.kind));
+        g.append(svg("text", { x: p.x + 8, y: p.y + 38, class: "mono" }, p.prefix + (p.value ? " " + p.value : "")));
+        if (p.kind === "skip") {
+          edge(p.x + p.w / 2, p.y + 48, p.target);
+          drawPart(p.target);
+        }
+        return;
+      }
+
+      const idxs = Object.keys(p.prefixes);
+      const slotY = p.y + 26 + 18 * Math.max(1, idxs.length);
+      g.append(svg("rect", { x: p.x, y: p.y, width: p.w, height: slotY + 34 - p.y, rx: 4, class: "box " + color(p) }));
+      g.append(svg("text", { x: p.x + 8, y: p.y + 17, class: "small" }, p.title));
+      if (s.best && s.best.node === p) {
+        g.append(svg("text", { x: p.x + p.w - 8, y: p.y + 17, class: "end way" }, "best"));
+      }
+      if (idxs.length === 0) {
+        g.append(svg("text", { x: p.x + 8, y: p.y + 36, class: "mono gray" }, "no prefixes"));
+      }
+      idxs.forEach((i, row) => {
+        const y = p.y + 36 + 18 * row;
+        const hit = has(p) && s.found[1] === Number(i);
+        if (hit) g.append(svg("rect", { x: p.x + 4, y: y - 14, width: p.w - 8, height: 18, rx: 3, class: "box green" }));
+        g.append(svg("text", { x: p.x + 8, y: y, class: "mono" + (hit ? " green" : "") }, `${i} = ${p.prefixes[i].join(" ")}`));
+      });
+
+      // the slots in use, with gaps for the others
+      const slots = Object.keys(p.slots);
+      if (slots.length === 0) {
+        g.append(svg("text", { x: p.x + 8, y: slotY + 19, class: "mono gray" }, "no slots in use"));
+        return;
+      }
+      const gap = 24;
+      const w = (p.w - gap * (slots.length + 1)) / slots.length;
+      slots.forEach((o, i) => {
+        const x = p.x + gap + i * (w + gap);
+        const chosen = s.asked.includes(p) && Number(o) === octets[p.depth];
+        const cls = chosen ? (p === s.n ? "yellow" : "blue") : "gray";
+        g.append(svg("text", { x: x - gap / 2, y: slotY + 19, class: "mono mid gray" }, "…"));
+        g.append(svg("rect", { x: x, y: slotY, width: w, height: 28, rx: 3, class: "box " + cls }));
+        g.append(svg("text", { x: x + w / 2, y: slotY + 19, class: "mono mid " + (chosen ? cls : "") }, o));
+        edge(x + w / 2, slotY + 28, p.slots[o]);
+        drawPart(p.slots[o]);
+      });
+      g.append(svg("text", { x: p.x + p.w - gap / 2, y: slotY + 19, class: "mono mid gray" }, "…"));
+    }
+    if (s.sum) drawSum(g, s.sum);
+    drawPart(root);
+  }
+
+  // html returns the nodes for a text with `code` and **bold**
+  function html(text) {
+    return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part) => {
+      const tag = part[0] === "`" ? "code" : part.startsWith("**") ? "strong" : null;
+      if (!tag) return part;
+      const e = document.createElement(tag);
+      e.textContent = part.replace(/^[`*]+|[`*]+$/g, "");
+      return e;
+    });
+  }
+
+  // lookup builds the demo of chapter 8, with the addresses in data-ips
+  function lookup(data) {
+    const form = document.createElement("form");
+    const label = document.createElement("label");
+    const list = document.createElement("select");
+    const back = document.createElement("button");
+    const next = document.createElement("button");
+    const note = document.createElement("div");
+    const pic = picture(860, 590);
+    let octets, steps, pos;
+
+    for (const ip of data.ips.split(" ")) list.append(new Option(ip, ip));
+    label.append("address ", list);
+    back.type = next.type = "button";
+    back.textContent = "Back";
+    note.className = "note";
+    note.setAttribute("aria-live", "polite");
+    form.append(label, back, next);
+
+    function show() {
+      const s = steps[pos];
+      back.disabled = pos === 0;
+      next.textContent = pos === steps.length - 1 ? "Again" : "Next";
+      const title = document.createElement("strong");
+      const text = document.createElement("p");
+      title.append(`Step ${pos + 1} of ${steps.length}: `, ...html(s.title));
+      text.append(...html(s.text));
+      note.replaceChildren(title, text);
+      pic.replaceChildren();
+      pic.setAttribute("aria-label", `Lookup of ${list.value}, step ${pos + 1} of ${steps.length}`);
+      drawTrie(pic, octets, s);
+    }
+    function start() {
+      octets = list.value.split(".").map(Number);
+      steps = walk(octets);
+      pos = 0;
+      show();
+    }
+
+    list.addEventListener("change", start);
+    back.addEventListener("click", () => {
+      pos--;
+      show();
+    });
+    next.addEventListener("click", () => {
+      pos = (pos + 1) % steps.length;
+      show();
+    });
+    start();
+    return [form, note, pic];
+  }
+
+  const demos = {
+    index: sliders(760, 254, drawIndex),
+    heap: sliders(860, 504, drawHeap),
+    lookup: lookup,
+  };
+
+  document.querySelectorAll(".bart-demo").forEach((div) => {
+    // built first, so that the content stays if something fails
+    const build = demos[div.dataset.demo];
+    if (build) div.replaceChildren(...build(div.dataset));
   });
 })();
