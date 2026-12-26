@@ -10,6 +10,8 @@
 //   - lookup: a lookup in the example trie, step by step, chapter 8,
 //     A-Lookup-Step-by-Step.md.
 //   - insert: a trie grows and shrinks, chapter 7, Path-Compression.md.
+//   - txn: persistent updates and a transaction, chapter 10,
+//     Persistence-and-Transactions.md.
 (function () {
   "use strict";
 
@@ -315,7 +317,7 @@
   // drawSlotContent draws a leaf, a fringe or a skip edge, 48 high
   function drawSlotContent(g, p, cls) {
     g.append(svg("rect", { x: p.x, y: p.y, width: p.w, height: 48, rx: 4, class: "box " + cls }));
-    g.append(svg("text", { x: p.x + 8, y: p.y + 19, class: "small" }, p.kind === "skip" ? "skip edge to depth " + p.target.depth : p.kind));
+    g.append(svg("text", { x: p.x + 8, y: p.y + 19, class: "small" }, p.kind === "skip" ? (p.fresh ? "new " : "") + "skip edge to depth " + p.target.depth : p.kind));
     g.append(svg("text", { x: p.x + 8, y: p.y + 38, class: "mono" }, p.prefix + (p.value ? " " + p.value : "")));
   }
 
@@ -418,19 +420,21 @@
     });
   }
 
-  // lookup builds the demo of chapter 8, with the addresses in data-ips
-  function lookup(data) {
+  // stepper builds a demo with a choice and the buttons Back and Next.
+  // steps returns the steps for a choice, each with a title and a text, draw
+  // draws one of them. With keep, a new choice stays at the same step.
+  function stepper(name, choices, height, keep, steps, draw) {
     const form = document.createElement("form");
     const label = document.createElement("label");
     const list = document.createElement("select");
     const back = document.createElement("button");
     const next = document.createElement("button");
     const note = document.createElement("div");
-    const pic = picture(860, 590);
-    let octets, steps, pos;
+    const pic = picture(860, height);
+    let all, pos = 0;
 
-    for (const ip of data.ips.split(" ")) list.append(new Option(ip, ip));
-    label.append("address ", list);
+    for (const c of choices) list.append(new Option(c, c));
+    label.append(name + " ", list);
     back.type = next.type = "button";
     back.textContent = "Back";
     note.className = "note";
@@ -438,37 +442,43 @@
     form.append(label, back, next);
 
     function show() {
-      const s = steps[pos];
+      const s = all[pos];
       back.setAttribute("aria-disabled", pos === 0); // disabled would lose the focus
-      next.textContent = pos === steps.length - 1 ? "Again" : "Next";
+      next.textContent = pos === all.length - 1 ? "Again" : "Next";
       const title = document.createElement("strong");
       const text = document.createElement("p");
-      title.append(`Step ${pos + 1} of ${steps.length}: `, ...html(s.title));
+      title.append(`Step ${pos + 1} of ${all.length}: `, ...html(s.title));
       text.append(...html(s.text));
       note.replaceChildren(title, text);
       pic.replaceChildren();
-      pic.setAttribute("aria-label", `Lookup of ${list.value}, step ${pos + 1} of ${steps.length}`);
-      drawTrie(pic, octets, s);
+      pic.setAttribute("aria-label", `${name} ${list.value}, step ${pos + 1} of ${all.length}`);
+      draw(pic, list.value, s);
     }
-    function start() {
-      octets = list.value.split(".").map(Number);
-      steps = walk(octets);
-      pos = 0;
+    function choose() {
+      all = steps(list.value);
+      pos = keep ? Math.min(pos, all.length - 1) : 0;
       show();
     }
 
-    list.addEventListener("change", start);
+    list.addEventListener("change", choose);
     back.addEventListener("click", () => {
       if (pos === 0) return;
       pos--;
       show();
     });
     next.addEventListener("click", () => {
-      pos = (pos + 1) % steps.length;
+      pos = (pos + 1) % all.length;
       show();
     });
-    start();
+    choose();
     return [form, note, scroller(pic)];
+  }
+
+  // lookup builds the demo of chapter 8, with the addresses in data-ips
+  function lookup(data) {
+    const octets = (ip) => ip.split(".").map(Number);
+    return stepper("address", data.ips.split(" "), 590, false,
+      (ip) => walk(octets(ip)), (g, ip, s) => drawTrie(g, octets(ip), s));
   }
 
   // The prefixes of the demo in chapter 7, in the order of the inserts, with
@@ -559,6 +569,16 @@
     return found;
   }
 
+  // legend explains the colors, each with a text and its width
+  function legend(g, colors) {
+    let x = 1;
+    for (const [cls, text, w] of colors) {
+      g.append(svg("rect", { x: x, y: 5, width: 14, height: 14, rx: 3, class: "box " + cls }));
+      g.append(svg("text", { x: x + 21, y: 16, class: "small" }, text));
+      x += w;
+    }
+  }
+
   // drawGrowth draws the trie of now, colored by what is different in was
   function drawGrowth(g, was, now) {
     const old = parts(was);
@@ -570,12 +590,7 @@
     };
     const nameOf = (p) => (p.kind === "node" ? "node " + p.base : p.kind === "skip" ? "skip " + p.prefix : p.prefix);
 
-    let x = 1;
-    for (const [cls, text, w] of [["green", "the new prefix", 125], ["yellow", "a new node or skip edge", 185], ["blue", "moved", 0]]) {
-      g.append(svg("rect", { x: x, y: 5, width: 14, height: 14, rx: 3, class: "box " + cls }));
-      g.append(svg("text", { x: x + 21, y: 16, class: "small" }, text));
-      x += w;
-    }
+    legend(g, [["green", "the new prefix", 125], ["yellow", "a new node or skip edge", 185], ["blue", "moved", 0]]);
     const names = Object.keys(cur);
     const count = (test) => names.filter(test).length;
     const [nodes, skips] = [1 + count((n) => n.startsWith("node ")), count((n) => n.startsWith("skip "))];
@@ -652,11 +667,143 @@
     return [form, note, scroller(pic)];
   }
 
+  // The demo of chapter 10: four updates of the example trie of chapter 8, as
+  // persistent updates and as one transaction. copies are the depths of the
+  // nodes that are copied, inPlace of those changed without a copy; taken
+  // from BART, by comparing the pointers before and after each update.
+  const persistent = "persistent updates";
+  const transaction = "one transaction";
+  const updates = [
+    {
+      title: "Insert 10.1.9.0/24, guest",
+      change: (t) => (t.nodes[2].slots[9] = { kind: "fringe", prefix: "guest" }),
+      green: "guest",
+      [persistent]: { copies: [0, 1, 2], text: "The path is copied: the root and the nodes at depth 1 and 2. The node at depth 3 is shared with version 1. The copies are **version 2**." },
+      [transaction]: { copies: [0, 1, 2], text: "The path is copied, the same three nodes as with a persistent update. But the copies **belong to the transaction**, nobody else sees them." },
+    },
+    {
+      title: "Insert 10.1.8.0/24, voice",
+      change: (t) => (t.nodes[2].slots[8] = { kind: "fringe", prefix: "voice" }),
+      green: "voice",
+      [persistent]: { copies: [0, 1, 2], text: "The same path is copied **again**: a reader may still use version 2. The new copies are **version 3**." },
+      [transaction]: { copies: [], inPlace: [2], text: "All nodes on the path already belong to the transaction. The node at depth 2 is changed **in place**, nothing is copied." },
+    },
+    {
+      title: "Insert 10.5.6.192/26, dmz 3",
+      change: (t) => (t.nodes[3].prefixes[7] = ["10.5.6.192/26", "dmz 3"]),
+      green: 7,
+      [persistent]: { copies: [0, 1, 3], text: "Now the path leads to depth 3, through a new skip edge to the copy. The root and the node at depth 1 are copied **for the third time**: version 4." },
+      [transaction]: { copies: [3], inPlace: [1], text: "Only the node at depth 3 is still the one of version 1: **one copy**. The node at depth 1 is changed in place, its slot 5 gets a new skip edge to the copy." },
+    },
+    {
+      title: "Delete 10.1.7.0/24, lab",
+      change: (t) => delete t.nodes[2].slots[7],
+      [persistent]: { copies: [0, 1, 2], text: "Three copies again. **Version 5** has all four updates, for 12 copied nodes. The versions in between may never have had a reader." },
+      [transaction]: { copies: [], inPlace: [2], text: "Changed **in place** again, nothing is copied." },
+    },
+  ];
+
+  // versions returns the steps for one of the two ways
+  function versions(way) {
+    const step = (n, title, text, version) => ({ n, title, text, version });
+    const steps = [step(0, "version 1", way === persistent ?
+      "The example trie of chapter 8, readers use it. Four updates follow, each one makes a new version." :
+      "The example trie of chapter 8, readers use it. Four updates follow, collected for one new version.", 1)];
+    updates.forEach((u, i) => steps.push(step(i + 1, u.title, u[way].text, way === persistent ? i + 2 : 1)));
+    if (way === transaction) {
+      steps.push(step(4, "Commit", "Now readers can get **version 2**, with all four updates: 4 copied nodes instead of 12. Nobody saw a half-done batch.", 2));
+      steps[5].done = true;
+    }
+    return steps;
+  }
+
+  // drawVersions draws the trie after n updates, and behind each node its
+  // older versions
+  function drawVersions(g, way, { n, version, done }) {
+    const trie = structuredClone(root);
+    const one = trie.slots[10];
+    const nodes = [trie, one, one.slots[1], one.slots[5].target];
+    nodes[2].slots[7] = { kind: "fringe", prefix: "lab" };
+    updates.slice(0, n).forEach((u) => u.change({ nodes }));
+    Object.values(nodes[2].slots).forEach((kid, i) => Object.assign(kid, { x: 1 + i * 92, y: 470, w: 86 }));
+
+    const now = n > 0 && !done ? updates[n - 1] : null;
+    const copied = now ? now[way].copies : [];
+    const color = (p) => (copied.includes(p.depth) ? "yellow" : now && (now[way].inPlace || []).includes(p.depth) ? "blue" : "gray");
+
+    legend(g, [["yellow", "a node copied now", 145], ["blue", "a node changed in place", 175], ["green", "the new prefix", 0]]);
+    g.append(svg("rect", { x: 1, y: 30, width: 14, height: 14, rx: 3, class: "box old" }));
+    g.append(svg("text", { x: 22, y: 41, class: "small" }, "behind a node: its older versions"));
+    g.append(svg("text", { x: 1, y: 72 }, "readers see: "));
+    g.append(svg("text", { x: 86, y: 72, class: "way" }, "version " + version));
+
+    // the copies per update, for both ways
+    const cols = [[persistent, "persistent", 745], [transaction, "transaction", 850]];
+    g.append(svg("text", { x: 590, y: 16, class: "small" }, "copied nodes"));
+    for (const [w, name, x] of cols) {
+      g.append(svg("text", { x, y: 16, class: "end" + (w === way ? " way" : " small") }, name));
+    }
+    updates.slice(0, n).forEach((u, i) => {
+      g.append(svg("text", { x: 590, y: 38 + i * 20, class: "small" }, "update " + (i + 1)));
+      for (const [w, , x] of cols) g.append(svg("text", { x, y: 38 + i * 20, class: "mono end" }, u[w].copies.length));
+    });
+    g.append(svg("line", { x1: 590, y1: 105, x2: 850, y2: 105, class: "rule" }));
+    g.append(svg("text", { x: 590, y: 123, class: "small" }, "together"));
+    for (const [w, , x] of cols) {
+      const sum = updates.slice(0, n).reduce((all, u) => all + u[w].copies.length, 0);
+      g.append(svg("text", { x, y: 123, class: "mono end" + (w === way ? " way" : "") }, sum));
+    }
+
+    const behind = svg("g", {});
+    const edges = svg("g", {});
+    g.append(behind, edges);
+    const edge = (x1, y1, kid, cls) =>
+      edges.append(svg("line", { x1, y1, x2: kid.x + kid.w / 2, y2: kid.y, class: cls === "gray" ? "edge" : "edge " + cls }));
+
+    const slotColor = (kid) => (now && now.green === kid.prefix ? "green" : "gray");
+    // the way to the copies
+    const wayColor = (kid) => {
+      const target = kid.kind === "skip" ? kid.target : kid;
+      return copied.includes(target.depth) ? "yellow" : slotColor(kid);
+    };
+
+    (function draw(p) {
+      if (p.kind !== "node") {
+        // only nodes are yellow: a skip edge to a copy is new, but no node
+        if (p.kind === "skip") p.fresh = copied.includes(3);
+        drawSlotContent(g, p, slotColor(p));
+        if (p.kind === "skip") {
+          edge(p.x + p.w / 2, p.y + 48, p.target, wayColor(p));
+          draw(p.target);
+        }
+        return;
+      }
+      const older = updates.slice(0, n).filter((u) => u[way].copies.includes(p.depth)).length;
+      const height = 60 + 18 * Math.max(1, Object.keys(p.prefixes).length);
+      for (let i = older; i > 0; i--) {
+        behind.append(svg("rect", { x: p.x + 5 * i, y: p.y - 5 * i, width: p.w, height, rx: 4, class: "box old" }));
+      }
+      drawNode(g, p, color(p),
+        (i) => (p.depth === 3 && now && now.green === i ? "green" : "gray"),
+        (o) => slotColor(p.slots[o]),
+        (kid, x, y) => {
+          edge(x, y, kid, wayColor(kid));
+          draw(kid);
+        });
+    })(trie);
+  }
+
+  // txn builds the demo of chapter 10
+  function txn() {
+    return stepper("four updates as", [persistent, transaction], 560, true, versions, drawVersions);
+  }
+
   const demos = {
     index: sliders(760, 254, drawIndex),
     heap: sliders(860, 504, drawHeap),
     lookup: lookup,
     insert: insert,
+    txn: txn,
   };
 
   document.querySelectorAll(".bart-demo").forEach((div) => {

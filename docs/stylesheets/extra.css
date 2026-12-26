@@ -167,6 +167,8 @@ code, kbd, pre {
 .bart-demo .box.blue { fill: var(--blue-bg); stroke: var(--blue); }
 .bart-demo .box.green { fill: var(--green-bg); stroke: var(--green); }
 .bart-demo .box.yellow { fill: var(--yellow-bg); stroke: var(--yellow); }
+.bart-demo .box.old { fill: var(--gray-bg); stroke: var(--gray); stroke-width: 1; }
+.bart-demo .rule { stroke: var(--gray); }
 .bart-demo .dashed { stroke-dasharray: 4 3; }
 .bart-demo text.dashed { stroke: none; }
 .bart-demo .edge { stroke: var(--gray); stroke-width: 1.2; stroke-dasharray: 4 3; }
