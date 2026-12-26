@@ -9,6 +9,7 @@
 //     with the values of the figure they replace, so the text around fits.
 //   - lookup: a lookup in the example trie, step by step, chapter 8,
 //     A-Lookup-Step-by-Step.md.
+//   - insert: a trie grows and shrinks, chapter 7, Path-Compression.md.
 (function () {
   "use strict";
 
@@ -311,6 +312,50 @@
     row("in both, the highest (AndTop)", [i], "= " + node.prefixes[i].join(" "));
   }
 
+  // drawSlotContent draws a leaf, a fringe or a skip edge, 48 high
+  function drawSlotContent(g, p, cls) {
+    g.append(svg("rect", { x: p.x, y: p.y, width: p.w, height: 48, rx: 4, class: "box " + cls }));
+    g.append(svg("text", { x: p.x + 8, y: p.y + 19, class: "small" }, p.kind === "skip" ? "skip edge to depth " + p.target.depth : p.kind));
+    g.append(svg("text", { x: p.x + 8, y: p.y + 38, class: "mono" }, p.prefix + (p.value ? " " + p.value : "")));
+  }
+
+  // drawNode draws a node with its two sparse arrays, prefixes and children:
+  // only the entries in use. prefixCls and slotCls give their colors, below
+  // is called for what is in a slot, with the point where its edge starts.
+  function drawNode(g, p, cls, prefixCls, slotCls, below) {
+    const idxs = Object.keys(p.prefixes).map(Number);
+    const slotY = p.y + 26 + 18 * Math.max(1, idxs.length);
+    const box = svg("rect", { x: p.x, y: p.y, width: p.w, height: slotY + 34 - p.y, rx: 4, class: "box " + cls });
+    g.append(box, svg("text", { x: p.x + 8, y: p.y + 17, class: "small" }, p.title));
+
+    const left = p.x + 80;
+    g.append(svg("text", { x: p.x + 8, y: p.y + 36, class: "mono" }, "prefixes:"));
+    if (idxs.length === 0) {
+      g.append(svg("text", { x: left + 3, y: p.y + 36, class: "mono gray" }, "none"));
+    }
+    idxs.forEach((i, row) => {
+      const y = p.y + 36 + 18 * row;
+      const c = prefixCls(i);
+      if (c !== "gray") g.append(svg("rect", { x: left, y: y - 14, width: p.w - 83, height: 18, rx: 3, class: "box " + c }));
+      g.append(svg("text", { x: left + 3, y: y, class: "mono" + (c !== "gray" ? " " + c : "") }, `${i} = ${p.prefixes[i].join(" ")}`));
+    });
+
+    g.append(svg("text", { x: p.x + 8, y: slotY + 19, class: "mono" }, "children:"));
+    const slots = Object.keys(p.slots).map(Number);
+    if (slots.length === 0) {
+      g.append(svg("text", { x: left + 3, y: slotY + 19, class: "mono gray" }, "none"));
+      return;
+    }
+    const w = (p.w - 80) / slots.length;
+    slots.forEach((o, i) => {
+      const x = left + i * w;
+      const c = slotCls(o);
+      g.append(svg("rect", { x: x, y: slotY, width: w - 3, height: 28, rx: 3, class: "box " + c }));
+      g.append(svg("text", { x: x + w / 2, y: slotY + 19, class: "mono mid " + (c !== "gray" ? c : "") }, o));
+      below(p.slots[o], x + w / 2, slotY + 28);
+    });
+  }
+
   // drawTrie: the address, the state, and the trie with the way so far
   function drawTrie(g, octets, s) {
     const active = s.n.depth;
@@ -338,9 +383,7 @@
 
     function drawPart(p) {
       if (p.kind !== "node") {
-        g.append(svg("rect", { x: p.x, y: p.y, width: p.w, height: 48, rx: 4, class: "box " + color(p) }));
-        g.append(svg("text", { x: p.x + 8, y: p.y + 19, class: "small" }, p.kind === "skip" ? "skip edge to depth 3" : p.kind));
-        g.append(svg("text", { x: p.x + 8, y: p.y + 38, class: "mono" }, p.prefix + (p.value ? " " + p.value : "")));
+        drawSlotContent(g, p, color(p));
         if (p.kind === "skip") {
           edge(p.x + p.w / 2, p.y + 48, p.target);
           drawPart(p.target);
@@ -348,43 +391,17 @@
         return;
       }
 
-      const idxs = Object.keys(p.prefixes);
-      const slotY = p.y + 26 + 18 * Math.max(1, idxs.length);
-      g.append(svg("rect", { x: p.x, y: p.y, width: p.w, height: slotY + 34 - p.y, rx: 4, class: "box " + color(p) }));
-      g.append(svg("text", { x: p.x + 8, y: p.y + 17, class: "small" }, p.title));
+      const chosen = (o) => s.asked.includes(p) && o === octets[p.depth];
+      drawNode(g, p, color(p),
+        (i) => (has(p) && s.found[1] === i ? "green" : "gray"),
+        (o) => (chosen(o) ? (p === s.n ? "yellow" : "blue") : "gray"),
+        (kid, x, y) => {
+          edge(x, y, kid);
+          drawPart(kid);
+        });
       if (s.best && s.best.node === p) {
         g.append(svg("text", { x: p.x + p.w - 8, y: p.y + 17, class: "end way" }, "best"));
       }
-
-      // prefixes and children are both sparse arrays: only the entries in use
-      const left = p.x + 80;
-      g.append(svg("text", { x: p.x + 8, y: p.y + 36, class: "mono" }, "prefixes:"));
-      if (idxs.length === 0) {
-        g.append(svg("text", { x: left + 3, y: p.y + 36, class: "mono gray" }, "none"));
-      }
-      idxs.forEach((i, row) => {
-        const y = p.y + 36 + 18 * row;
-        const hit = has(p) && s.found[1] === Number(i);
-        if (hit) g.append(svg("rect", { x: left, y: y - 14, width: p.w - 83, height: 18, rx: 3, class: "box green" }));
-        g.append(svg("text", { x: left + 3, y: y, class: "mono" + (hit ? " green" : "") }, `${i} = ${p.prefixes[i].join(" ")}`));
-      });
-
-      g.append(svg("text", { x: p.x + 8, y: slotY + 19, class: "mono" }, "children:"));
-      const slots = Object.keys(p.slots);
-      if (slots.length === 0) {
-        g.append(svg("text", { x: left + 3, y: slotY + 19, class: "mono gray" }, "none"));
-        return;
-      }
-      const w = (p.w - 80) / slots.length;
-      slots.forEach((o, i) => {
-        const x = left + i * w;
-        const chosen = s.asked.includes(p) && Number(o) === octets[p.depth];
-        const cls = chosen ? (p === s.n ? "yellow" : "blue") : "gray";
-        g.append(svg("rect", { x: x, y: slotY, width: w - 3, height: 28, rx: 3, class: "box " + cls }));
-        g.append(svg("text", { x: x + w / 2, y: slotY + 19, class: "mono mid " + (chosen ? cls : "") }, o));
-        edge(x + w / 2, slotY + 28, p.slots[o]);
-        drawPart(p.slots[o]);
-      });
     }
     if (s.sum) drawSum(g, s.sum);
     drawPart(root);
@@ -454,10 +471,192 @@
     return [form, note, scroller(pic)];
   }
 
+  // The prefixes of the demo in chapter 7, in the order of the inserts, with
+  // what happens on insert and on delete.
+  const inserts = [
+    ["10.1.7.9/32",
+      "Slot 10 of the root is empty: the prefix is stored right there, as a **leaf**. No nodes for the octets below.",
+      "The leaf is gone. Only the root may be left without an entry."],
+    ["10.1.7.10/32",
+      "Slot 10 holds a leaf. The two prefixes share 10.1.7 and part at depth 3: one new node there, and a **skip edge** to it. At this depth both are fringes.",
+      "The node at depth 3 has only one fringe left and is removed, with the skip edge to it. The fringe becomes a **leaf** in slot 10 of the root."],
+    ["10.5.4.0/22",
+      "The prefix leaves the path of the skip edge at depth 1: a new node there. The **old skip edge** moves into its slot 1, unchanged, the new prefix is a leaf in slot 5.",
+      "The node at depth 1 has only the skip edge left and is removed. The **skip edge** moves up into slot 10 of the root, unchanged."],
+    ["10.0.0.0/8",
+      "The prefix ends where the node at depth 1 begins: it goes into the **prefix table** of this node, with the index 1. Without the node it would be a fringe in the root.",
+      "The node at depth 1 still has two entries. Nothing else changes."],
+    ["10.1.3.0/24",
+      "The prefix leaves the path of the skip edge at depth 2, directly above its target: a new node there, and nothing is left to skip. The **skip edge is gone**.",
+      "The node at depth 2 has only the node below it left and is removed. A **skip edge** takes its place."],
+    ["10.5.6.0/24",
+      "Slot 5 holds the leaf 10.5.4.0/22, and the new prefix lies inside it: a new node at depth 2. The old leaf goes into its **prefix table**, the new prefix is a fringe.",
+      "The node at depth 2 has only the prefix 10.5.4.0/22 left and is removed. The prefix becomes a **leaf** in slot 5 of the node at depth 1."],
+  ];
+
+  // Where the parts are drawn: the center for a depth, the row, and a prefix.
+  // A leaf, a fringe or a skip edge is one row below its node.
+  const centers = {
+    "0 0.0.0.0/0": 390, "1 10.0.0.0/8": 430, "2 10.1.0.0/16": 230, "2 10.5.0.0/16": 700, "3 10.1.7.0/24": 335,
+    "1 10.1.7.9/32": 430, "4 10.1.7.9/32": 240, "4 10.1.7.10/32": 430, "2 10.5.4.0/22": 700, "3 10.1.3.0/24": 90,
+    "3 10.5.6.0/24": 740, "1 10.1.7.0/24": 430, "2 10.1.7.0/24": 335,
+  };
+  function place(part, row, prefix, w) {
+    return Object.assign(part, { x: centers[`${row} ${prefix}`] - w / 2, y: 40 + row * 114, w });
+  }
+
+  // build returns the node at a depth for some prefixes below the same slot.
+  // The trie depends only on the prefixes, not on the order of the inserts.
+  function build(prefixes, depth) {
+    const octets = (p) => p.split("/")[0].split(".").map(Number);
+    const bits = (p) => Number(p.split("/")[1]);
+    const base = octets(prefixes[0] || "0.0.0.0/0").map((o, i) => (i < depth ? o : 0)).join(".") + "/" + 8 * depth;
+    const title = depth === 0 ? "root, depth 0" : `depth ${depth}, base ${base}`;
+    const node = place({ kind: "node", depth, base, title, prefixes: {}, slots: {} }, depth, base, 290);
+
+    const below = {};
+    for (const p of prefixes) {
+      const octet = octets(p)[depth];
+      const len = bits(p) - 8 * depth;
+      if (len < 8) node.prefixes[baseIndex(octet, len)] = [p];
+      else (below[octet] ||= []).push(p);
+    }
+    for (const octet in below) {
+      const group = below[octet];
+      if (group.length === 1) {
+        const kind = bits(group[0]) === 8 * (depth + 1) ? "fringe" : "leaf";
+        node.slots[octet] = place({ kind, prefix: group[0] }, depth + 1, group[0], 160);
+        continue;
+      }
+      // the first depth where they part or where one of them ends
+      let d = depth + 1;
+      const parted = () => new Set(group.map((p) => (bits(p) < 8 * (d + 1) ? p : octets(p)[d]))).size > 1;
+      while (!parted()) d++;
+      const kid = build(group, d);
+      node.slots[octet] = d === depth + 1 ? kid :
+        place({ kind: "skip", prefix: kid.base, target: kid }, depth + 1, kid.base, 180);
+    }
+    return node;
+  }
+
+  // parts lists the parts of a trie by name, with the place where each hangs
+  function parts(node) {
+    const found = {};
+    const add = (name, where) => (found[name] = where);
+    (function visit(n) {
+      for (const i in n.prefixes) add(n.prefixes[i][0], "prefix of " + n.base);
+      for (const o in n.slots) {
+        const kid = n.slots[o];
+        const where = "slot of " + n.base;
+        if (kid.kind === "node") add("node " + kid.base, where);
+        else if (kid.kind === "skip") {
+          add("skip " + kid.prefix, where);
+          add("node " + kid.prefix, "skip edge");
+        } else add(kid.prefix, kid.kind + " of " + n.base);
+        if (kid.slots || kid.target) visit(kid.target || kid);
+      }
+    })(node);
+    return found;
+  }
+
+  // drawGrowth draws the trie of now, colored by what is different in was
+  function drawGrowth(g, was, now) {
+    const old = parts(was);
+    const cur = parts(now);
+    const color = (name) => {
+      if (!(name in cur) || old[name] === cur[name]) return "gray";
+      if (name in old) return "blue";
+      return /^\d/.test(name) ? "green" : "yellow";
+    };
+    const nameOf = (p) => (p.kind === "node" ? "node " + p.base : p.kind === "skip" ? "skip " + p.prefix : p.prefix);
+
+    let x = 1;
+    for (const [cls, text, w] of [["green", "the new prefix", 125], ["yellow", "a new node or skip edge", 185], ["blue", "moved", 0]]) {
+      g.append(svg("rect", { x: x, y: 5, width: 14, height: 14, rx: 3, class: "box " + cls }));
+      g.append(svg("text", { x: x + 21, y: 16, class: "small" }, text));
+      x += w;
+    }
+    const names = Object.keys(cur);
+    const count = (test) => names.filter(test).length;
+    const [nodes, skips] = [1 + count((n) => n.startsWith("node ")), count((n) => n.startsWith("skip "))];
+    const [leaves, fringes] = ["leaf", "fringe"].map((kind) => count((n) => cur[n].startsWith(kind)));
+    g.append(svg("text", { x: 859, y: 16, class: "mono end" },
+      `prefixes ${count((n) => /^\d/.test(n))} · nodes ${nodes} · skips ${skips} · leaves ${leaves} · fringes ${fringes}`));
+
+    const edges = svg("g", {});
+    g.append(edges);
+    const edge = (x1, y1, kid, cls) =>
+      edges.append(svg("line", { x1, y1, x2: kid.x + kid.w / 2, y2: kid.y, class: cls === "gray" ? "edge" : "edge " + cls }));
+
+    (function draw(p) {
+      if (p.kind !== "node") {
+        drawSlotContent(g, p, color(nameOf(p)));
+        if (p.kind === "skip") {
+          edge(p.x + p.w / 2, p.y + 48, p.target, color(nameOf(p)));
+          draw(p.target);
+        }
+        return;
+      }
+      drawNode(g, p, color(nameOf(p)),
+        (i) => color(p.prefixes[i][0]),
+        (o) => color(nameOf(p.slots[o])),
+        (kid, x, y) => {
+          edge(x, y, kid, color(nameOf(kid)));
+          draw(kid);
+        });
+    })(now);
+  }
+
+  // insert builds the demo of chapter 7: a trie grows and shrinks
+  function insert() {
+    const form = document.createElement("form");
+    const del = document.createElement("button");
+    const ins = document.createElement("button");
+    const note = document.createElement("div");
+    const pic = picture(860, 546);
+    const trie = (n) => build(inserts.slice(0, n).map(([p]) => p), 0);
+
+    form.className = "wide";
+    del.type = ins.type = "button";
+    note.className = "note";
+    note.setAttribute("aria-live", "polite");
+    form.append(del, ins);
+
+    let pos = 0; // the number of prefixes in the trie
+    function show(was, title, text) {
+      del.setAttribute("aria-disabled", pos === 0); // disabled would lose the focus
+      del.textContent = pos === 0 ? "Delete" : "Delete " + inserts[pos - 1][0];
+      ins.textContent = pos === inserts.length ? "Start again" : "Insert " + inserts[pos][0];
+      const strong = document.createElement("strong");
+      const p = document.createElement("p");
+      strong.append(title);
+      p.append(...html(text));
+      note.replaceChildren(strong, p);
+      pic.replaceChildren();
+      pic.setAttribute("aria-label", `The trie with ${pos} of ${inserts.length} prefixes`);
+      drawGrowth(pic, trie(was), trie(pos));
+    }
+    const start = () => show(pos = 0, "An empty table", "Only the root, without an entry.");
+
+    del.addEventListener("click", () => {
+      if (pos === 0) return;
+      pos--;
+      show(pos + 1, "Delete " + inserts[pos][0], inserts[pos][2]);
+    });
+    ins.addEventListener("click", () => {
+      if (pos === inserts.length) return start();
+      pos++;
+      show(pos - 1, "Insert " + inserts[pos - 1][0], inserts[pos - 1][1]);
+    });
+    start();
+    return [form, note, scroller(pic)];
+  }
+
   const demos = {
     index: sliders(760, 254, drawIndex),
     heap: sliders(860, 504, drawHeap),
     lookup: lookup,
+    insert: insert,
   };
 
   document.querySelectorAll(".bart-demo").forEach((div) => {
