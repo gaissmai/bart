@@ -133,7 +133,7 @@ code, kbd, pre {
 
 /* room for the longest text, the picture below must not jump */
 .bart-demo .note {
-  min-height: 4.8em;
+  min-height: 4.9em;
   margin: 1rem 0 0.4rem;
 }
 
@@ -168,6 +168,7 @@ code, kbd, pre {
 .bart-demo .box.green { fill: var(--green-bg); stroke: var(--green); }
 .bart-demo .box.yellow { fill: var(--yellow-bg); stroke: var(--yellow); }
 .bart-demo .box.old { fill: var(--gray-bg); stroke: var(--gray); stroke-width: 1; }
+.bart-demo .head { fill: var(--blue); }
 .bart-demo .rule { stroke: var(--gray); }
 .bart-demo .dashed { stroke-dasharray: 4 3; }
 .bart-demo text.dashed { stroke: none; }

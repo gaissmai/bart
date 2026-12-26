@@ -12,6 +12,8 @@
 //   - insert: a trie grows and shrinks, chapter 7, Path-Compression.md.
 //   - txn: persistent updates and a transaction, chapter 10,
 //     Persistence-and-Transactions.md.
+//   - frozen: a lookup in the arrays of a frozen table, chapter 11,
+//     Frozen-Tables.md.
 (function () {
   "use strict";
 
@@ -422,8 +424,10 @@
 
   // stepper builds a demo with a choice and the buttons Back and Next.
   // steps returns the steps for a choice, each with a title and a text, draw
-  // draws one of them. With keep, a new choice stays at the same step.
-  function stepper(name, choices, height, keep, steps, draw) {
+  // draws one of them. With keep, a new choice stays at the same step. With
+  // option there is a checkbox as well, its state is the second argument of
+  // steps.
+  function stepper(name, choices, height, keep, steps, draw, option) {
     const form = document.createElement("form");
     const label = document.createElement("label");
     const list = document.createElement("select");
@@ -439,7 +443,15 @@
     back.textContent = "Back";
     note.className = "note";
     note.setAttribute("aria-live", "polite");
-    form.append(label, back, next);
+    form.append(label);
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    if (option) {
+      const label = document.createElement("label");
+      label.append(box, option);
+      form.append(label);
+    }
+    form.append(back, next);
 
     function show() {
       const s = all[pos];
@@ -455,12 +467,13 @@
       draw(pic, list.value, s);
     }
     function choose() {
-      all = steps(list.value);
+      all = steps(list.value, box.checked);
       pos = keep ? Math.min(pos, all.length - 1) : 0;
       show();
     }
 
     list.addEventListener("change", choose);
+    box.addEventListener("change", choose);
     back.addEventListener("click", () => {
       if (pos === 0) return;
       pos--;
@@ -798,12 +811,277 @@
     return stepper("four updates as", [persistent, transaction], 560, true, versions, drawVersions);
   }
 
+  // The arrays of the example table, frozen, as in the dump of chapter 11.
+  // The kinds of a slot entry are node, skip, leaf and fringe with an index;
+  // above and fallback are an index into values, null for none.
+  const frozen = {
+    nodes: [
+      { depth: 0, slots: [10], slotIdx: [0, 1, 1, 1], prefixes: [], pfxIdx: [0, 0, 0, 0], above: null },
+      { depth: 1, slots: [1, 5, 20], slotIdx: [1, 4, 4, 4], prefixes: [1], pfxIdx: [0, 1, 1, 1], above: null },
+      { depth: 2, slots: [7], slotIdx: [4, 5, 5, 5], prefixes: [1, 129], pfxIdx: [1, 2, 2, 3], above: 0 },
+      { depth: 3, slots: [], slotIdx: [5, 5, 5, 5], prefixes: [5, 6], pfxIdx: [4, 6, 6, 6], above: 0 },
+    ],
+    entries: [["node", 1], ["node", 2], ["skip", 0], ["leaf", 0], ["fringe", 3]],
+    values: ["core", "site A", "office", "lab", "dmz 1", "dmz 2"],
+    leaves: [{ prefix: "10.20.30.0/24", octets: [10, 20, 30], value: "branch" }],
+    skips: [{ prefix: "10.5.6.0/24", octets: [10, 5, 6], node: 3 }],
+    // the runs of equal neighbors in dir and fallback: the last key, what
+    // the entry is, and the fallback
+    dir: [
+      ["9.255", "miss", 0, null], ["10.0", "value", 0, null], ["10.1", "node", 2, 0], ["10.4", "value", 0, null],
+      ["10.5", "skip", 0, 0], ["10.19", "value", 0, null], ["10.20", "leaf", 0, 0], ["10.255", "value", 0, null],
+      ["255.255", "miss", 0, null],
+    ],
+  };
+  const letter = { node: "n#", skip: "s#", leaf: "l#", fringe: "v#", value: "v#" };
+  const nameOfEntry = ([kind, i]) => (kind === "miss" ? "miss" : `${kind} ${letter[kind]}${i}`);
+
+  // rankOf is the index of a bit in a sparse array of a node: the index of its
+  // word plus the number of bits below it in this word
+  function rankOf(bits, idx, bit) {
+    const word = bit >> 6;
+    const below = bits.filter((b) => b >> 6 === word && b < bit).length;
+    return { word, below, at: idx[word] + below };
+  }
+
+  // walkFrozen does Frozen.Lookup and returns its steps. A step has the parts
+  // it reads, by name: n#0, e#0, v#0, l#0, s#0, d#0 for a run in dir, f#0 in
+  // fallback; the fields of the node it uses; and the arrows between parts.
+  function walkFrozen(ip, direct) {
+    const octets = ip.split(".").map(Number);
+    const steps = [];
+    const seen = [];
+    let n = 0;
+    let d = 0;
+
+    function step(title, text, reads, more) {
+      steps.push({ title, text, reads, seen: [...seen], octets, d, direct, fields: [], arrows: [], ...more });
+      seen.push(...reads);
+    }
+    const inside = (part) => part.octets.every((o, i) => o === octets[i]);
+    const value = (v) => `**${frozen.values[v]}**`;
+
+    if (direct) {
+      const key = octets[0] * 256 + octets[1];
+      const last = ([end]) => end.split(".").reduce((all, o) => all * 256 + Number(o), 0);
+      const run = frozen.dir.findIndex((e) => key <= last(e));
+      const [, kind, i, fallback] = frozen.dir[run];
+      const from = "d#" + run;
+      const to = letter[kind] + i;
+      const title = `\`dir[${octets[0]}.${octets[1]}]\`, `;
+      const both = { key: true, arrows: [[from, to]] };
+      const orElse = (part) => {
+        step(title + "a " + (kind === "skip" ? "skip edge" : kind), `The address does not lie in ${part.prefix}.`, [from, to], both);
+        step(`\`fallback[${octets[0]}.${octets[1]}]\``, `The longest match in the root and at depth 1, for the same key: \`v#${fallback}\`, ${value(fallback)}. No node is read.`,
+          ["f#" + run, "v#" + fallback], { key: true, arrows: [["f#" + run, "v#" + fallback]], result: frozen.values[fallback] });
+        return steps;
+      };
+
+      if (kind === "miss") {
+        step(title + "a miss", "**No match**, after one access.", [from], { key: true, result: "no match" });
+        return steps;
+      }
+      if (kind === "value") {
+        step(title + "a value", `The first two octets already decide: \`v#${i}\`, ${value(i)}. No node is read.`, [from, to], { ...both, result: frozen.values[i] });
+        return steps;
+      }
+      if (kind === "leaf") {
+        const leaf = frozen.leaves[i];
+        if (!inside(leaf)) return orElse(leaf);
+        step(title + "a leaf", `The address lies in ${leaf.prefix}: **${leaf.value}**. No node is read.`, [from, to], { ...both, result: leaf.value });
+        return steps;
+      }
+      if (kind === "skip") {
+        const skip = frozen.skips[i];
+        if (!inside(skip)) return orElse(skip);
+        n = skip.node;
+        step(title + "a skip edge", `The address lies in ${skip.prefix}: start at its target, \`n#${n}\` at depth ${skip.octets.length}. The root and the node at depth 1 are not read.`,
+          [from, to], { key: true, arrows: [[from, to], [to, "n#" + n]] });
+        d = skip.octets.length;
+      } else {
+        n = i;
+        step(title + "a node", `Start at \`n#${n}\`, depth 2. The root and the node at depth 1 are not read.`, [from], both);
+        d = 2;
+      }
+    }
+
+    for (;;) {
+      const node = frozen.nodes[n];
+      const here = "n#" + n;
+      const octet = octets[d];
+      const title = `\`${here}\`, slot ${octet}, `;
+      if (!node.slots.includes(octet)) {
+        step(title + "empty", `The bit ${octet} in \`slots\` is not set. The descent ends in this node.`, [here], { fields: ["slots"] });
+        break;
+      }
+      const { word, below, at } = rankOf(node.slots, node.slotIdx, octet);
+      const [kind, i] = frozen.entries[at];
+      const find = `\`slotIdx[${word}]\` = ${node.slotIdx[word]}, plus ${below} ${below === 1 ? "bit" : "bits"} below ${octet}: \`e#${at}\`, the ${kind === "skip" ? "skip edge" : kind} \`${letter[kind]}${i}\`. `;
+      const entry = "e#" + at;
+      const to = letter[kind] + i;
+      const more = { fields: ["slots", "slotIdx"], arrows: [[here, entry], [entry, to]] };
+      if (kind === "node") {
+        step(title + "a node", find + "One level deeper.", [here, entry], more);
+        n = i;
+        d++;
+      } else if (kind === "fringe") {
+        step(title + "a fringe", find + `Nothing can be longer: ${value(i)}.`, [here, entry, to], { ...more, result: frozen.values[i] });
+        return steps;
+      } else if (kind === "leaf") {
+        const leaf = frozen.leaves[i];
+        if (inside(leaf)) {
+          step(title + "a leaf", find + `The address lies in ${leaf.prefix}: **${leaf.value}**.`, [here, entry, to], { ...more, result: leaf.value });
+          return steps;
+        }
+        step(title + "a leaf", find + `The address does not lie in ${leaf.prefix}. The descent ends in this node.`, [here, entry, to], more);
+        break;
+      } else {
+        const skip = frozen.skips[i];
+        if (!inside(skip)) {
+          step(title + "a skip edge", find + `The address does not lie in ${skip.prefix}. The descent ends in this node.`, [here, entry, to], more);
+          break;
+        }
+        step(title + "a skip edge", find + `The address lies in ${skip.prefix}: go on at its target.`, [here, entry, to],
+          { ...more, arrows: [...more.arrows, [to, "n#" + skip.node]] });
+        n = skip.node;
+        d = skip.octets.length;
+      }
+    }
+
+    // the descent has ended in n
+    const node = frozen.nodes[n];
+    const here = "n#" + n;
+    const octet = octets[d];
+    if (node.prefixes.length > 0) {
+      const own = {};
+      for (const i of node.prefixes) own[i] = true;
+      const top = match({ prefixes: own }, octet);
+      if (top) {
+        const { word, below, at } = rankOf(node.prefixes, node.pfxIdx, top);
+        step(`the prefixes of \`${here}\``, `\`AndTop\` gives the index ${top} for octet ${octet}. \`pfxIdx[${word}]\` = ${node.pfxIdx[word]}, plus ${below} ${below === 1 ? "bit" : "bits"} below ${top}: \`v#${at}\`, ${value(at)}.`,
+          [here, "v#" + at], { fields: ["npfx", "prefixes", "pfxIdx"], arrows: [[here, "v#" + at]], result: frozen.values[at] });
+        return steps;
+      }
+      step(`the prefixes of \`${here}\``, `None of them covers octet ${octet}. The answer is above this node.`, [here], { fields: ["npfx", "prefixes"] });
+    }
+    if (node.above === null) {
+      step(`the match above \`${here}\``, "There is none: **no match**.", [here], { fields: ["npfx", "above"], result: "no match" });
+    } else {
+      step(`the match above \`${here}\``, `It is stored in the node: \`v#${node.above}\`, ${value(node.above)}. No other node is read again.`,
+        [here, "v#" + node.above], { fields: ["above"], arrows: [[here, "v#" + node.above]], result: frozen.values[node.above] });
+    }
+    return steps;
+  }
+
+  // drawArrays draws the address and the arrays, with what a step reads
+  function drawArrays(g, ip, s) {
+    const color = (name) => {
+      const kind = s.reads.includes(name) ? "yellow" : s.seen.includes(name) ? "blue" : "gray";
+      return s.result && s.reads[s.reads.length - 1] === name && /^[vl]/.test(name) ? "green" : kind;
+    };
+
+    s.octets.forEach((o, i) => {
+      const cls = s.key ? (i < 2 ? "yellow" : "gray") : i === s.d ? "yellow" : i < s.d ? "blue" : "gray";
+      g.append(svg("rect", { x: 80 + i * 62, y: 8, width: 54, height: 34, rx: 4, class: "box " + cls }));
+      g.append(svg("text", { x: 107 + i * 62, y: 30, class: "mono mid " + cls }, o));
+    });
+    g.append(svg("text", { x: 350, y: 30, class: s.result ? "way" : "" }, "result: " + (s.result || "…")));
+    let x = 560;
+    for (const [cls, text, w] of [["yellow", "read now", 95], ["blue", "read before", 105], ["green", "the result", 0]]) {
+      g.append(svg("rect", { x, y: 18, width: 14, height: 14, rx: 3, class: "box " + cls }));
+      g.append(svg("text", { x: x + 21, y: 29, class: "small" }, text));
+      x += w;
+    }
+
+    const arrows = svg("g", {}); // behind the parts
+    g.append(arrows);
+    const at = {}; // the parts by name
+
+    // cell draws a part with its name above
+    function cell(name, x, y, w, text, label, h) {
+      const cls = color(name);
+      at[name] = { x, y, w, h: h || 28 };
+      g.append(svg("rect", { x, y, width: w, height: h || 28, rx: 3, class: "box " + cls }));
+      if (text !== undefined) g.append(svg("text", { x: x + w / 2, y: y + 19, class: "mono mid" }, text));
+      if (label) g.append(svg("text", { x: x + w / 2, y: y - 5, class: "small mid" }, label));
+    }
+    const title = (y, text) => g.append(svg("text", { x: 1, y, class: "mono" }, text));
+
+    if (s.direct) {
+      title(92, "dir");
+      title(124, "fallback");
+      let first = "0.0";
+      frozen.dir.forEach(([last, kind, i, fallback], run) => {
+        const x = 80 + run * 87;
+        const label = first === last ? first : `${first}..${last}`;
+        cell("d#" + run, x, 73, 83, nameOfEntry([kind, i]), label);
+        cell("f#" + run, x, 105, 83, fallback === null ? "–" : "v#" + fallback);
+        const [a, b] = last.split(".").map(Number);
+        first = b === 255 ? `${a + 1}.0` : `${a}.${b + 1}`;
+      });
+    } else {
+      title(92, "dir");
+      g.append(svg("text", { x: 80, y: 92, class: "gray" }, "none, the table has fewer than 1,024 prefixes: a lookup starts at the root, n#0"));
+    }
+
+    title(184, "nodes");
+    frozen.nodes.forEach((node, i) => {
+      const x = 80 + i * 196;
+      const name = "n#" + i;
+      cell(name, x, 165, 190, undefined, undefined, 150);
+      g.append(svg("text", { x: x + 8, y: 183, class: "mono blue" }, name));
+      g.append(svg("text", { x: x + 182, y: 183, class: "small end" }, i === 0 ? "root" : "depth " + node.depth));
+      const list = (l) => (l.length ? l.join(" ") : "none");
+      const rows = {
+        slots: list(node.slots), slotIdx: list(node.slotIdx), npfx: node.prefixes.length,
+        prefixes: list(node.prefixes), pfxIdx: list(node.pfxIdx), above: node.above === null ? "none" : "v#" + node.above,
+      };
+      Object.keys(rows).forEach((field, row) => {
+        const y = 204 + row * 20;
+        const hit = s.reads.includes(name) && s.fields.includes(field);
+        g.append(svg("text", { x: x + 8, y, class: "mono" + (hit ? " blue" : " gray") }, field));
+        g.append(svg("text", { x: x + 84, y, class: "mono" + (hit ? " blue" : " gray") }, rows[field]));
+      });
+    });
+
+    title(374, "entries");
+    frozen.entries.forEach((e, i) => cell("e#" + i, 80 + i * 110, 355, 104, nameOfEntry(e), "e#" + i));
+    g.append(svg("text", { x: 238, y: 444, class: "mono" }, "leaves"));
+    const leaf = frozen.leaves[0];
+    cell("l#0", 300, 425, 184, `${leaf.prefix} ${leaf.value}`, "l#0");
+    g.append(svg("text", { x: 602, y: 444, class: "mono" }, "skips"));
+    const skip = frozen.skips[0];
+    cell("s#0", 668, 425, 190, `${skip.prefix} n#${skip.node}`, "s#0");
+    title(514, "values");
+    frozen.values.forEach((v, i) => cell("v#" + i, 80 + i * 110, 495, 104, v, "v#" + i));
+
+    const head = svg("marker", { id: "bart-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" });
+    head.append(svg("path", { d: "M0,0 L10,5 L0,10 z", class: "head" }));
+    arrows.append(head);
+    for (const [from, to] of s.arrows) {
+      const [a, b] = [at[from], at[to]];
+      const down = b.y > a.y;
+      // a skip edge has one arrow in and one out, beside its name
+      arrows.append(svg("line", {
+        x1: a.x + a.w * (from === "s#0" ? 0.7 : 0.5), y1: down ? a.y + a.h : a.y,
+        x2: b.x + b.w * (to === "s#0" ? 0.3 : from === "s#0" ? 0.7 : 0.5), y2: down ? b.y - (b.h === 28 && to !== "s#0" ? 18 : 1) : b.y + b.h + 1,
+        class: "edge way", "marker-end": "url(#bart-arrow)",
+      }));
+    }
+  }
+
+  // frozenLookup builds the demo of chapter 11, with the addresses in data-ips
+  function frozenLookup(data) {
+    return stepper("address", data.ips.split(" "), 526, false, walkFrozen, drawArrays, "direct pointing");
+  }
+
   const demos = {
     index: sliders(760, 254, drawIndex),
     heap: sliders(860, 504, drawHeap),
     lookup: lookup,
     insert: insert,
     txn: txn,
+    frozen: frozenLookup,
   };
 
   document.querySelectorAll(".bart-demo").forEach((div) => {

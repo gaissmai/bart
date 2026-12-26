@@ -331,13 +331,26 @@ The match of depth 0 and 1 needs no extra variable either: it is the
 match above the node at depth 2 where the descent starts. Only a leaf or
 jump in `dir` that does not match needs `fallback[key]`.
 
-Three lookups in the example table show three of the ways a lookup ends.
-The table is small, so they start at the root, step 3 to 5.
+<div class="bart-demo" data-demo="frozen" data-ips="10.1.7.9 10.1.3.1 10.5.6.10 10.20.31.1 10.9.9.9" markdown>
 
-**10.1.7.9** ends at a fringe. The descent goes from the root n#0
-through n#1 and n#2 to
-the fringe 10.1.7.0/24 in slot 7 of n#2: the answer, v#3. No prefix is
-read.
+With JavaScript, you can go through a lookup in the arrays step by step, with
+and without direct pointing, in the
+[guide on the web](https://gaissmai.github.io/bart/Frozen-Tables/#a-lookup-frozen).
+
+</div>
+
+### The same in the trie
+
+The arrays are a trie in another form, so every lookup is also a way through
+the trie. The three pictures below show this way in the dump from the
+beginning of the chapter, without direct pointing, so it starts at the root.
+The three addresses end in three different ways: at a fringe, at a prefix of
+the last node, and at the match above it.
+
+**10.1.7.9** ends at a fringe. The way goes from the root n#0 to n#1 and
+n#2. In slot 7 of n#2 is the fringe 10.1.7.0/24. Nothing in the trie can be
+longer, so its value v#3 is the answer. The prefixes of the three nodes are
+not read.
 
 ![The lookup of 10.1.7.9 ends at a fringe](images/frozen-lookup-fringe.svg)
 
