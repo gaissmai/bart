@@ -156,6 +156,13 @@ this path, nothing below them exists.
 
 ## Five lookups
 
+<div class="bart-demo" data-demo="lookup" data-ips="10.1.7.9 10.20.30.40 10.20.31.1 10.1.3.5 10.5.6.200 10.5.6.100" markdown>
+
+In the [guide on the web](https://gaissmai.github.io/bart/A-Lookup-Step-by-Step/#five-lookups)
+you can go through these lookups step by step.
+
+</div>
+
 ### 10.1.7.9: a fringe
 
 Root, slot 10 → node at depth 1, slot 1 → node at depth 2, slot 7: a
