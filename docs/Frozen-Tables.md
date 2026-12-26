@@ -39,8 +39,8 @@ FIB: compiled from the RIB for fast lookups and replaced as a whole when
 the RIB has changed. In that role a `Table` is the RIB, a `Frozen` the
 FIB, and `Freeze` the compilation. But the split is a choice, not a
 requirement: most programs need no FIB, a `Table` alone is fast, can be
-updated at any time and has the full API. Unlike a classic FIB, a frozen
-table keeps every prefix and any value `T`; `AggregatePersist` before
+updated at any time and has the full API. Unlike a classic FIB, a
+`Frozen` keeps every prefix and any value `T`; `AggregatePersist` before
 `Freeze` does what FIB compression does in a router, it removes the
 prefixes that change no lookup and merges neighbors with the same value.
 
@@ -54,8 +54,8 @@ How the frozen table came about is told at the end, in
 ## The same trie, flat
 
 A frozen table holds exactly the trie of the table: the same nodes, the
-same slots with nodes, fringes, leaves and jumps, the same prefixes in the
-same nodes. Only the representation is different.
+same slots with nodes, fringes, leaves and skip edges, here called jumps,
+the same prefixes in the same nodes. Only the representation is different.
 
 ![A Table node with pointers and the same node in the flat arrays of a frozen table](images/frozen-layout.svg)
 
@@ -82,10 +82,9 @@ arranged in memory in [The node in memory](#the-node-in-memory).
 The pictures in this chapter come from the internal debug dump of a
 frozen table, for the example table of
 [chapter 8](A-Lookup-Step-by-Step.md). The dump reads the arrays and prints
-the trie in the format of the `Table` dump shown there, a line whether
-the version has direct pointing, and at the end of each line where the
-element is: `n#` the index of a node in `nodes`,
-`v#` of a value in `values`, `l#` of a leaf, `s#` of a jump, and
+the trie in the format of the `Table` dump shown there, a line that says
+whether the IP version has direct pointing, and at the end of each line
+where the element is: `n#` the index of a node in `nodes`, `v#` of a value in `values`, `l#` of a leaf, `s#` of a jump, and
 `above v#` for [the match above a node](#the-match-above-a-node).
 
 ![The example trie of chapter 8 as dump of the frozen table, with the indices into the arrays](images/frozen-dump-tree.svg)
@@ -331,10 +330,13 @@ The match of depth 0 and 1 needs no extra variable either: it is the
 match above the node at depth 2 where the descent starts. Only a leaf or
 jump in `dir` that does not match needs `fallback[key]`.
 
+The figure goes through a lookup in these arrays, one step at a time. Seven
+prefixes are too few for direct pointing. The checkbox turns it on anyway, as
+in the dump of `dir` above.
+
 <div class="bart-demo" data-demo="frozen" data-ips="10.1.7.9 10.1.3.1 10.5.6.10 10.20.31.1 10.9.9.9" markdown>
 
-With JavaScript, you can go through a lookup in the arrays step by step, with
-and without direct pointing, in the
+The figure needs JavaScript, it is in the
 [guide on the web](https://gaissmai.github.io/bart/Frozen-Tables/#a-lookup-frozen).
 
 </div>
@@ -348,13 +350,13 @@ The three addresses end in three different ways: at a fringe, at a prefix of
 the last node, and at the match above it.
 
 **10.1.7.9** ends at a fringe. The way goes from the root n#0 to n#1 and
-n#2. In slot 7 of n#2 is the fringe 10.1.7.0/24. No longer prefix can match
+n#2. In slot 7 of n#2 is the fringe 10.1.7.0/24. A longer prefix cannot match
 the address: there is nothing below a fringe. So its value v#3 is the answer,
 and the prefixes of the three nodes are not read.
 
 ![The lookup of 10.1.7.9 ends at a fringe](images/frozen-lookup-fringe.svg)
 
-**10.1.3.1** ends in the empty slot 3 of n#2. Its prefixes are read:
+**10.1.3.1** ends in the empty slot 3 of n#2. The prefixes of n#2 are read:
 10.1.2.0/23 covers the octet 3, the answer is v#2. The match above n#2,
 v#0, is shorter and not needed.
 

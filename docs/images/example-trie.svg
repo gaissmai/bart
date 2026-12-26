@@ -110,5 +110,5 @@
 <rect x="540" y="250" width="210" height="56" rx="4" class="bxa"/>
 <text x="548" y="269" class="tac" text-anchor="start">leaf</text>
 <text x="548" y="287" class="tm" text-anchor="start">10.20.30.0/24 branch</text>
-<text x="10" y="486" class="ts" text-anchor="start">The prefixes are numbered by their ART index within the node, e.g. 129 = 2/7 = 0000001₂/7 in octet 2 of 10.1.</text>
+<text x="10" y="486" class="ts" text-anchor="start">The prefixes are numbered by their ART index within the node, e.g. 129 = 2/7 = 0000001₂/7 in the third octet, below 10.1.</text>
 </svg>

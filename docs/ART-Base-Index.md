@@ -10,7 +10,7 @@
 > strides end at /8, /16, /24. The numbers encode the tree: parent,
 > children and ancestors are simple bit operations. ART keeps a node as an
 > array of these 511 prefixes and an array of 256 children; BART keeps the
-> numbering, but the fringes in the slots. That is the foundation of
+> numbering, but puts the fringes into the slots. That is the foundation of
 > everything that follows.
 
 ## The prefixes of one stride
@@ -109,9 +109,9 @@ root moves up one place per step, after `len` steps it stands at bit
 depth in the heap, which is the prefix length. In BART this is
 `art.PfxToIdx`, and `art.IdxToPfx` is the inverse.
 
-For `len = 8` the formula gives `256 + octet`, the fringe index: in the
-paper `fringeIndex(a)` is just `baseIndex(a, 8)`. BART computes the formula
-only up to /7, in a byte; the fringes are its slots, see below.
+For `len = 8` the formula gives `256 + octet`, the fringe index: in
+Hariguchi's paper `fringeIndex(a)` is just `baseIndex(a, 8)`. BART computes
+the formula only up to /7, in a byte; the fringes are its slots, see below.
 
 The example from above: `10.1.2.0/23` is `2/7` in the node at depth 2,
 the octet `00000010₂` with the 7 prefix bits `0000001₂`: the shift `2>>1`
@@ -233,7 +233,8 @@ on the way is the answer.
 
 BART keeps the prefix table at the indices 1 to 255 and has no fringe
 row: a slot of BART holds a child node or a skip edge, or a fringe or a
-leaf instead ([chapter 6](Leaves-and-Fringes.md)). The fringe has only its value in the
+leaf instead ([chapter 6](Leaves-and-Fringes.md) and
+[chapter 7](Path-Compression.md)). The fringe has only its value in the
 slot, its prefix follows from the position. When the slot needs a node,
 the fringe goes into that node as index 1, its /0, and back into the slot
 when the node goes away again.

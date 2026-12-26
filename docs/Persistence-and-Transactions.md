@@ -42,9 +42,9 @@ Nobody can tell from outside: both are complete tables, each with its own
 content.
 
 The cost is one path: at most 4 nodes for IPv4, 16 for IPv6, with their
-items. In practice the copy of the root dominates, because in a full table
-the root has many occupied slots. Measured in the Tier-1 tables on an AMD
-EPYC 9275F, one core:
+items. In the full IPv4 table the root and the nodes at depth 1 have many
+occupied slots, their copies are about four fifths of the memory. Measured in
+the Tier-1 tables on an AMD EPYC 9275F, one core:
 
 | one persistent update | time | memory | allocations |
 |---|---:|---:|---:|
@@ -53,8 +53,8 @@ EPYC 9275F, one core:
 | IPv6 `InsertPersist` | 3.0 µs | 5.6 KB | 14 |
 | IPv6 `DeletePersist` | 3.1 µs | 5.6 KB | 13 |
 
-IPv6 paths are longer, hence more allocations, but the IPv6 root is far
-less crowded than the IPv4 root, so less is copied. A persistent update
+IPv6 paths are longer, hence more allocations, but their nodes are less
+crowded, above all the root, so less is copied. A persistent update
 costs as much as a few hundred lookups, and **one core still manages about
 200,000 of them per second**. For larger batches there is a cheaper way,
 see [Transactions](#transactions) below.
