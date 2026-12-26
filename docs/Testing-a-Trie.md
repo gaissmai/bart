@@ -294,10 +294,10 @@ silently break.
 
 | | |
 |---|---:|
-| test functions | 238 |
+| test functions | 244 |
 | examples, all with checked output | 10 |
 | fuzz targets | 7 |
-| coverage, package `bart` | 98.1 % |
+| coverage, package `bart` | 98.3 % |
 | coverage, `internal/nodes` | 94.0 % |
 | coverage, `bitset`, `sparse`, `art`, `value` | 100 % |
 

@@ -154,7 +154,7 @@ Six inserts into an empty table, each one a different case:
 
 | insert | what happens |
 |---|---|
-| `10.1.7.9/32` | the slot is empty: a leaf |
+| `10.1.7.9/32` | the first prefix makes the root, with a leaf |
 | `10.1.7.10/32` | the leaf is split: a skip edge and a node with two fringes |
 | `10.5.4.0/22` | the skip edge is split, the old one moves down unchanged |
 | `10.0.0.0/8` | ends where a node begins: a prefix in its table |
@@ -163,8 +163,8 @@ Six inserts into an empty table, each one a different case:
 
 <div class="bart-demo" data-demo="insert" markdown>
 
-With JavaScript, you can insert these prefixes one by one, and delete them
-again, in the
+In a figure you can insert these prefixes one by one, and delete them again.
+It needs JavaScript and is in the
 [guide on the web](https://gaissmai.github.io/bart/Path-Compression/#a-trie-grows-and-shrinks).
 
 </div>
@@ -175,7 +175,7 @@ by one. And any other order of the six inserts ends with the same trie.
 ## Invariants
 
 Splits and merges keep four invariants. The code relies on them, and the
-tests check them after every update:
+tests check them again and again during long random sequences of updates:
 
 1. **Every node except the root has at least two entries.** An entry is a
    prefix of its table or an occupied slot.

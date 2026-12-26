@@ -15,7 +15,7 @@ for 255 prefixes, and 256 slots. Stored uncompressed, as plain arrays like
 in the classic ART, the slots alone would need 256 × 8 bytes = 2 KiB per
 node, and the prefix table as much again for 8-byte values: 4 KiB per node.
 
-Real nodes are almost empty. In the Tier-1 IPv6 table, more than a third
+Many real nodes are almost empty. In the Tier-1 IPv6 table, more than a third
 of all nodes have exactly two entries, and about two thirds have at most
 four.
 Plain arrays would waste almost all of their memory on empty positions.
@@ -131,8 +131,8 @@ bytes per occupied slot: with 3 prefixes and 2 slots that is
 is the node alone, without spare capacity and without the objects its slots
 point to; [chapter 6](Leaves-and-Fringes.md) counts those.
 
-Real nodes are mostly far from full. The nodes of the Tier-1 tables,
-counted by their entries, prefixes plus occupied slots:
+Real nodes are mostly far from full. The nodes of the Tier-1 tables below
+the root, counted by their entries, prefixes plus occupied slots:
 
 | entries | IPv4 nodes | IPv6 nodes |
 |---|---:|---:|
