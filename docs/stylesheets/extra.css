@@ -82,6 +82,7 @@ code, kbd, pre {
 }
 
 .bart-demo label {
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -89,6 +90,7 @@ code, kbd, pre {
 
 .bart-demo input[type="range"] {
   width: 11rem;
+  min-width: 0;
   accent-color: var(--blue);
 }
 
@@ -115,7 +117,7 @@ code, kbd, pre {
   border-color: var(--blue);
 }
 
-.bart-demo button:disabled {
+.bart-demo button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
@@ -130,9 +132,15 @@ code, kbd, pre {
   margin: 0.2em 0 0;
 }
 
+/* below this width the labels are too small, better scroll */
+.bart-demo .scroll {
+  overflow-x: auto;
+}
+
 .bart-demo svg {
   display: block;
   width: 100%;
+  min-width: 700px;
   height: auto;
 }
 
@@ -141,7 +149,7 @@ code, kbd, pre {
 .bart-demo text.mono { font: 13px var(--md-code-font); }
 .bart-demo text.mid { text-anchor: middle; }
 .bart-demo text.end { text-anchor: end; }
-.bart-demo text.gray { fill: var(--gray); }
+.bart-demo text.gray { fill: var(--muted); }
 .bart-demo text:is(.blue, .green, .yellow) { fill: var(--text); font-weight: bold; }
 .bart-demo tspan.hit { fill: var(--green); font-weight: bold; }
 .bart-demo text.way { fill: var(--blue); font-weight: bold; }

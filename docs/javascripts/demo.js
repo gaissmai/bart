@@ -115,6 +115,14 @@
     return pic;
   }
 
+  // scroller lets a narrow screen scroll the picture, see extra.css
+  function scroller(pic) {
+    const div = document.createElement("div");
+    div.className = "scroll";
+    div.append(pic);
+    return div;
+  }
+
   function slider(form, name, max, value) {
     const label = document.createElement("label");
     const input = document.createElement("input");
@@ -148,7 +156,7 @@
       }
       form.addEventListener("input", update);
       update();
-      return [form, pic];
+      return [form, scroller(pic)];
     };
   }
 
@@ -169,7 +177,7 @@
     prefixes: { 1: ["10.0.0.0/8", "core"] },
     slots: {
       1: depth2,
-      5: { kind: "skip", prefix: "10.5.6.0/24", target: depth3, x: 310, y: 340, w: 190 },
+      5: { kind: "skip", prefix: "10.5.6.0/24", octets: [10, 5, 6], target: depth3, x: 310, y: 340, w: 190 },
       20: { kind: "leaf", prefix: "10.20.30.0/24", octets: [10, 20, 30], value: "branch", x: 620, y: 340, w: 200 },
     },
   };
@@ -187,10 +195,9 @@
     return 0;
   }
 
-  // walk does the lookup of chapter 8 and returns its steps, for the
-  // addresses there: each has a match, and each at slot 5 is below the skip
-  // edge. A step has a title and a text, the node n where the walk is, best,
-  // and what is visited and found so far. "Here" in the texts is n.
+  // walk does the lookup of chapter 8 and returns its steps. A step has a
+  // title and a text, the node n where the walk is, best, and what is visited
+  // and found so far. "Here" in the texts is n.
   function walk(octets) {
     const steps = [];
     const path = []; // the parts of the trie visited so far
@@ -201,10 +208,14 @@
     const step = (title, text, more) =>
       steps.push({ title, text, n, best, path: [...path], asked: [...asked], ...more });
 
-    // the longest match in a node, the end of the lookup
-    function answer(node, octet) {
+    const inside = (kid) => kid.octets.every((o, i) => o === octets[i]);
+
+    // the last step: the longest match in a node
+    function answer(title, node, octet) {
       const i = match(node, octet);
-      return { n: node, found: [node, i], result: node.prefixes[i][1], sum: { node, octet, i } };
+      const [prefix, value] = node.prefixes[i];
+      step(title, `\`AndTop\` gives the index ${i}: ${prefix}, **${value}**. The box at the bottom right shows how.`,
+        { n: node, found: [node, i], result: value, sum: { node, octet, i } });
     }
 
     path.push(n);
@@ -223,12 +234,17 @@
         return steps;
       }
       if (kid.kind === "leaf") {
-        if (kid.octets.every((o, i) => o === octets[i])) {
+        if (inside(kid)) {
           step(`slot ${octet}, a leaf`, `The address lies in ${kid.prefix}: **${kid.value}**. Nothing can be longer, done.`,
             { found: [kid], result: kid.value });
           return steps;
         }
         step(`slot ${octet}, a leaf`, `The address does not lie in ${kid.prefix}, and nothing else is below a leaf. The walk ends here.`);
+        break;
+      }
+
+      if (kid.kind === "skip" && !inside(kid)) {
+        step(`slot ${octet}, a skip edge`, `The address does not lie in ${kid.prefix}, and nothing else is below the skip edge. The walk ends here.`);
         break;
       }
 
@@ -251,10 +267,13 @@
     const octet = octets[n.depth];
     if (match(n, octet)) {
       step("ask the last node first", `It is the deepest. A prefix here covers octet ${octet}, so the answer is in this node.`);
-      step("the longest match in this node", "The highest index in both lists, see the box at the bottom right.", answer(n, octet));
-    } else {
+      answer("the longest match in this node", n, octet);
+    } else if (best) {
       step("ask the last node first", `It is the deepest. No prefix here covers octet ${octet}, so the answer is in \`best\`.`);
-      step("the longest match in `best`", "The highest index in both lists, see the box at the bottom right.", answer(best.node, best.octet));
+      answer("the longest match in `best`", best.node, best.octet);
+    } else {
+      step("ask the last node first", `No prefix here covers octet ${octet}, and there is no \`best\`: **no match**.`,
+        { result: "no match" });
     }
     return steps;
   }
@@ -287,15 +306,17 @@
   // drawTrie: the address, the state, and the trie with the way so far
   function drawTrie(g, octets, s) {
     const active = s.n.depth;
+    const deepest = Math.max(...s.asked.map((node) => node.depth));
     const has = (part) => s.found && s.found[0] === part;
     const color = (part) => (has(part) && part.kind !== "node" ? "green" : part === s.n ? "yellow" : s.path.includes(part) ? "blue" : "gray");
 
     octets.forEach((o, i) => {
       const x = 300 + i * 62;
       const cls = i === active ? "yellow" : i < active ? "blue" : "gray";
-      g.append(svg("rect", { x: x, y: 8, width: 54, height: 34, rx: 4, class: "box " + cls }));
+      const skipped = i < deepest && !s.asked.some((node) => node.depth === i);
+      g.append(svg("rect", { x: x, y: 8, width: 54, height: 34, rx: 4, class: "box " + cls + (skipped ? " dashed" : "") }));
       g.append(svg("text", { x: x + 27, y: 30, class: "mono mid " + cls }, o));
-      g.append(svg("text", { x: x + 27, y: 58, class: "small mid" }, "depth " + i));
+      g.append(svg("text", { x: x + 27, y: 58, class: "small mid" }, skipped ? "skipped" : "depth " + i));
     });
     g.append(svg("text", { x: 580, y: 20 }, "best: " + (s.best ? `depth ${s.best.node.depth}, octet ${s.best.octet}` : "none")));
     g.append(svg("text", { x: 580, y: 44, class: s.result ? "way" : "" }, "result: " + (s.result || "…")));
@@ -392,7 +413,7 @@
 
     function show() {
       const s = steps[pos];
-      back.disabled = pos === 0;
+      back.setAttribute("aria-disabled", pos === 0); // disabled would lose the focus
       next.textContent = pos === steps.length - 1 ? "Again" : "Next";
       const title = document.createElement("strong");
       const text = document.createElement("p");
@@ -412,6 +433,7 @@
 
     list.addEventListener("change", start);
     back.addEventListener("click", () => {
+      if (pos === 0) return;
       pos--;
       show();
     });
@@ -420,7 +442,7 @@
       show();
     });
     start();
-    return [form, note, pic];
+    return [form, note, scroller(pic)];
   }
 
   const demos = {
