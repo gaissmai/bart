@@ -773,7 +773,8 @@
     const edge = (x1, y1, kid, cls) =>
       edges.append(svg("line", { x1, y1, x2: kid.x + kid.w / 2, y2: kid.y, class: cls === "gray" ? "edge" : "edge " + cls }));
 
-    const slotColor = (kid) => (now && now.green === kid.prefix ? "green" : "gray");
+    // a node has no prefix, a delete no green
+    const slotColor = (kid) => (now && kid.prefix && now.green === kid.prefix ? "green" : "gray");
     // the way to the copies
     const wayColor = (kid) => {
       const target = kid.kind === "skip" ? kid.target : kid;
@@ -846,7 +847,8 @@
 
   // walkFrozen does Frozen.Lookup and returns its steps. A step has the parts
   // it reads, by name: n#0, e#0, v#0, l#0, s#0, d#0 for a run in dir, f#0 in
-  // fallback; the fields of the node it uses; and the arrows between parts.
+  // fallback; the fields of the node it uses; the arrows between parts; and
+  // the octets it uses, from one to before another.
   function walkFrozen(ip, direct) {
     const octets = ip.split(".").map(Number);
     const steps = [];
@@ -855,7 +857,7 @@
     let d = 0;
 
     function step(title, text, reads, more) {
-      steps.push({ title, text, reads, seen: [...seen], octets, d, direct, fields: [], arrows: [], ...more });
+      steps.push({ title, text, reads, seen: [...seen], octets, direct, used: [d, d + 1], fields: [], arrows: [], ...more });
       seen.push(...reads);
     }
     const inside = (part) => part.octets.every((o, i) => o === octets[i]);
@@ -869,16 +871,17 @@
       const from = "d#" + run;
       const to = letter[kind] + i;
       const title = `\`dir[${octets[0]}.${octets[1]}]\`, `;
-      const both = { key: true, arrows: [[from, to]] };
+      const both = { used: [0, 2], arrows: [[from, to]] };
+      const checked = (part) => ({ ...both, used: [0, part.octets.length] });
       const orElse = (part) => {
-        step(title + "a " + (kind === "skip" ? "skip edge" : kind), `The address does not lie in ${part.prefix}.`, [from, to], both);
+        step(title + "a " + (kind === "skip" ? "skip edge" : kind), `The address does not lie in ${part.prefix}.`, [from, to], checked(part));
         step(`\`fallback[${octets[0]}.${octets[1]}]\``, `The longest match in the root and at depth 1, for the same key: \`v#${fallback}\`, ${value(fallback)}. No node is read.`,
-          ["f#" + run, "v#" + fallback], { key: true, arrows: [["f#" + run, "v#" + fallback]], result: frozen.values[fallback] });
+          ["f#" + run, "v#" + fallback], { used: [0, 2], arrows: [["f#" + run, "v#" + fallback]], result: frozen.values[fallback] });
         return steps;
       };
 
       if (kind === "miss") {
-        step(title + "a miss", "**No match**, after one access.", [from], { key: true, result: "no match" });
+        step(title + "a miss", "**No match**, after one access.", [from], { used: [0, 2], result: "no match" });
         return steps;
       }
       if (kind === "value") {
@@ -888,7 +891,7 @@
       if (kind === "leaf") {
         const leaf = frozen.leaves[i];
         if (!inside(leaf)) return orElse(leaf);
-        step(title + "a leaf", `The address lies in ${leaf.prefix}: **${leaf.value}**. No node is read.`, [from, to], { ...both, result: leaf.value });
+        step(title + "a leaf", `The address lies in ${leaf.prefix}: **${leaf.value}**. No node is read.`, [from, to], { ...checked(leaf), result: leaf.value });
         return steps;
       }
       if (kind === "skip") {
@@ -896,7 +899,7 @@
         if (!inside(skip)) return orElse(skip);
         n = skip.node;
         step(title + "a skip edge", `The address lies in ${skip.prefix}: start at its target, \`n#${n}\` at depth ${skip.octets.length}. The root and the node at depth 1 are not read.`,
-          [from, to], { key: true, arrows: [[from, to], [to, "n#" + n]] });
+          [from, to], { ...checked(skip), arrows: [[from, to], [to, "n#" + n]] });
         d = skip.octets.length;
       } else {
         n = i;
@@ -925,10 +928,11 @@
         n = i;
         d++;
       } else if (kind === "fringe") {
-        step(title + "a fringe", find + `Nothing can be longer: ${value(i)}.`, [here, entry, to], { ...more, result: frozen.values[i] });
+        step(title + "a fringe", find + `No longer prefix can match: ${value(i)}.`, [here, entry, to], { ...more, result: frozen.values[i] });
         return steps;
       } else if (kind === "leaf") {
         const leaf = frozen.leaves[i];
+        more.used = [0, leaf.octets.length];
         if (inside(leaf)) {
           step(title + "a leaf", find + `The address lies in ${leaf.prefix}: **${leaf.value}**.`, [here, entry, to], { ...more, result: leaf.value });
           return steps;
@@ -937,6 +941,7 @@
         break;
       } else {
         const skip = frozen.skips[i];
+        more.used = [0, skip.octets.length];
         if (!inside(skip)) {
           step(title + "a skip edge", find + `The address does not lie in ${skip.prefix}. The descent ends in this node.`, [here, entry, to], more);
           break;
@@ -981,7 +986,7 @@
     };
 
     s.octets.forEach((o, i) => {
-      const cls = s.key ? (i < 2 ? "yellow" : "gray") : i === s.d ? "yellow" : i < s.d ? "blue" : "gray";
+      const cls = i < s.used[0] ? "blue" : i < s.used[1] ? "yellow" : "gray";
       g.append(svg("rect", { x: 80 + i * 62, y: 8, width: 54, height: 34, rx: 4, class: "box " + cls }));
       g.append(svg("text", { x: 107 + i * 62, y: 30, class: "mono mid " + cls }, o));
     });
@@ -1014,8 +1019,8 @@
       frozen.dir.forEach(([last, kind, i, fallback], run) => {
         const x = 80 + run * 87;
         const label = first === last ? first : `${first}..${last}`;
-        cell("d#" + run, x, 73, 83, nameOfEntry([kind, i]), label);
-        cell("f#" + run, x, 105, 83, fallback === null ? "–" : "v#" + fallback);
+        cell("d#" + run, x, 73, 79, nameOfEntry([kind, i]), label);
+        cell("f#" + run, x, 105, 79, fallback === null ? "–" : "v#" + fallback);
         const [a, b] = last.split(".").map(Number);
         first = b === 255 ? `${a + 1}.0` : `${a}.${b + 1}`;
       });
@@ -1062,9 +1067,14 @@
       const [a, b] = [at[from], at[to]];
       const down = b.y > a.y;
       // a skip edge has one arrow in and one out, beside its name
-      arrows.append(svg("line", {
-        x1: a.x + a.w * (from === "s#0" ? 0.7 : 0.5), y1: down ? a.y + a.h : a.y,
-        x2: b.x + b.w * (to === "s#0" ? 0.3 : from === "s#0" ? 0.7 : 0.5), y2: down ? b.y - (b.h === 28 && to !== "s#0" ? 18 : 1) : b.y + b.h + 1,
+      const start = [a.x + a.w * (from === "s#0" ? 0.7 : 0.5), down ? a.y + a.h : a.y];
+      const end = [b.x + b.w * (to === "s#0" ? 0.3 : from === "s#0" ? 0.7 : 0.5),
+        down ? b.y - (b.h === 28 && to !== "s#0" ? 18 : 1) : b.y + b.h + 1];
+      // out of dir in the gap beside fallback, it is not read
+      const way = from[0] !== "d" ? [start, end] :
+        [[a.x + a.w, a.y + 14], [a.x + a.w + 4, a.y + 14], [a.x + a.w + 4, a.y + 66], end];
+      arrows.append(svg("polyline", {
+        points: way.map((p) => p.join(",")).join(" "),
         class: "edge way", "marker-end": "url(#bart-arrow)",
       }));
     }
