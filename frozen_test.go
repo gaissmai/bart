@@ -394,13 +394,26 @@ func TestFrozenTier1(t *testing.T) {
 }
 
 // FuzzFrozen builds a table and a Lite from the fuzz input, optionally
-// aggregates them, and compares both frozen copies of each with them: for the first and last address
-// of every prefix, their neighbors, and the addresses of the rest of the
-// input, with zones and invalid addresses.
+// aggregates them, and compares both frozen copies of each with them: for
+// the first and last address of every prefix, their neighbors, the first
+// address with another first or second octet, for direct pointing, and the
+// addresses of the rest of the input, with zones and invalid addresses.
 func FuzzFrozen(f *testing.F) {
 	for _, seed := range fuzzAggregateSeeds() {
 		f.Add(seed)
 	}
+	b := func(v ...byte) []byte { return v }
+	f.Add(seed(b(1), b(9), // raw: jumps from the root and from below, leaves
+		encPfx("10.1.2.0/24"), b(0), // jump to depth 2
+		encPfx("10.1.3.0/24"), b(1),
+		encPfx("20.1.2.0/25"), b(0), // jump to depth 3, two halves
+		encPfx("20.1.2.128/25"), b(1),
+		encPfx("30.1.2.3/32"), b(0), // leaf
+		encPfx("2001:db8:1::/48"), b(0),
+		encPfx("2001:db8:2::/48"), b(1),
+		encPfx("2001:db8:1:1::/64"), b(2),
+		encPfx("2001:db8:2:2::1/128"), b(2),
+	))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		in := newFuzzInput(data)
@@ -431,6 +444,12 @@ func FuzzFrozen(f *testing.F) {
 		for pfx := range tbl.All() {
 			first, last := pfx.Masked().Addr(), lastAddr(pfx)
 			probes = append(probes, first, last, first.Prev(), last.Next())
+			for i := range 2 {
+				octets := first.AsSlice()
+				octets[i]++
+				other, _ := netip.AddrFromSlice(octets)
+				probes = append(probes, other)
+			}
 		}
 		for {
 			a, ok := in.addr()
