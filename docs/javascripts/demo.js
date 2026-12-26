@@ -115,11 +115,19 @@
     return pic;
   }
 
-  // scroller lets a narrow screen scroll the picture, see extra.css
+  // scroller lets a narrow screen scroll the picture, see extra.css. Safari
+  // needs the tabindex to scroll with the keyboard; it is only set if there
+  // is something to scroll, otherwise it would be a useless stop for Tab.
   function scroller(pic) {
     const div = document.createElement("div");
     div.className = "scroll";
+    div.setAttribute("role", "group");
+    div.setAttribute("aria-label", "figure");
     div.append(pic);
+    new ResizeObserver(() => {
+      if (div.scrollWidth > div.clientWidth) div.tabIndex = 0;
+      else div.removeAttribute("tabindex");
+    }).observe(div);
     return div;
   }
 
