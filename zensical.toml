@@ -10,6 +10,7 @@
 site_name = "BART"
 site_url = "https://gaissmai.github.io/bart/"
 repo_url = "https://github.com/gaissmai/bart"
+exclude_docs = "go.mod" # it is only for the module zip, see there
 extra_css = ["stylesheets/extra.css"]
 extra_javascript = ["javascripts/demo.js"]
 nav = [
