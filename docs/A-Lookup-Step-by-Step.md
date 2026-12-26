@@ -162,7 +162,6 @@ this path, nothing below them exists.
 ## Six lookups
 
 The figure goes through six lookups in the example trie, one step at a time.
-Below it, each one is described.
 
 <div class="bart-demo" data-demo="lookup" data-ips="10.1.7.9 10.20.30.40 10.20.31.1 10.1.3.5 10.5.6.200 10.5.6.100" markdown>
 
@@ -170,6 +169,10 @@ The figure needs JavaScript, it is in the
 [guide on the web](https://gaissmai.github.io/bart/A-Lookup-Step-by-Step/#six-lookups).
 
 </div>
+
+Here are the same six lookups in words, in the same order. The text adds what
+the figure does not show: the bits of the octets, and why a prefix covers them
+or not. The headings name what is special about each lookup.
 
 ### 10.1.7.9: a fringe
 
