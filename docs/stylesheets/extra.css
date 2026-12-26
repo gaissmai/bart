@@ -112,6 +112,15 @@ code, kbd, pre {
   cursor: pointer;
 }
 
+/* the labels change, the buttons must not */
+.bart-demo form.wide {
+  gap: 0.4rem 0.6rem;
+}
+
+.bart-demo form.wide button {
+  min-width: 10.5rem;
+}
+
 .bart-demo button:last-child {
   background: var(--blue-bg);
   border-color: var(--blue);
@@ -124,8 +133,8 @@ code, kbd, pre {
 
 /* room for the longest text, the picture below must not jump */
 .bart-demo .note {
-  min-height: 4.8em;
-  margin-top: 1rem;
+  min-height: 4.9em;
+  margin: 1rem 0 0.4rem;
 }
 
 .bart-demo .note p {
@@ -158,7 +167,15 @@ code, kbd, pre {
 .bart-demo .box.blue { fill: var(--blue-bg); stroke: var(--blue); }
 .bart-demo .box.green { fill: var(--green-bg); stroke: var(--green); }
 .bart-demo .box.yellow { fill: var(--yellow-bg); stroke: var(--yellow); }
+.bart-demo .box.old { fill: var(--gray-bg); stroke: var(--gray); stroke-width: 1; }
+.bart-demo .head { fill: var(--blue); }
+.bart-demo .rule { stroke: var(--gray); }
 .bart-demo .dashed { stroke-dasharray: 4 3; }
 .bart-demo text.dashed { stroke: none; }
+.bart-demo polyline { fill: none; }
 .bart-demo .edge { stroke: var(--gray); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.bart-demo .edge:is(.green, .yellow, .blue) { stroke-width: 2; stroke-dasharray: none; }
+.bart-demo .edge.green { stroke: var(--green); }
+.bart-demo .edge.yellow { stroke: var(--yellow); }
+.bart-demo .edge.blue { stroke: var(--blue); }
 .bart-demo .edge.way { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: none; }

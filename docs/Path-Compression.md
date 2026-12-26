@@ -148,6 +148,30 @@ delete `2001:db8::2/128`, the node at depth 15 is left with the fringe
 `2001:db8::1/128`, so the node and its skip disappear, and the root slot
 holds the leaf `2001:db8::1/128` again.
 
+## A trie grows and shrinks
+
+Six inserts into an empty table, each one a different case:
+
+| insert | what happens |
+|---|---|
+| `10.1.7.9/32` | the slot is empty: a leaf |
+| `10.1.7.10/32` | the leaf is split: a skip edge and a node with two fringes |
+| `10.5.4.0/22` | the skip edge is split, the old one moves down unchanged |
+| `10.0.0.0/8` | ends where a node begins: a prefix in its table |
+| `10.1.3.0/24` | a node directly above the target: the skip edge is gone |
+| `10.5.6.0/24` | the leaf `10.5.4.0/22` is split and becomes a prefix of the new node |
+
+<div class="bart-demo" data-demo="insert" markdown>
+
+With JavaScript, you can insert these prefixes one by one, and delete them
+again, in the
+[guide on the web](https://gaissmai.github.io/bart/Path-Compression/#a-trie-grows-and-shrinks).
+
+</div>
+
+Deleting the prefixes in reverse order goes back through the same tries, one
+by one. And any other order of the six inserts ends with the same trie.
+
 ## Invariants
 
 Splits and merges keep four invariants. The code relies on them, and the
