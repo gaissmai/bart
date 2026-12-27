@@ -105,7 +105,7 @@ func (lf *LiteFrozen) freeze(t *Table[struct{}], dirMin int) {
 	if t.root6 != nil {
 		lf.root6, _ = lf.freezeNode(t.root6)
 		if t.size6 >= dirMin {
-			lf.dir6 = lf.directPointing(lf.root6, kindMiss, newRef(kindValue, 0))
+			lf.dir6 = lf.directPointing(lf.root6, noMatch, newRef(kindValue, 0))
 		}
 	}
 
