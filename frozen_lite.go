@@ -20,7 +20,8 @@ package bart
 // bit. It needs no prefixes, no match above a node and no fallback: where a
 // prefix covers a node, a leaf or a jump, this is not frozen at all, the yes
 // bit in the node above has the answer. In a full Internet table, without
-// routes longer than /24, an IPv4 lookup reads one node at most, at depth 2.
+// routes longer than /24, nearly every IPv4 lookup reads exactly one node: at
+// depth 2, or one of two shared nodes, see sharedNodes.
 //
 // The same holds upwards: a node with the yes bit set for all 256 octets is
 // not stored, it is a yes bit in the node above. So prefixes that change
@@ -52,7 +53,8 @@ type LiteFrozen struct {
 
 	// direct pointing per IP version, nil below frozenDirMin prefixes: what
 	// to do after the first two octets, see the dir* constants. dirValue
-	// is contained, without an index.
+	// is contained, without an index. dir4 has neither dirMiss nor dirValue
+	// but the shared nodes instead, see sharedNodes.
 	dir4, dir6 []uint32
 
 	nodes   []liteNode
@@ -94,13 +96,14 @@ func (lf *LiteFrozen) freeze(t *Table[struct{}], dirMin int) {
 	if t.root4 != nil {
 		lf.root4, _ = lf.freezeNode(t.root4)
 		if t.size4 >= dirMin {
-			lf.dir4 = lf.directPointing(lf.root4)
+			miss, hit := lf.sharedNodes()
+			lf.dir4 = lf.directPointing(lf.root4, miss, hit)
 		}
 	}
 	if t.root6 != nil {
 		lf.root6, _ = lf.freezeNode(t.root6)
 		if t.size6 >= dirMin {
-			lf.dir6 = lf.directPointing(lf.root6)
+			lf.dir6 = lf.directPointing(lf.root6, dirMiss, dirValue<<dirShift)
 		}
 	}
 
@@ -205,17 +208,38 @@ func (lf *LiteFrozen) slot(n uint32, octet uint8) (e uint32, inner, yes bool) {
 	return lf.entries[nd.first[octet>>6]+popcount(wd.inner&(bit-1))], true, false
 }
 
+// sharedNodes appends two nodes, one without any address contained and one
+// with all, and returns the entries of dir for them. All IPv4 keys that are
+// decided after two octets share them.
+//
+// In the full table about a third of the IPv4 addresses with a match is
+// decided in dir, the others in a node at depth 2, without a pattern: a
+// branch on it is often predicted wrong, which costs more than to read one
+// bit more. The idea is from netipz, which reads a bit for every /16, by
+// Gregory Oschwald. For IPv6 dir decides nearly all addresses without a match and
+// nearly none with one, the branch is predicted well and saves the node.
+func (lf *LiteFrozen) sharedNodes() (miss, hit uint32) {
+	n := run(len(lf.nodes), 2)
+	var none, all liteNode
+	for w := range all.words {
+		all.words[w].yes = ^uint64(0)
+	}
+	lf.nodes = append(lf.nodes, none, all)
+	return dirNode<<dirShift | n, dirNode<<dirShift | (n + 1)
+}
+
 // directPointing computes dir for the trie at root: for every key of the
 // first two octets it does the walk of Contains through depth 0 and 1 once,
-// see Frozen.directPointing.
-func (lf *LiteFrozen) directPointing(root uint32) []uint32 {
+// see Frozen.directPointing. miss and hit are the entries for a key that is
+// decided by then.
+func (lf *LiteFrozen) directPointing(root, miss, hit uint32) []uint32 {
 	dir := make([]uint32, 1<<16)
 
 	final := func(yes bool) uint32 {
 		if yes {
-			return dirValue << dirShift
+			return hit
 		}
-		return dirMiss
+		return miss
 	}
 
 	for o0 := range 256 {
@@ -249,7 +273,7 @@ func (lf *LiteFrozen) directPointing(root uint32) []uint32 {
 				case fromRoot && sk.base.Octet(1) != uint8(o1):
 					// a jump from the root passes depth 1 without a node:
 					// only the keys with its second octet are below it
-					dir[key] = dirMiss
+					dir[key] = miss
 				case sk.depth == 2:
 					// the key has checked the whole base already
 					dir[key] = dirNode<<dirShift | sk.node

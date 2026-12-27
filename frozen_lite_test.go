@@ -45,8 +45,9 @@ func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
 
 // thaw returns a Lite with everything the arrays of lf contain, read from
 // the root, without direct pointing. It checks the structure on the way:
-// every element of the arrays is used exactly once, an octet is not both
-// decided and undecided, and no node below the root is decided as a whole.
+// every element of the arrays is used exactly once, but for the two shared
+// nodes of direct pointing, an octet is not both decided and undecided, and
+// no node below the root is decided as a whole.
 func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 	t.Helper()
 	l := new(Lite)
@@ -109,11 +110,36 @@ func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 		walk(lf.root6, nodes.ToU128(netip.IPv6Unspecified()), 0, false)
 	}
 
+	if lf.dir4 != nil {
+		nNodes += lf.checkDir4(t)
+	}
 	if nNodes != len(lf.nodes) || nEntries != len(lf.entries) || nLeaves != len(lf.leaves) || nSkips != len(lf.skips) {
 		t.Fatalf("nodes %d of %d, entries %d of %d, leaves %d of %d, skips %d of %d reached from the roots",
 			nNodes, len(lf.nodes), nEntries, len(lf.entries), nLeaves, len(lf.leaves), nSkips, len(lf.skips))
 	}
 	return l
+}
+
+// checkDir4 checks that dir4 sends no key to dirMiss or dirValue, and that
+// it knows the two shared nodes, and returns their number.
+func (lf *LiteFrozen) checkDir4(t *testing.T) int {
+	t.Helper()
+	const full = ^uint64(0)
+	none, all := liteNode{}, liteNode{words: [4]liteWord{{yes: full}, {yes: full}, {yes: full}, {yes: full}}}
+
+	found := false
+	for i, nd := range lf.nodes[1:] { // not only all: the root may be the same
+		found = found || lf.nodes[i] == none && nd == all
+	}
+	if !found {
+		t.Fatal("the shared nodes are missing")
+	}
+	for key, e := range lf.dir4 {
+		if e>>dirShift == dirMiss || e>>dirShift == dirValue {
+			t.Fatalf("dir4[%d.%d] has no node: %#x", key>>8, key&0xff, e)
+		}
+	}
+	return 2
 }
 
 // The two bits of an octet must lie in one cache line, see liteNode.
