@@ -103,7 +103,7 @@
 <rect x="560" y="176" width="140" height="32" rx="2" class="bxw"/>
 <text x="630.0" y="197.0" class="tm" text-anchor="middle">valueOffset[1]</text>
 <line x1="736.7" y1="114" x2="630.0" y2="174" class="ac" marker-end="url(#arr)"/>
-<text x="712" y="197" class="ts" text-anchor="start">24 bytes, side by side</text>
+<text x="712" y="197" class="ts" text-anchor="start">24 bytes</text>
 <text x="820" y="246" class="t" text-anchor="end">by word, as stored in nodes[n]</text>
 <rect x="20" y="274" width="200" height="32" rx="2" class="bx"/>
 <text x="120.0" y="295.0" class="ts" text-anchor="middle">word 0</text>
