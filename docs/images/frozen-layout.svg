@@ -81,20 +81,20 @@
 <line x1="275" y1="50" x2="275" y2="468" class="lnd"/>
 <text x="295" y="58" class="t" text-anchor="start">Frozen: a node is an index n into nodes</text>
 <text x="295" y="110" class="tm" text-anchor="start">nodes[n]</text>
-<rect x="360" y="88" width="76" height="34" rx="2" class="bx"/>
-<text x="398.0" y="110" class="ts" text-anchor="middle">slots</text>
-<rect x="436" y="88" width="76" height="34" rx="2" class="bx"/>
-<text x="474.0" y="110" class="ts" text-anchor="middle">slotIdx</text>
-<rect x="512" y="88" width="76" height="34" rx="2" class="bx"/>
-<text x="550.0" y="110" class="ts" text-anchor="middle">prefixes</text>
-<rect x="588" y="88" width="70" height="34" rx="2" class="bx"/>
-<text x="623.0" y="110" class="ts" text-anchor="middle">pfxIdx</text>
-<rect x="658" y="88" width="52" height="34" rx="2" class="bxp"/>
-<text x="684.0" y="110" class="ts" text-anchor="middle">above</text>
-<rect x="710" y="88" width="46" height="34" rx="2" class="bx"/>
-<text x="733.0" y="110" class="ts" text-anchor="middle">npfx</text>
+<rect x="360" y="88" width="68" height="34" rx="2" class="bx"/>
+<text x="394.0" y="110" class="ts" text-anchor="middle">hasChild</text>
+<rect x="428" y="88" width="80" height="34" rx="2" class="bx"/>
+<text x="468.0" y="110" class="ts" text-anchor="middle">childOffset</text>
+<rect x="508" y="88" width="66" height="34" rx="2" class="bx"/>
+<text x="541.0" y="110" class="ts" text-anchor="middle">prefixes</text>
+<rect x="574" y="88" width="82" height="34" rx="2" class="bx"/>
+<text x="615.0" y="110" class="ts" text-anchor="middle">valueOffset</text>
+<rect x="656" y="88" width="52" height="34" rx="2" class="bxp"/>
+<text x="682.0" y="110" class="ts" text-anchor="middle">above</text>
+<rect x="708" y="88" width="48" height="34" rx="2" class="bx"/>
+<text x="732.0" y="110" class="ts" text-anchor="middle">npfx</text>
 <text x="632" y="142" class="ts" text-anchor="start">in memory by word, see below</text>
-<text x="295" y="236" class="tm" text-anchor="start">entries</text>
+<text x="295" y="236" class="tm" text-anchor="start">children</text>
 <rect x="360" y="216" width="48" height="30" rx="0" class="bx"/>
 <rect x="408" y="216" width="48" height="30" rx="0" class="bx"/>
 <rect x="456" y="216" width="48" height="30" rx="0" class="bxa"/>
@@ -104,11 +104,11 @@
 <rect x="552" y="216" width="48" height="30" rx="0" class="bxa"/>
 <text x="576" y="236" class="tm" text-anchor="middle">s:0</text>
 <rect x="600" y="216" width="48" height="30" rx="0" class="bxa"/>
-<text x="624" y="236" class="tm" text-anchor="middle">f:41</text>
+<text x="624" y="236" class="tm" text-anchor="middle">v:41</text>
 <rect x="648" y="216" width="48" height="30" rx="0" class="bx"/>
 <text x="456" y="264" class="ts" text-anchor="start">the run of node n, in bitset order</text>
-<line x1="474" y1="122" x2="462" y2="214" class="ac" marker-end="url(#arr)"/>
-<polyline points="623,122 623,160 770,160 770,328" class="ac" marker-end="url(#arr)"/>
+<line x1="468" y1="122" x2="462" y2="214" class="ac" marker-end="url(#arr)"/>
+<polyline points="615,122 615,160 770,160 770,328" class="ac" marker-end="url(#arr)"/>
 <line x1="480" y1="272" x2="350" y2="328" class="lnd" marker-end="url(#arrg)"/>
 <rect x="295" y="330" width="110" height="30" rx="4" class="bx"/>
 <text x="350" y="350" class="tm" text-anchor="middle">nodes</text>
@@ -125,7 +125,7 @@
 <rect x="673" y="330" width="110" height="30" rx="4" class="bxh"/>
 <text x="728" y="350" class="tm" text-anchor="middle">values</text>
 <text x="728" y="378" class="ts" text-anchor="middle">fringe + prefix values</text>
-<text x="295" y="414" class="ts" text-anchor="start">A level reads one word of the slot bitset and its slotIdx, nothing else of the node.</text>
-<text x="295" y="436" class="ts" text-anchor="start">No interface, no pointer: an index is a uint32, the kind sits in its top bits.</text>
+<text x="295" y="414" class="ts" text-anchor="start">A level reads one word of hasChild and its childOffset, nothing else of the node.</text>
+<text x="295" y="436" class="ts" text-anchor="start">No interface, no pointer: a child is a uint32, a kind in the top bits and an index.</text>
 <text x="295" y="458" class="ts" text-anchor="start">The garbage collector scans only values and leaves, which hold the values, not the trie.</text>
 </svg>

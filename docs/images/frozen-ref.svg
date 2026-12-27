@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 222" width="760" height="222" role="img" aria-label="The bit layout of a ref, a kind and an index">
+<title>The bit layout of a ref, a kind and an index</title>
+<style>
+  .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+  .tb { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+  .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
+  .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
+  .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
+  .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
+  .bx { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1.2; }
+  .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
+  .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
+  .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .dot { fill: #59636e; }
+  .doth { fill: #1a7f37; }
+  .dota { fill: #0969da; }
+  .tac { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0969da; }
+  .th { font: bold 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    .t, .tb, .tm { fill: #e6edf3; }
+    .ts, .tmd { fill: #9198a1; }
+    .tmh, .th { fill: #3fb950; }
+    .tac { fill: #4493f8; }
+    .ln { stroke: #9198a1; }
+    .lnd { stroke: #6e7681; }
+    .ac { stroke: #4493f8; }
+    .bx { fill: #151b23; stroke: #6e7681; }
+    .bxa { fill: #0d2a4a; stroke: #4493f8; }
+    .bxh { fill: #12361f; stroke: #3fb950; }
+    .bxw { fill: #3b2e00; stroke: #d29922; }
+    .dot { fill: #9198a1; }
+    .doth { fill: #3fb950; }
+    .dota { fill: #4493f8; }
+  }
+</style>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+  </marker>
+  <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
+  </marker>
+</defs>
+<text x="20" y="24" class="tb" text-anchor="start">A ref: kind and index in one uint32, the same for a child and for direct pointing.</text>
+<text x="20" y="62" class="tm" text-anchor="start">children[i]</text>
+<text x="20" y="80" class="tm" text-anchor="start">dir[key]</text>
+<rect x="160" y="50" width="26" height="32" rx="0" class="bxw"/>
+<text x="173" y="71" class="tm" text-anchor="middle">k</text>
+<rect x="186" y="50" width="26" height="32" rx="0" class="bxw"/>
+<text x="199" y="71" class="tm" text-anchor="middle">k</text>
+<rect x="212" y="50" width="26" height="32" rx="0" class="bxw"/>
+<text x="225" y="71" class="tm" text-anchor="middle">k</text>
+<rect x="238" y="50" width="420" height="32" rx="0" class="bxa"/>
+<text x="448" y="71" class="t" text-anchor="middle">index, 29 bits</text>
+<text x="160" y="100" class="ts" text-anchor="start">kind, 3 bits</text>
+<text x="160" y="124" class="tm" text-anchor="start">000₂</text>
+<text x="220" y="124" class="tm" text-anchor="start">kindMiss</text>
+<text x="360" y="124" class="ts" text-anchor="start">no match, only in dir</text>
+<text x="160" y="144" class="tm" text-anchor="start">001₂</text>
+<text x="220" y="144" class="tmh" text-anchor="start">kindValue</text>
+<text x="360" y="144" class="ts" text-anchor="start">index into values: the match</text>
+<text x="160" y="164" class="tm" text-anchor="start">010₂</text>
+<text x="220" y="164" class="tm" text-anchor="start">kindNode</text>
+<text x="360" y="164" class="ts" text-anchor="start">index into nodes: continue there</text>
+<text x="160" y="184" class="tm" text-anchor="start">011₂</text>
+<text x="220" y="184" class="tm" text-anchor="start">kindLeaf</text>
+<text x="360" y="184" class="ts" text-anchor="start">index into leaves: check the prefix</text>
+<text x="160" y="204" class="tm" text-anchor="start">100₂</text>
+<text x="220" y="204" class="tm" text-anchor="start">kindSkip</text>
+<text x="360" y="204" class="ts" text-anchor="start">index into skips: check the jump, continue at its target</text>
+</svg>
