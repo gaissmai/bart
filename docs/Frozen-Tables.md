@@ -182,15 +182,16 @@ L3 no longer did: 37% slower at 524k prefixes.
 A slot of a `Table` node is an interface value, and the lookup asks for
 its type. In a frozen table a child is a `ref`, a `uint32` of its own type:
 the **kind** in the top 3 bits and an **index** in the other 29. It says what
-comes next in the lookup, and [direct pointing](#direct-pointing) uses it
-too.
+comes next in the lookup. [The match above a node](#the-match-above-a-node)
+and [direct pointing](#direct-pointing) use it too, so there is one encoding
+for all of them.
 
 ![The bit layout of a ref, a kind and an index](images/frozen-ref.svg)
 
 | kind | the index points into | the lookup |
 |---|---|---|
-| `kindMiss` | | is done, no match; only in direct pointing |
-| `kindValue` | `values` | is done, this is the match; as a child a fringe |
+| `kindMiss` | | is done, no match; never a child |
+| `kindValue` | `values` | is done, this is the match; a child of this kind is a fringe |
 | `kindNode` | `nodes` | continues at that node |
 | `kindLeaf` | `leaves` | checks the prefix of the leaf against the address |
 | `kindSkip` | `skips` | checks the base of the jump and continues at its target |
@@ -211,8 +212,8 @@ Below a slot of node `n`, the match above is the longest prefix of `n`
 that covers the octet of the slot, if there is one, else the match above
 `n`: prefixes of `n` are longer than any above it. That is the
 intersection of [chapter 4](The-Bitset-Trick.md), done once per node below a
-slot, not on every lookup. It is stored in the node, `above`, as index
-into `values` plus one, 0 for none.
+slot, not on every lookup. It is stored in the node, `above`, as a `ref`:
+its value, or `kindMiss` for none.
 
 In the example, 10.0.0.0/8 (v#0) covers the octets 1 and 5 of n#1, the
 slots of the node n#2 and of the jump to n#3: both have the match above
@@ -245,7 +246,7 @@ result in two arrays:
   with (`kindNode`), or a leaf or jump that has to be checked against the
   whole address first (`kindLeaf`, `kindSkip`).
 - `fallback[key]`: the longest match among the prefixes of the root and of
-  the node at depth 1, as index into `values` plus one, 0 for none. It is
+  the node at depth 1, also a `ref`: its value, or `kindMiss` for none. It is
   the answer when a leaf or jump in `dir` does not match the address. A
   walk that goes on at depth 2 does not need it: the node there has the
   same match as its match above.

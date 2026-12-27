@@ -55,7 +55,7 @@ func (f *Frozen[T]) dump(w io.Writer, opts frozenDumpOptions[T]) {
 		root uint32
 		is4  bool
 		dir  []ref
-		fb   []uint32
+		fb   []ref
 	}{
 		{"IPv4", f.root4, true, f.dir4, f.fallback4},
 		{"IPv6", f.root6, false, f.dir6, f.fallback6},
@@ -105,8 +105,8 @@ func (f *Frozen[T]) dumpString() string {
 // aboveNote is "  above v#i" for node n with a match above it, see
 // frozenNode, else empty.
 func (f *Frozen[T]) aboveNote(n uint32) string {
-	if a := f.nodes[n].above; a != 0 {
-		return fmt.Sprintf("  above v#%d", a-1)
+	if a := f.nodes[n].above; a != kindMiss {
+		return fmt.Sprintf("  above v#%d", a.idx())
 	}
 	return ""
 }
@@ -277,13 +277,13 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 // dumpDir writes the summary of direct pointing of one IP version: how
 // many of the 65,536 entries of each kind, and with runs every entry,
 // equal neighbors, the same dir and fallback entry, as one range.
-func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir []ref, fb []uint32, runs bool) {
+func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir, fb []ref, runs bool) {
 	names := [...]string{kindMiss: "miss", kindValue: "value", kindNode: "node", kindLeaf: "leaf", kindSkip: "skip"}
 	var count [len(names)]int
 	withFallback := 0
 	for key, r := range dir {
 		count[r.kind()]++
-		if fb[key] != 0 {
+		if fb[key] != kindMiss {
 			withFallback++
 		}
 	}
@@ -321,8 +321,8 @@ func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir []ref, fb []uint32, runs 
 		default:
 			what = fmt.Sprintf("skip s#%d", i)
 		}
-		if fb[start] != 0 {
-			what += fmt.Sprintf("  fallback v#%d", fb[start]-1)
+		if fb[start] != kindMiss {
+			what += fmt.Sprintf("  fallback v#%d", fb[start].idx())
 		}
 		if end > start {
 			fmt.Fprintf(w, "  [%s..%s]  %s  (%d entries)\n", key(start), key(end), what, end-start+1)
