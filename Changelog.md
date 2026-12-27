@@ -1,3 +1,30 @@
+## [0.32.2] - 2026-12-27
+
+### Changed
+
+- `Frozen` has a new node. It no longer stores the prefixes but what they
+  decide: the longest match for each of its octets, found once by
+  `Table.Freeze` instead of by every lookup, one value for each range of
+  octets with the same longest match. On the full Internet table
+  `Frozen.Lookup` is 42% faster than before for IPv4 addresses with a match
+  and 20% without, for IPv6 20% and 17%; over the whole IPv4 table it is 33%
+  faster. Compared with `Table.Lookup` it takes 61% less time for IPv4
+  matches and 43% less for IPv6. The memory shrinks from 13.9 to 12.0 bytes
+  per prefix for IPv4 and from 30.2 to 28.5 for IPv6, with pointers as
+  values. Only next to IPv6 host routes a lookup is 5% slower, `Contains`
+  12%, and `Table.Freeze` takes about 10% longer. The idea is from Poptrie
+  (Asai and Ohara, 2015).
+- A `Frozen` may store a value more than once: on the full Internet table
+  there are 12% more values than prefixes for IPv4 and 34% for IPv6. If `T`
+  is a large struct, a `Frozen` can take more memory than before, a pointer
+  to it is better. `Table` is not affected.
+
+### Documentation
+
+- The chapter on frozen tables is rewritten for the new node, with new
+  drawings and the interactive lookup, and all numbers of frozen tables
+  are measured again.
+
 ## [0.32.1] - 2026-12-27
 
 ### Changed
