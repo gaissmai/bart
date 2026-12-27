@@ -51,7 +51,7 @@ func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
 func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 	t.Helper()
 	l := new(Lite)
-	var nNodes, nEntries, nLeaves, nSkips int
+	var nNodes, nChildren, nLeaves, nSkips int
 
 	var walk func(n uint32, base nodes.U128, depth int, is4 bool)
 	walk = func(n uint32, base nodes.U128, depth int, is4 bool) {
@@ -64,21 +64,21 @@ func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 			below := nodes.ToU128(addr)
 
 			wd := &lf.nodes[n].words[o>>6]
-			if wd.yes&wd.inner != 0 {
-				t.Fatalf("node %d: an octet is both yes and inner", n)
+			if wd.contained&wd.hasChild != 0 {
+				t.Fatalf("node %d: an octet is contained and has a child", n)
 			}
-			e, inner, yes := lf.slot(n, uint8(o))
-			if yes {
+			child, hasChild, contained := lf.child(n, uint8(o))
+			if contained {
 				set++
 				l.Insert(netip.PrefixFrom(addr, 8*depth+8))
 			}
-			if !inner {
+			if !hasChild {
 				continue
 			}
 
-			nEntries++
-			i := e & idxMask
-			switch e >> kindShift {
+			nChildren++
+			i := child.idx()
+			switch child.kind() {
 			case kindNode:
 				walk(i, below, depth+1, is4)
 			case kindLeaf:
@@ -96,7 +96,7 @@ func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 				}
 				walk(sk.node, sk.base, sk.depth, is4)
 			default:
-				t.Fatalf("node %d, octet %d: wrong kind of entry", n, o)
+				t.Fatalf("node %d, octet %d: wrong kind of child", n, o)
 			}
 		}
 		if set == 256 && n != lf.root4 && n != lf.root6 {
@@ -113,19 +113,19 @@ func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 	if lf.dir4 != nil {
 		nNodes += lf.checkDir4(t)
 	}
-	if nNodes != len(lf.nodes) || nEntries != len(lf.entries) || nLeaves != len(lf.leaves) || nSkips != len(lf.skips) {
-		t.Fatalf("nodes %d of %d, entries %d of %d, leaves %d of %d, skips %d of %d reached from the roots",
-			nNodes, len(lf.nodes), nEntries, len(lf.entries), nLeaves, len(lf.leaves), nSkips, len(lf.skips))
+	if nNodes != len(lf.nodes) || nChildren != len(lf.children) || nLeaves != len(lf.leaves) || nSkips != len(lf.skips) {
+		t.Fatalf("nodes %d of %d, children %d of %d, leaves %d of %d, skips %d of %d reached from the roots",
+			nNodes, len(lf.nodes), nChildren, len(lf.children), nLeaves, len(lf.leaves), nSkips, len(lf.skips))
 	}
 	return l
 }
 
-// checkDir4 checks that dir4 sends no key to dirMiss or dirValue, and that
+// checkDir4 checks that dir4 sends no key to kindMiss or kindValue, and that
 // it knows the two shared nodes, and returns their number.
 func (lf *LiteFrozen) checkDir4(t *testing.T) int {
 	t.Helper()
 	const full = ^uint64(0)
-	none, all := liteNode{}, liteNode{words: [4]liteWord{{yes: full}, {yes: full}, {yes: full}, {yes: full}}}
+	none, all := liteNode{}, liteNode{words: [4]liteWord{{contained: full}, {contained: full}, {contained: full}, {contained: full}}}
 
 	found := false
 	for i, nd := range lf.nodes[1:] { // not only all: the root may be the same
@@ -135,7 +135,7 @@ func (lf *LiteFrozen) checkDir4(t *testing.T) int {
 		t.Fatal("the shared nodes are missing")
 	}
 	for key, e := range lf.dir4 {
-		if e>>dirShift == dirMiss || e>>dirShift == dirValue {
+		if e.kind() == kindMiss || e.kind() == kindValue {
 			t.Fatalf("dir4[%d.%d] has no node: %#x", key>>8, key&0xff, e)
 		}
 	}
@@ -157,9 +157,9 @@ func TestLiteFrozenNodeLayout(t *testing.T) {
 func TestLiteFrozenDecided(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name                         string
-		pfxs                         []string
-		nodes, entries, leaves, jump int
+		name                          string
+		pfxs                          []string
+		nodes, children, leaves, jump int
 	}{
 		{"below a prefix", []string{"10.0.0.0/7", "10.1.0.0/16", "10.1.2.0/24", "11.1.2.3/32"}, 1, 0, 0, 0},
 		{"below a fringe", []string{"10.0.0.0/8", "10.1.0.0/16", "10.2.3.0/24"}, 1, 0, 0, 0},
@@ -174,9 +174,9 @@ func TestLiteFrozenDecided(t *testing.T) {
 			l.Insert(netip.MustParsePrefix(s))
 		}
 		lf := l.Freeze()
-		if len(lf.nodes) != tc.nodes || len(lf.entries) != tc.entries || len(lf.leaves) != tc.leaves || len(lf.skips) != tc.jump {
-			t.Errorf("%s: %d nodes, %d entries, %d leaves, %d jumps, want %d, %d, %d, %d", tc.name,
-				len(lf.nodes), len(lf.entries), len(lf.leaves), len(lf.skips), tc.nodes, tc.entries, tc.leaves, tc.jump)
+		if len(lf.nodes) != tc.nodes || len(lf.children) != tc.children || len(lf.leaves) != tc.leaves || len(lf.skips) != tc.jump {
+			t.Errorf("%s: %d nodes, %d children, %d leaves, %d jumps, want %d, %d, %d, %d", tc.name,
+				len(lf.nodes), len(lf.children), len(lf.leaves), len(lf.skips), tc.nodes, tc.children, tc.leaves, tc.jump)
 		}
 	}
 }
