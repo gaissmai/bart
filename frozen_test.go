@@ -50,6 +50,14 @@ func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr
 		checkFrozenDir(t, tbl, f, f.dir4, f.fallback4, true)
 		checkFrozenDir(t, tbl, f, f.dir6, f.fallback6, false)
 
+		// and Lookup finds them, for the first address of every range
+		for _, r := range want {
+			if v, ok := f.Lookup(r.first); v != r.val || ok != r.ok || f.Contains(r.first) != r.ok {
+				t.Fatalf("%s, %s: %v: Lookup %d,%v, Contains %v, want %d,%v",
+					what, mode.name, r.first, v, ok, f.Contains(r.first), r.val, r.ok)
+			}
+		}
+
 		for _, a := range probes {
 			v1, ok1 := tbl.Lookup(a)
 			v2, ok2 := f.Lookup(a)
@@ -211,50 +219,69 @@ func insertOctets(tbl *Table[int], pfx netip.Prefix, first, last, val int) {
 	}
 }
 
-// checkFrozenDir checks direct pointing of one IP version for every key: a
-// node is the one that a walk from the root finds, everything else has the
-// longest match of the key, as value in dir or in fallback.
+// checkFrozenDir checks direct pointing of one IP version for every key: where
+// a walk from the root through depth 0 and 1 leads to a node, leaf or jump, dir
+// has exactly this one, and fallback the longest match of the key; else dir has
+// the longest match itself.
 func checkFrozenDir(t *testing.T, tbl *Table[int], f *Frozen[int], dir, fallback []ref, is4 bool) {
 	t.Helper()
 	root, pfx := f.root4, mpp("0.0.0.0/0")
 	if !is4 {
 		root, pfx = f.root6, mpp("::/0")
 	}
+
+	// The longest match of a key changes only at the first key of a prefix and
+	// at the first one behind it. Not to look up all keys saves most of the time
+	// for the many small tables.
+	var changes [1<<16 + 1]bool
+	for p := range tbl.All() {
+		if p.Bits() <= 16 && p.Addr().Is4() == is4 {
+			octets := p.Addr().AsSlice()
+			first := int(octets[0])<<8 | int(octets[1])
+			changes[first], changes[first+1<<(16-p.Bits())] = true, true
+		}
+	}
+
 	for key, start := range dir {
 		o0, o1 := uint8(key>>8), uint8(key)
 
-		// the node at depth 2, if there is one
-		want := noMatch
-		switch child := f.child(root, o0); child.kind() {
+		// where the walk leads to, noMatch if it ends
+		want := f.child(root, o0)
+		switch want.kind() {
 		case kindNode:
-			want = f.child(child.idx(), o1)
+			want = f.child(want.idx(), o1)
 		case kindSkip:
-			if sk := &f.skips[child.idx()]; sk.depth == 2 && sk.base.Octet(1) == o1 {
+			if sk := &f.skips[want.idx()]; sk.base.Octet(1) != o1 {
+				want = noMatch
+			} else if sk.depth == 2 {
 				want = newRef(kindNode, sk.node)
 			}
 		}
-		if (start.kind() == kindNode || want.kind() == kindNode) && start != want {
+		if want != noMatch && start != want {
 			t.Fatalf("dir[%#04x] is kind %d, index %d, want kind %d, index %d",
 				key, start.kind(), start.idx(), want.kind(), want.idx())
 		}
-		if start.kind() == kindNode {
+		if want == noMatch && start.kind() > kindValue {
+			t.Fatalf("dir[%#04x] is kind %d, index %d, but the walk ends", key, start.kind(), start.idx())
+		}
+		if want.kind() == kindNode {
 			continue // the node has the longest match of the key in its values
 		}
+		if key > 0 && !changes[key] && start == dir[key-1] && fallback[key] == fallback[key-1] {
+			continue // the same as for the key before
+		}
 
-		match, p := start, octetPrefix(octetPrefix(pfx, o0), o1)
-		switch start.kind() {
-		case kindMiss, kindValue:
-			if fallback[key] != noMatch {
+		match, p := fallback[key], octetPrefix(octetPrefix(pfx, o0), o1)
+		if want == noMatch {
+			if match != noMatch {
 				t.Fatalf("dir[%#04x] is final, but has a fallback", key)
 			}
-		case kindLeaf:
-			match = fallback[key]
+			match = start
+		} else if want.kind() == kindLeaf {
 			// a leaf up to /16 covers the key itself, the fallback is shorter
-			if lf := f.leaves[start.idx()].prefix(is4); lf.Bits() <= 16 && lf.Contains(p.Addr()) {
+			if lf := f.leaves[want.idx()].prefix(is4); lf.Bits() <= 16 && lf.Contains(p.Addr()) {
 				p = netip.PrefixFrom(p.Addr(), lf.Bits()-1).Masked()
 			}
-		default:
-			match = fallback[key]
 		}
 		v1, ok1 := tbl.LookupPrefix(p)
 		if v2, ok2 := f.value(match); v1 != v2 || ok1 != ok2 {
