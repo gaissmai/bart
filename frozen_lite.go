@@ -5,11 +5,12 @@ package bart
 
 // The layout of LiteFrozen, for maintenance; for the use see LiteFrozen. It
 // is built like Frozen, see frozen.go: flat arrays indexed by uint32,
-// children as refs with a kind, direct pointing over the first two octets.
+// children as refs with a kind, direct pointing over the first two octets,
+// and nodes that store no prefixes, only what they mean for each octet.
 //
 // But Contains is a simpler question than Lookup, not which prefix is the
-// longest, only whether there is one. So Freeze can answer it in advance for
-// most octets of a node, and the node stores the answers, not the prefixes:
+// longest, only whether there is one. So one bit per octet is enough, without
+// ranges and values, and it often decides an octet with a child too:
 //
 //	contained  every address below the octet is contained: a prefix of
 //	           the node covers it, or the slot holds a fringe
@@ -17,12 +18,11 @@ package bart
 //	-          neither bit: no address below the octet is contained
 //
 // Contains descends as long as the hasChild bit is set and ends with the
-// contained bit, or with the check of a leaf or jump. It needs no prefixes,
-// no match above a node and no fallback: where a prefix covers a node, a leaf
-// or a jump, this is not frozen at all, the contained bit in the node above
-// has the answer. In a full Internet table, without routes longer than /24,
-// nearly every IPv4 lookup reads exactly one node: at depth 2, or one of two
-// shared nodes, see sharedNodes.
+// contained bit, or with the check of a leaf or jump. It needs no fallback:
+// where a prefix covers a node, a leaf or a jump, this is not frozen at all,
+// the contained bit in the node above has the answer. In a full Internet
+// table, without routes longer than /24, nearly every IPv4 lookup reads
+// exactly one node: at depth 2, or one of two shared nodes, see sharedNodes.
 //
 // The same holds upwards: a node with the contained bit set for all 256
 // octets is not stored, it is a contained bit in the node above, or a leaf
@@ -68,8 +68,8 @@ type LiteFrozen struct {
 }
 
 // liteNode is a node of a LiteFrozen, 80 bytes. The two bits of an octet lie
-// in one group of 16 bytes, and a group never crosses a cache line, like in
-// frozenNode. childOffset is only read where the descent goes on.
+// in one group of 16 bytes, and a group never crosses a cache line.
+// childOffset is only read where the descent goes on.
 type liteNode struct {
 	words [4]liteWord
 
