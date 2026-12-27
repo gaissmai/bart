@@ -235,7 +235,7 @@ type frozenNode struct {
 // values of word w begin, everything a level of the descent reads: 16 bytes.
 type frozenWord struct {
 	// hasChild has a bit per occupied slot
-	hasChild uint64
+	hasChild bitset64
 
 	// childOffset is where the children of this word begin in children, the
 	// rank cache of the table plus the start of the run of this node
@@ -251,7 +251,7 @@ type frozenWord struct {
 // hot path.
 func (nd *frozenNode) hasChild() (b bitset.BitSet256) {
 	for w := range 4 {
-		b[w] = nd.words[w].hasChild
+		b[w] = uint64(nd.words[w].hasChild)
 	}
 	return b
 }
@@ -340,6 +340,20 @@ func run(start, n int) uint32 {
 	return idx(start)
 }
 
+// bitset64 is one word of a bitset of the 256 octets or prefixes of a node.
+// Its methods take the octet or prefix itself, the caller has chosen the word.
+type bitset64 uint64
+
+// test reports whether bit i is set.
+func (b bitset64) test(i uint8) bool {
+	return b&(1<<(i&63)) != 0
+}
+
+// rank returns the number of set bits below bit i in this word.
+func (b bitset64) rank(i uint8) uint32 {
+	return popcount(uint64(b & (1<<(i&63) - 1)))
+}
+
 // popcount is bits.OnesCount64 as uint32, for the index arithmetic. The
 // count of a 64-bit word is at most 64, the conversion cannot overflow.
 // Inlined, it costs nothing in Lookup and Contains.
@@ -422,7 +436,7 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above ref) uint32 {
 	first := run(len(f.children), n.Children.Len())
 	next = first
 	for w := range 4 {
-		nd.words[w].hasChild = hasChild[w]
+		nd.words[w].hasChild = bitset64(hasChild[w])
 		nd.words[w].childOffset = next
 		next += popcount(hasChild[w])
 	}
@@ -473,12 +487,10 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above ref) uint32 {
 // Used by directPointing; Lookup has the same code inline.
 func (f *Frozen[T]) child(n uint32, octet uint8) (ref, bool) {
 	wd := &f.nodes[n].words[octet>>6]
-	bit := uint64(1) << (octet & 63)
-	w := wd.hasChild
-	if w&bit == 0 {
-		return 0, false
+	if !wd.hasChild.test(octet) {
+		return noMatch, false
 	}
-	return f.children[wd.childOffset+popcount(w&(bit-1))], true
+	return f.children[wd.childOffset+wd.hasChild.rank(octet)], true
 }
 
 // lpm returns the value of the longest prefix of the node covering octet, a
@@ -497,7 +509,7 @@ func (nd *frozenNode) lpm(octet uint8) ref {
 // at returns the index in values of the prefix with index i of the node.
 func (nd *frozenNode) at(i uint8) uint32 {
 	wi := i >> 6
-	return nd.words[wi].valueOffset + popcount(nd.prefixes[wi]&(uint64(1)<<(i&63)-1))
+	return nd.words[wi].valueOffset + bitset64(nd.prefixes[wi]).rank(i)
 }
 
 // directPointing computes dir and fallback for the trie at root, see the
@@ -620,15 +632,13 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 	nds, children := f.nodes, f.children
 LOOP:
 	for {
-		// slot lookup, see the layout: test, popcount, add
+		// slot lookup, see the layout: test, rank, add
 		octet := octets[d]
 		wd := &nds[n].words[octet>>6]
-		bit := uint64(1) << (octet & 63)
-		w := wd.hasChild
-		if w&bit == 0 {
+		if !wd.hasChild.test(octet) {
 			break // empty slot, the descent ends in this node
 		}
-		child := children[wd.childOffset+popcount(w&(bit-1))]
+		child := children[wd.childOffset+wd.hasChild.rank(octet)]
 
 		switch child.kind() {
 		case kindNode:
@@ -715,12 +725,10 @@ LOOP:
 	for {
 		octet := octets[d]
 		wd := &nds[n].words[octet>>6]
-		bit := uint64(1) << (octet & 63)
-		w := wd.hasChild
-		if w&bit == 0 {
+		if !wd.hasChild.test(octet) {
 			break
 		}
-		child := children[wd.childOffset+popcount(w&(bit-1))]
+		child := children[wd.childOffset+wd.hasChild.rank(octet)]
 
 		switch child.kind() {
 		case kindNode:

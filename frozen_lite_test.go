@@ -124,7 +124,7 @@ func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 // it knows the two shared nodes, and returns their number.
 func (lf *LiteFrozen) checkDir4(t *testing.T) int {
 	t.Helper()
-	const full = ^uint64(0)
+	const full = ^bitset64(0)
 	none, all := liteNode{}, liteNode{words: [4]liteWord{{contained: full}, {contained: full}, {contained: full}, {contained: full}}}
 
 	found := false

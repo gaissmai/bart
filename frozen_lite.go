@@ -81,8 +81,8 @@ type liteNode struct {
 // never both bits of an octet set. Neither bit: no address below the octet
 // is contained.
 type liteWord struct {
-	contained uint64 // every address below the octet is contained
-	hasChild  uint64 // not decided here, go on in children
+	contained bitset64 // every address below the octet is contained
+	hasChild  bitset64 // not decided here, go on in children
 }
 
 // Freeze returns an immutable copy of l for fast Contains, see
@@ -182,7 +182,7 @@ func (lf *LiteFrozen) freezeNode(n *nodes.Node[struct{}]) (self uint32, full boo
 	nd := &lf.nodes[self]
 	next := run(len(lf.children), len(children))
 	for w := range 4 {
-		nd.words[w] = liteWord{contained: contained[w], hasChild: hasChild[w]}
+		nd.words[w] = liteWord{contained: bitset64(contained[w]), hasChild: bitset64(hasChild[w])}
 		nd.childOffset[w] = next
 		next += popcount(hasChild[w])
 	}
@@ -207,11 +207,10 @@ func (lf *LiteFrozen) leaf(base nodes.U128, bits int) ref {
 func (lf *LiteFrozen) child(n uint32, octet uint8) (child ref, hasChild, contained bool) {
 	nd := &lf.nodes[n]
 	wd := &nd.words[octet>>6]
-	bit := uint64(1) << (octet & 63)
-	if wd.hasChild&bit == 0 {
-		return 0, false, wd.contained&bit != 0
+	if !wd.hasChild.test(octet) {
+		return noMatch, false, wd.contained.test(octet)
 	}
-	return lf.children[nd.childOffset[octet>>6]+popcount(wd.hasChild&(bit-1))], true, false
+	return lf.children[nd.childOffset[octet>>6]+wd.hasChild.rank(octet)], true, false
 }
 
 // sharedNodes appends two nodes, one without any address contained and one
@@ -229,7 +228,7 @@ func (lf *LiteFrozen) sharedNodes() (miss, hit ref) {
 	n := run(len(lf.nodes), 2)
 	var none, all liteNode
 	for w := range all.words {
-		all.words[w].contained = ^uint64(0)
+		all.words[w].contained = ^bitset64(0)
 	}
 	lf.nodes = append(lf.nodes, none, all)
 	return newRef(kindNode, n), newRef(kindNode, n+1)
@@ -317,11 +316,10 @@ func (lf *LiteFrozen) Contains(ip netip.Addr) bool {
 		octet := octets[d]
 		nd := &nds[n]
 		wd := &nd.words[octet>>6]
-		bit := uint64(1) << (octet & 63)
-		if wd.hasChild&bit == 0 {
-			return wd.contained&bit != 0 // decided
+		if !wd.hasChild.test(octet) {
+			return wd.contained.test(octet) // decided
 		}
-		child := lf.children[nd.childOffset[octet>>6]+popcount(wd.hasChild&(bit-1))]
+		child := lf.children[nd.childOffset[octet>>6]+wd.hasChild.rank(octet)]
 
 		switch child.kind() {
 		case kindNode:
