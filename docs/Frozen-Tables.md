@@ -64,21 +64,21 @@ There are five arrays for the trie; direct pointing adds two more, see
 
 | array | element | what it holds |
 |---|---|---|
-| `children` | `uint32` per child | the children of all nodes, one per occupied slot |
+| `children` | `ref`, 4 bytes | the children of all nodes, one per occupied slot |
 | `nodes` | 112 bytes per node | the bitsets of the children and prefixes, where the children and the prefix values are, the number of prefixes, the match above the node |
 | `leaves` | prefix and `T` | the leaves |
 | `skips` | 32 bytes | the jumps of path compression: base, depth, target node |
 | `values` | `T` | the values of all prefixes and fringes |
 
-A node is not a struct somewhere on the heap, it is an index `n` into
-`nodes`. Its fields are those of a `Table` node without `covered`, and with
-offsets instead of slices: the bitset `hasChild` with a bit per occupied
-slot, for each of its 4 words `childOffset`, where its children begin in
-`children`, the prefix bitset with the same kind of offset `valueOffset`
-into `values`, the number of prefixes, and the match above the node. How the
-offsets find a slot follows in [A slot in three
-steps](#a-slot-in-three-steps), how the fields are arranged in memory in
-[The node in memory](#the-node-in-memory).
+A node is not an object of its own on the heap, it is an element of the
+array `nodes`, and its index `n` takes the place of the pointer. Its fields
+are those of a `Table` node without `covered`, and with offsets instead of
+slices: the bitset `hasChild` with a bit per occupied slot, for each of its
+4 words `childOffset`, where its children begin in `children`, the prefix
+bitset with the same kind of offset `valueOffset` into `values`, the number
+of prefixes, and the match above the node. How the offsets find a slot
+follows in [A slot in three steps](#a-slot-in-three-steps), how the fields
+are arranged in memory in [The node in memory](#the-node-in-memory).
 
 The pictures in this chapter come from the internal debug dump of a
 frozen table, for the example table of
