@@ -50,7 +50,7 @@ type Skip[T any] struct {
 // whole walk. And a leaf holds no pointer, netip.Addr does: 24 instead of
 // 32 bytes for a Lite. Prefix converts back for the other users.
 //
-// Measured in Dec 2026 on the EPYC 9275F: Table.Lookup 2-8% faster warm,
+// Measured in Dec 2026 on the EPYC 9275F: Table.Lookup 1-9% faster warm,
 // 14% more throughput over the whole table. Two earlier replacements of
 // Contains that kept netip.Prefix in the leaf brought nothing: they still
 // had to convert the stored prefix, or kept the address live.

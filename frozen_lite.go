@@ -17,16 +17,17 @@ package bart
 //	-          neither bit: no address below the octet is contained
 //
 // Contains descends as long as the hasChild bit is set and ends with the
-// contained bit. It needs no prefixes, no match above a node and no fallback:
-// where a prefix covers a node, a leaf or a jump, this is not frozen at all,
-// the contained bit in the node above has the answer. In a full Internet
-// table, without routes longer than /24, nearly every IPv4 lookup reads
-// exactly one node: at depth 2, or one of two shared nodes, see sharedNodes.
+// contained bit, or with the check of a leaf or jump. It needs no prefixes,
+// no match above a node and no fallback: where a prefix covers a node, a leaf
+// or a jump, this is not frozen at all, the contained bit in the node above
+// has the answer. In a full Internet table, without routes longer than /24,
+// nearly every IPv4 lookup reads exactly one node: at depth 2, or one of two
+// shared nodes, see sharedNodes.
 //
 // The same holds upwards: a node with the contained bit set for all 256
-// octets is not stored, it is a contained bit in the node above. So prefixes
-// that change nothing for Contains cost nothing, or little, in the frozen
-// copy, even without an AggregatePersist before.
+// octets is not stored, it is a contained bit in the node above, or a leaf
+// below a jump. So prefixes that change nothing for Contains cost nothing, or
+// little, in the frozen copy, even without an AggregatePersist before.
 
 import (
 	"net/netip"
@@ -214,8 +215,8 @@ func (lf *LiteFrozen) child(n uint32, octet uint8) (child ref, hasChild, contain
 // with all, and returns the refs of both for dir. All IPv4 keys that are
 // decided after two octets share them.
 //
-// In the full table about a third of the IPv4 addresses with a match is
-// decided in dir, the others in a node at depth 2, without a pattern: a
+// Of random IPv4 addresses in random routes of the full table about a third
+// is decided in dir, the others in a node at depth 2, without a pattern: a
 // branch on it is often predicted wrong, which costs more than to read one
 // bit more. The idea is from netipz by Gregory Oschwald, which reads a bit
 // for every /16. For IPv6 the branch has a pattern and saves the node: dir

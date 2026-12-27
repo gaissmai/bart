@@ -71,14 +71,14 @@ There are five arrays for the trie; direct pointing adds two more, see
 | `skips` | 32 bytes | the jumps of path compression: base, depth, target node |
 
 A node is not a struct somewhere on the heap, it is an index `n` into
-`nodes`. Its fields are those of a `Table` node, with offsets instead of
-slices: the bitset `hasChild` with a bit per occupied slot, for each of its
-4 words `childOffset`, where its children begin in `children`, the prefix
-bitset with the same kind of offset `valueOffset` into `values`, the number
-of prefixes, and the match above the node. How the offsets find a slot
-follows in
-[A slot in three steps](#a-slot-in-three-steps), how the fields are
-arranged in memory in [The node in memory](#the-node-in-memory).
+`nodes`. Its fields are those of a `Table` node without `covered`, and with
+offsets instead of slices: the bitset `hasChild` with a bit per occupied
+slot, for each of its 4 words `childOffset`, where its children begin in
+`children`, the prefix bitset with the same kind of offset `valueOffset`
+into `values`, the number of prefixes, and the match above the node. How the
+offsets find a slot follows in [A slot in three
+steps](#a-slot-in-three-steps), how the fields are arranged in memory in
+[The node in memory](#the-node-in-memory).
 
 The pictures in this chapter come from the internal debug dump of a
 frozen table, for the example table of
@@ -165,7 +165,7 @@ without the nodes being aligned to lines.
 
 ![A frozen node in memory, ordered by field and by word](images/frozen-groups.svg)
 
-The frozen table had for a long time two arrays instead, a hot part with
+The frozen table had two arrays at first, a hot part with
 what the descent reads, one cache line, and a cold part with the
 prefixes, after *hot/cold splitting*. It gained little: a level reads
 one line in either layout, and the nodes are a small part of a frozen
@@ -202,16 +202,16 @@ and 70% of the IPv4 lookups in the full table end at a fringe.
 
 ## The match above a node
 
-In a trie, every node has exactly one path from the root. The prefixes
-on that path that cover the address of the node are therefore fixed, and
-so is the longest of them: the **match above** the node. A lookup that
-ends in a node without a match of its own has that match as its answer.
+In a trie, every node has exactly one path from the root. The prefixes on
+that path that cover the address of the node are therefore fixed, and so is
+the longest of them: the **match above** the node. A lookup that ends in a
+node without a match of its own has that match as its answer.
 
 `Freeze` passes it down while it builds the arrays. The root has none.
 Below a slot of node `n`, the match above is the longest prefix of `n`
 that covers the octet of the slot, if there is one, else the match above
 `n`: prefixes of `n` are longer than any above it. That is the
-intersection of [chapter 4](The-Bitset-Trick.md), done once per node below a
+intersection of [chapter 4](The-Bitset-Trick.md), done once per occupied
 slot, not on every lookup. It is stored in the node, `above`, as a `ref`:
 its value, or `kindMiss` for none.
 
@@ -410,19 +410,20 @@ store its prefixes, it stores the answers, two bits per octet:
 | 0 | 1 | is not decided yet: go on at the node, leaf or jump below |
 
 The lookup starts with direct pointing as above and descends as long as the
-`hasChild` bit is set. Then the `contained` bit is the answer. The full IPv4
-table has no routes longer than /24, there one node is enough, at depth 2,
-and in it one word with a bit test, instead of a child to load, its kind to
-look at and maybe prefixes to intersect.
+`hasChild` bit is set. Then the `contained` bit is the answer, or the check
+of a leaf or jump. The full IPv4 table has no routes longer than /24, there
+one node is enough, at depth 2, and in it one word with a bit test, instead
+of a child to load, its kind to look at and maybe prefixes to intersect.
 
 For 84% of the 65,536 IPv4 keys not even this node is needed, two octets
-decide. But to return early was slower than to read a node: about a third
-of the addresses with a match is decided by direct pointing, the others in
-a node, without a pattern, and a mispredicted branch costs more than one
-more bit from the caches. So these keys point to one of two shared nodes,
-one without any address contained and one with all of them. Now nearly
-every IPv4 lookup takes the same path, direct pointing and one word of one
-node, and an address with a match is found in about half the time.
+decide. But to return early was slower than to read a node. Of random
+addresses in random routes, the probes of the benchmarks, direct pointing
+decides about a third, the others need a node, without a pattern, and a
+mispredicted branch costs more than one more bit from the caches. So these
+keys point to one of two shared nodes, one without any address contained and
+one with all of them. Now nearly every IPv4 lookup takes the same path,
+direct pointing and one word of one node, and an address with a match is
+found in about half the time.
 
 For IPv6 direct pointing still returns early, there the branch has a
 pattern: two octets decide nearly all random addresses without a match, but
@@ -443,6 +444,7 @@ What saves most of the memory is what is not stored at all:
   bit, for the octet 10.
 - **A node with 256 times `contained` is not a node**, but one `contained` in
   the node above. 10.0.0.0/9 and 10.128.0.0/9 are frozen like 10.0.0.0/8.
+  Below a jump it is a leaf.
 
 This is what `AggregatePersist` does for a `Lite`, except that a node may
 remain where a leaf or a jump would do. So aggregating before `Lite.Freeze`
@@ -489,15 +491,15 @@ with more than 2²⁹ elements in one array, about 56 GiB of nodes, makes
 ## What it costs, what it gives
 
 Measured on the Tier-1 table of the benchmarks, on an AMD EPYC 9275F,
-`Table[*T]` (the cache sweep with `Table[int]`), the probes in a random
-order:
+`Table[*T]`, the probes in a random order; the cache sweep with
+`Table[int]`, its million probes one after the other:
 
 | | IPv4 | IPv6 |
 |---|---|---|
 | `Lookup` in the caches, `Table` → `Frozen`, match / miss | −33% / −7% | −28% / ~ |
 | `Lookup` over the whole table ([cache sweep](Performance-Engineering-in-Go.md#what-the-numbers-mean-caches)), throughput / latency | −52% / −50% | |
 | `Contains` in the caches, `Lite` → `LiteFrozen`, match / miss | −73% / −46% | −36% / −20% |
-| bytes per prefix, `Table` → `Frozen` | 28.6 → 13.9 | 49.4 → 30.3 |
+| bytes per prefix, `Table` → `Frozen` | 28.6 → 13.9 | 49.4 → 30.2 |
 | bytes per prefix, `Lite` → `LiteFrozen` | 19.4 → 1.1 | 40.6 → 7.7 |
 
 Freezing the full IPv4 table takes about 50 ms with pointer values, 8 ms

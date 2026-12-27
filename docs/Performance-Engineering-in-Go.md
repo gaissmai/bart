@@ -10,8 +10,8 @@
 
 ## The budget
 
-On the EPYC, `Contains` takes 15.1 ns for IPv4 and 27.4 ns for IPv6,
-`Lookup` 17.5 and 36.7 ns, for addresses that match, in the caches (see
+On the EPYC, `Contains` takes 15.3 ns for IPv4 and 27.5 ns for IPv6,
+`Lookup` 17.7 and 37.6 ns, for addresses that match, in the caches (see
 [Home](index.md)). That is less than two hundred clock cycles for the whole
 walk: descend up to 4 or 16 levels, test a bitset, compute a rank,
 follow a pointer.
@@ -259,11 +259,12 @@ they saved, both in the [frozen tables](Frozen-Tables.md):
   [the match above it](Frozen-Tables.md#the-match-above-a-node), the test is
   gone, and a lookup with a match got 28% faster for IPv4.
 - **Is the answer known already?** After two octets `LiteFrozen` knows it
-  for about a third of the IPv4 addresses with a match. It returned at once
-  for these and read a node for the others. Now it reads a node for all of
-  them, a shared one where the answer is known
-  ([Lite: only yes or no](Frozen-Tables.md#lite-only-yes-or-no)). That is more
-  work for a third of the lookups, and a match takes 4.1 instead of 7.5 ns.
+  for about a third of the IPv4 probes with a match, random addresses in
+  random routes. It returned at once for these and read a node for the
+  others. Now it reads a node for all of them, a shared one where the answer
+  is known ([Lite: only yes or no](Frozen-Tables.md#lite-only-yes-or-no)).
+  That is more work for a third of these lookups, and a match takes 4.1
+  instead of 7.5 ns.
 
 So an early return is not always a gain, it must also be predicted well. For
 IPv6 it is, there `LiteFrozen` still returns after two octets.
@@ -350,7 +351,7 @@ locality, many packets to few destinations, but not for addresses spread
 over the whole table.
 
 `BenchmarkCacheSweep` makes this visible. The table stays the same, the
-full Tier-1 IPv4 table with its 30 MB. Only the number of probe addresses
+full Tier-1 IPv4 table with its 31 MB. Only the number of probe addresses
 grows, from 256 to 4 million, all of them random addresses in random
 stored prefixes, drawn in a random order up to 64k probes, 4k for the
 chase; more are read in order, too many for the branch predictor to learn,
@@ -401,7 +402,7 @@ The steps are the caches:
   rise by a fifth to a third.
 - **On the Ryzen, the L3 runs full at 16k probes.** The latency jumps from
   58 to over 210 ns, the lookups go to main memory. 4 MB of L3 hold only
-  a small part of the 30 MB table. The throughput jumps as well, from 35
+  a small part of the 31 MB table. The throughput jumps as well, from 35
   to over 125 ns: overlapping the misses saves about 40 percent, but it
   doesn't hide main memory.
 - **On the EPYC, there is no such jump.** The latency rises slowly to

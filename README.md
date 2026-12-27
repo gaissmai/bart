@@ -162,7 +162,7 @@ The frozen copies also need less memory, in bytes per prefix of the same table (
 |      | Table | Frozen | Lite | LiteFrozen |
 |------|------:|-------:|-----:|-----------:|
 | IPv4 |  28.6 |   13.9 | 19.4 |        1.1 |
-| IPv6 |  49.4 |   30.3 | 40.6 |        7.7 |
+| IPv6 |  49.4 |   30.2 | 40.6 |        7.7 |
 
 The table holds 1,079,475 IPv4 and 263,049 IPv6 prefixes, a snapshot of [bgp.tools](https://bgp.tools), see [Credit](#credit).
 

@@ -22,6 +22,9 @@
 // Both support copy-on-write persistence and transactions for batches of
 // updates, see [Table.Txn] and [Lite.Txn].
 //
+// Both can be frozen into an immutable copy for faster lookups, see
+// [Table.Freeze] and [Lite.Freeze].
+//
 // The versions of a Table share their values, Table never clones them
 // implicitly. If the value type is or contains a pointer, a slice or a
 // map, never change a stored value in place; store a new value instead.

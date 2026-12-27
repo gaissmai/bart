@@ -59,7 +59,7 @@
 <text x="445" y="100" class="tm" text-anchor="middle">2562</text>
 <rect x="480" y="80" width="70" height="30" rx="0" class="bx"/>
 <text x="515" y="100" class="tmd" text-anchor="middle">…</text>
-<text x="130" y="132" class="t" text-anchor="start">dir[2561] = dirNode | 812: the node of 10.1.0.0/16, continue there at depth 2</text>
+<text x="130" y="132" class="t" text-anchor="start">dir[2561]: kindNode, index 812, the node of 10.1.0.0/16: continue there at depth 2</text>
 <text x="20" y="180" class="tm" text-anchor="start">fallback</text>
 <rect x="130" y="160" width="70" height="30" rx="0" class="bx"/>
 <text x="165" y="180" class="tmd" text-anchor="middle">…</text>
@@ -73,8 +73,8 @@
 <text x="445" y="180" class="tm" text-anchor="middle">2562</text>
 <rect x="480" y="160" width="70" height="30" rx="0" class="bx"/>
 <text x="515" y="180" class="tmd" text-anchor="middle">…</text>
-<text x="130" y="212" class="t" text-anchor="start">fallback[2561] = index of the value of 10.0.0.0/8, + 1: the match of depth 0 and 1</text>
-<text x="130" y="232" class="ts" text-anchor="start">read only for a leaf or jump in dir that does not match; here, for a dirNode, the node holds it as above</text>
+<text x="130" y="212" class="t" text-anchor="start">fallback[2561]: kindValue, index of the value of 10.0.0.0/8: the match of depth 0 and 1</text>
+<text x="130" y="232" class="ts" text-anchor="start">read only for a leaf or jump in dir that does not match; here, for a kindNode, the node holds it as above</text>
 <line x1="20" y1="258" x2="760" y2="258" class="lnd"/>
 <text x="20" y="280" class="tb" text-anchor="start">Table.Lookup</text>
 <rect x="150" y="262" width="180" height="28" rx="4" class="bx"/>
@@ -91,5 +91,5 @@
 <line x1="537" y1="320" x2="558" y2="320" class="ln" marker-end="url(#arrg)"/>
 <rect x="560" y="306" width="180" height="28" rx="4" class="bxa"/>
 <text x="650" y="325" class="ts" text-anchor="middle">node depth 2, octet 2</text>
-<text x="20" y="366" class="t" text-anchor="start">Two arrays of 65,536 uint32 each, 512 KiB per IP version, built once by Freeze, never changed.</text>
+<text x="20" y="366" class="t" text-anchor="start">Two arrays of 65,536 refs each, 512 KiB per IP version, built once by Freeze, never changed.</text>
 </svg>

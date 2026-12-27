@@ -52,9 +52,9 @@
 <text x="200" y="112" class="ts" text-anchor="end">no</text>
 <rect x="20" y="132" width="240" height="82" rx="6" class="bx"/>
 <text x="140.0" y="154" class="t" text-anchor="middle">in place</text>
-<text x="140.0" y="172" class="t" text-anchor="middle">Insert, Delete, Modify, Union</text>
-<text x="140.0" y="190" class="t" text-anchor="middle">if readers are possible:</text>
-<text x="140.0" y="208" class="t" text-anchor="middle">only under a lock</text>
+<text x="140.0" y="172" class="t" text-anchor="middle">Insert, Delete, Modify,</text>
+<text x="140.0" y="190" class="t" text-anchor="middle">Union, Difference</text>
+<text x="140.0" y="208" class="t" text-anchor="middle">with readers only under a lock</text>
 <line x1="460" y1="86" x2="560" y2="130" class="ac" marker-end="url(#arr)"/>
 <text x="520" y="112" class="ts" text-anchor="start">yes</text>
 <rect x="430" y="132" width="260" height="46" rx="6" class="bxa"/>

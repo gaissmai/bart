@@ -256,7 +256,7 @@ pushed every node on a stack of 16 pointers, and walked back up until a
 node had a covering prefix. The stack had to be cleared on every call,
 and a lookup without a match walked all the way back. Without the covered
 bit, asking every node on the way down with an AND against
-`lpm.LookupTbl` instead was faster in the caches but up to a third
+`lpm.LookupTbl` instead was faster in the caches but up to 37%
 slower in throughput over a whole table, where the prefixes of each node
 on the way are one more memory access (chapter 12 has the measurements).
 With the covered bit, and asking only the nodes the walk leaves, the walk
@@ -272,10 +272,10 @@ are 4.50 octets deep on average: the skip edges save the difference. (The
 numbers come from the internal statistics of the trie, `Stats` in
 `internal/nodes`.)
 
-On the full Tier-1 tables that adds up to the numbers on the
-[home page](index.md): about 15 ns for `Contains` and 17 ns for `Lookup` on
-IPv4, 27 ns and 37 ns on IPv6, in the warm case where the touched nodes
-stay in the CPU caches.
+On the full Tier-1 tables that adds up to the numbers on the [home
+page](index.md): about 15 ns for `Contains` and 18 ns for `Lookup` on IPv4,
+28 ns and 38 ns on IPv6, in the warm case where the touched nodes stay in
+the CPU caches.
 
 ---
 

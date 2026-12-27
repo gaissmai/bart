@@ -79,10 +79,10 @@ AMD EPYC 9275F (a virtual machine with 4 cores of it):
 | | IPv4 | IPv6 |
 |---|---|---|
 | prefixes | 1,079,475 | 263,049 |
-| `Contains`, address matched | 15.1 ns | 27.4 ns |
-| `Contains`, address not matched | 7.7 ns | 25.6 ns |
-| `Lookup`, address matched | 17.5 ns | 36.7 ns |
-| `Lookup`, address not matched | 8.2 ns | 25.7 ns |
+| `Contains`, address matched | 15.3 ns | 27.5 ns |
+| `Contains`, address not matched | 8.0 ns | 25.4 ns |
+| `Lookup`, address matched | 17.7 ns | 37.6 ns |
+| `Lookup`, address not matched | 8.0 ns | 26.2 ns |
 | memory per prefix, `Table[*T]` | about 29 bytes | about 49 bytes |
 | memory per prefix, `Lite` | about 19 bytes | about 41 bytes |
 | heap allocations per lookup | 0 | 0 |

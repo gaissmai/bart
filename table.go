@@ -40,7 +40,7 @@ import (
 //	related prefixes     Supernets, Subnets, OverlapsPrefix
 //	two tables           Overlaps, Equal, Union
 //	all prefixes         All, AllSorted, Size, Fprint, String
-//	copy                 Clone
+//	copy                 Clone, Freeze for an immutable one
 //
 // The zero value is ready to use.
 //
@@ -315,8 +315,9 @@ func (op Op) String() string {
 // result. ModifyPersist uses OpKeep to return the receiver without copying
 // anything.
 //
-// cb must not modify the table: Insert, Delete, Modify or Union on t in
-// cb panics, reads are allowed. Any other Op than the three above panics.
+// cb must not modify the table: Insert, Delete, Modify, Union or Difference
+// on t in cb panics, reads are allowed. Any other Op than the three above
+// panics.
 //
 // The prefix is canonicalized using pfx.Masked().
 func (t *Table[T]) Modify(pfx netip.Prefix, cb func(old T, found bool) (T, Op)) (val T, exists bool) {
