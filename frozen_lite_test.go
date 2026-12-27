@@ -46,16 +46,27 @@ func checkLiteFrozen(t *testing.T, what string, l *Lite, probes []netip.Addr) {
 // thaw returns a Lite with everything the arrays of lf contain, read from
 // the root, without direct pointing. It checks the structure on the way:
 // every element of the arrays is used exactly once, but for the two shared
-// nodes of direct pointing, an octet is not both decided and undecided, and
-// no node below the root is decided as a whole.
+// nodes of direct pointing, an octet is not both decided and undecided, no
+// node below the root is decided as a whole, and direct pointing leads to the
+// right nodes.
 func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 	t.Helper()
 	l := new(Lite)
 	var nNodes, nChildren, nLeaves, nSkips int
 
+	// the nodes at depth 2 by the key of direct pointing, per IP version
+	nodes4, nodes6 := map[int]ref{}, map[int]ref{}
+
 	var walk func(n uint32, base nodes.U128, depth int, is4 bool)
 	walk = func(n uint32, base nodes.U128, depth int, is4 bool) {
 		nNodes++
+		if depth == 2 {
+			at := nodes6
+			if is4 {
+				at = nodes4
+			}
+			at[int(base.Octet(0))<<8|int(base.Octet(1))] = newRef(kindNode, n)
+		}
 		set := 0
 		for o := range 256 {
 			octets := base.Addr(is4).AsSlice()
@@ -111,7 +122,12 @@ func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 	}
 
 	if lf.dir4 != nil {
-		nNodes += lf.checkDir4(t)
+		nNodes += 2
+		none := lf.sharedNone(t)
+		checkDir(t, lf.dir4, nodes4, newRef(kindNode, none), newRef(kindNode, none+1))
+	}
+	if lf.dir6 != nil {
+		checkDir(t, lf.dir6, nodes6, noMatch, newRef(kindValue, 0))
 	}
 	if nNodes != len(lf.nodes) || nChildren != len(lf.children) || nLeaves != len(lf.leaves) || nSkips != len(lf.skips) {
 		t.Fatalf("nodes %d of %d, children %d of %d, leaves %d of %d, skips %d of %d reached from the roots",
@@ -120,26 +136,35 @@ func (lf *LiteFrozen) thaw(t *testing.T) *Lite {
 	return l
 }
 
-// checkDir4 checks that dir4 sends no key to kindMiss or kindValue, and that
-// it knows the two shared nodes, and returns their number.
-func (lf *LiteFrozen) checkDir4(t *testing.T) int {
+// sharedNone returns the index of the first of the two shared nodes, the one
+// without any address contained; the one with all of them must be the next.
+func (lf *LiteFrozen) sharedNone(t *testing.T) uint32 {
 	t.Helper()
 	const full = ^bitset64(0)
 	none, all := liteNode{}, liteNode{words: [4]liteWord{{contained: full}, {contained: full}, {contained: full}, {contained: full}}}
 
-	found := false
 	for i, nd := range lf.nodes[1:] { // not only all: the root may be the same
-		found = found || lf.nodes[i] == none && nd == all
-	}
-	if !found {
-		t.Fatal("the shared nodes are missing")
-	}
-	for key, e := range lf.dir4 {
-		if e.kind() == kindMiss || e.kind() == kindValue {
-			t.Fatalf("dir4[%d.%d] has no node: %#x", key>>8, key&0xff, e)
+		if lf.nodes[i] == none && nd == all {
+			return idx(i)
 		}
 	}
-	return 2
+	t.Fatal("the shared nodes are missing")
+	return 0
+}
+
+// checkDir checks that every key with a node at depth 2 leads to this node,
+// and every other key to a leaf, a jump or what decides it, miss or hit.
+func checkDir(t *testing.T, dir []ref, nodes map[int]ref, miss, hit ref) {
+	t.Helper()
+	for key, r := range dir {
+		want, ok := nodes[key]
+		if !ok && (r == miss || r == hit || r.kind() == kindLeaf || r.kind() == kindSkip) {
+			continue
+		}
+		if r != want {
+			t.Fatalf("dir[%#04x] = kind %d, index %d, the node at depth 2 is %d", key, r.kind(), r.idx(), want.idx())
+		}
+	}
 }
 
 // The two bits of an octet must lie in one cache line, see liteNode.
