@@ -1,4 +1,4 @@
-> **Applies to BART v0.32.1 and later.**
+> **Applies to BART v0.32.2 and later.**
 
 # How BART works
 
