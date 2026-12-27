@@ -40,6 +40,11 @@ code, kbd, pre {
   padding: 0.4em 0.8em;
 }
 
+/* no break in the middle of a name, a table too wide for a phone scrolls */
+.md-typeset table:not([class]) code {
+  word-break: normal;
+}
+
 .md-typeset table:not([class]) tbody tr:nth-child(even) {
   background-color: rgba(128, 128, 128, 0.12);
 }
