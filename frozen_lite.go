@@ -45,7 +45,7 @@ import (
 // IPv4 Internet table takes about 1 MiB, and Contains of an address with a
 // match little more than a quarter of the time of [Lite.Contains], for IPv6
 // two thirds, in the caches. An [Lite.AggregatePersist] before Freeze is not
-// necessary. Freezing the full IPv4 table takes about 8 ms.
+// necessary. Freezing the full IPv4 table takes about 7 ms.
 //
 // The zero value and a nil *LiteFrozen are not valid, use Lite.Freeze.
 type LiteFrozen struct {

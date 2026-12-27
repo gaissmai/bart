@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 400" width="840" height="400" role="img" aria-label="A frozen node in memory, ordered by field and by word">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 392" width="840" height="392" role="img" aria-label="A frozen node in memory, ordered by field and by word">
 <title>A frozen node in memory, ordered by field and by word</title>
 <style>
   .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
@@ -7,6 +7,9 @@
   .tm { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
   .tmh { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a7f37; }
   .tmd { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #8c959f; }
+  .tma { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #0969da; }
+  .tmw { font: bold 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #9a6700; }
+  .dump { white-space: pre; }
   .ln { stroke: #59636e; stroke-width: 1.5; fill: none; }
   .lnd { stroke: #8c959f; stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; }
   .ac { stroke: #0969da; stroke-width: 2.5; fill: none; }
@@ -25,6 +28,8 @@
     .ts, .tmd { fill: #9198a1; }
     .tmh, .th { fill: #3fb950; }
     .tac { fill: #4493f8; }
+    .tma { fill: #4493f8; }
+    .tmw { fill: #d29922; }
     .ln { stroke: #9198a1; }
     .lnd { stroke: #6e7681; }
     .ac { stroke: #4493f8; }
@@ -46,76 +51,79 @@
     <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
   </marker>
 </defs>
+
 <text x="20" y="24" class="tb" text-anchor="start">A frozen node in memory: ordered by field, and ordered by word as stored.</text>
-<text x="20" y="56" class="t" text-anchor="start">by field: word 1 is spread over 48 bytes, in two cache lines if the node starts at an unlucky offset</text>
-<text x="180.0" y="74" class="tm" text-anchor="middle">hasChild</text>
-<text x="460.0" y="74" class="tm" text-anchor="middle">childOffset</text>
-<text x="700.0" y="74" class="tm" text-anchor="middle">valueOffset</text>
-<rect x="20" y="80" width="80" height="32" rx="2" class="bx"/>
-<text x="60.0" y="101" class="tm" text-anchor="middle">[0]</text>
-<rect x="100" y="80" width="80" height="32" rx="2" class="bxw"/>
-<text x="140.0" y="101" class="tm" text-anchor="middle">[1]</text>
-<rect x="180" y="80" width="80" height="32" rx="2" class="bx"/>
-<text x="220.0" y="101" class="tm" text-anchor="middle">[2]</text>
-<rect x="260" y="80" width="80" height="32" rx="2" class="bx"/>
-<text x="300.0" y="101" class="tm" text-anchor="middle">[3]</text>
-<rect x="340" y="80" width="60" height="32" rx="2" class="bx"/>
-<text x="370.0" y="101" class="tm" text-anchor="middle">[0]</text>
-<rect x="400" y="80" width="60" height="32" rx="2" class="bxw"/>
-<text x="430.0" y="101" class="tm" text-anchor="middle">[1]</text>
-<rect x="460" y="80" width="60" height="32" rx="2" class="bx"/>
-<text x="490.0" y="101" class="tm" text-anchor="middle">[2]</text>
-<rect x="520" y="80" width="60" height="32" rx="2" class="bx"/>
-<text x="550.0" y="101" class="tm" text-anchor="middle">[3]</text>
-<rect x="580" y="80" width="60" height="32" rx="2" class="bx"/>
-<text x="610.0" y="101" class="tm" text-anchor="middle">[0]</text>
-<rect x="640" y="80" width="60" height="32" rx="2" class="bxw"/>
-<text x="670.0" y="101" class="tm" text-anchor="middle">[1]</text>
-<rect x="700" y="80" width="60" height="32" rx="2" class="bx"/>
-<text x="730.0" y="101" class="tm" text-anchor="middle">[2]</text>
-<rect x="760" y="80" width="60" height="32" rx="2" class="bx"/>
-<text x="790.0" y="101" class="tm" text-anchor="middle">[3]</text>
-<rect x="250" y="176" width="100" height="32" rx="2" class="bxw"/>
-<text x="300.0" y="197" class="tm" text-anchor="middle">hasChild[1]</text>
-<rect x="350" y="176" width="125" height="32" rx="2" class="bxw"/>
-<text x="412.5" y="197" class="tm" text-anchor="middle">childOffset[1]</text>
-<rect x="475" y="176" width="125" height="32" rx="2" class="bxw"/>
-<text x="537.5" y="197" class="tm" text-anchor="middle">valueOffset[1]</text>
-<text x="238" y="197" class="t" text-anchor="end">group 1</text>
-<text x="612" y="197" class="ts" text-anchor="start">16 bytes, side by side</text>
-<line x1="140" y1="112" x2="300" y2="174" class="ac" marker-end="url(#arr)"/>
-<line x1="430" y1="112" x2="412" y2="174" class="ac" marker-end="url(#arr)"/>
-<line x1="670" y1="112" x2="537" y2="174" class="ac" marker-end="url(#arr)"/>
+<text x="20" y="54" class="t" text-anchor="start">by field: a level reads one element of hasChild and of childOffset, always in two cache lines</text>
+<text x="153.33333333333334" y="76" class="tm" text-anchor="middle">hasChild</text>
+<rect x="20.0" y="82" width="66.7" height="32" rx="2" class="bx"/>
+<text x="53.35" y="103.0" class="tm" text-anchor="middle">[0]</text>
+<rect x="86.7" y="82" width="66.7" height="32" rx="2" class="bxw"/>
+<text x="120.05000000000001" y="103.0" class="tm" text-anchor="middle">[1]</text>
+<rect x="153.3" y="82" width="66.7" height="32" rx="2" class="bx"/>
+<text x="186.65" y="103.0" class="tm" text-anchor="middle">[2]</text>
+<rect x="220.0" y="82" width="66.7" height="32" rx="2" class="bx"/>
+<text x="253.35" y="103.0" class="tm" text-anchor="middle">[3]</text>
+<text x="420.0" y="76" class="tm" text-anchor="middle">valueBounds</text>
+<rect x="286.7" y="82" width="66.7" height="32" rx="2" class="bx"/>
+<text x="320.05" y="103.0" class="tm" text-anchor="middle">[0]</text>
+<rect x="353.3" y="82" width="66.7" height="32" rx="2" class="bxw"/>
+<text x="386.65000000000003" y="103.0" class="tm" text-anchor="middle">[1]</text>
+<rect x="420.0" y="82" width="66.7" height="32" rx="2" class="bx"/>
+<text x="453.35" y="103.0" class="tm" text-anchor="middle">[2]</text>
+<rect x="486.7" y="82" width="66.7" height="32" rx="2" class="bx"/>
+<text x="520.05" y="103.0" class="tm" text-anchor="middle">[3]</text>
+<text x="620.0" y="76" class="tm" text-anchor="middle">childOffset</text>
+<rect x="553.3" y="82" width="33.3" height="32" rx="2" class="bx"/>
+<text x="569.9499999999999" y="103.0" class="ts" text-anchor="middle">[0]</text>
+<rect x="586.7" y="82" width="33.3" height="32" rx="2" class="bxw"/>
+<text x="603.35" y="103.0" class="ts" text-anchor="middle">[1]</text>
+<rect x="620.0" y="82" width="33.3" height="32" rx="2" class="bx"/>
+<text x="636.65" y="103.0" class="ts" text-anchor="middle">[2]</text>
+<rect x="653.3" y="82" width="33.3" height="32" rx="2" class="bx"/>
+<text x="669.9499999999999" y="103.0" class="ts" text-anchor="middle">[3]</text>
+<text x="753.3333333333334" y="76" class="tm" text-anchor="middle">valueOffset</text>
+<rect x="686.7" y="82" width="33.3" height="32" rx="2" class="bx"/>
+<text x="703.35" y="103.0" class="ts" text-anchor="middle">[0]</text>
+<rect x="720.0" y="82" width="33.3" height="32" rx="2" class="bxw"/>
+<text x="736.65" y="103.0" class="ts" text-anchor="middle">[1]</text>
+<rect x="753.3" y="82" width="33.3" height="32" rx="2" class="bx"/>
+<text x="769.9499999999999" y="103.0" class="ts" text-anchor="middle">[2]</text>
+<rect x="786.7" y="82" width="33.3" height="32" rx="2" class="bx"/>
+<text x="803.35" y="103.0" class="ts" text-anchor="middle">[3]</text>
+<text x="128" y="197" class="t" text-anchor="end">word 1</text>
+<rect x="140" y="176" width="130" height="32" rx="2" class="bxw"/>
+<text x="205.0" y="197.0" class="tm" text-anchor="middle">hasChild[1]</text>
+<line x1="120.0" y1="114" x2="205.0" y2="174" class="ac" marker-end="url(#arr)"/>
+<rect x="270" y="176" width="150" height="32" rx="2" class="bxw"/>
+<text x="345.0" y="197.0" class="tm" text-anchor="middle">valueBounds[1]</text>
+<line x1="386.7" y1="114" x2="345.0" y2="174" class="ac" marker-end="url(#arr)"/>
+<rect x="420" y="176" width="140" height="32" rx="2" class="bxw"/>
+<text x="490.0" y="197.0" class="tm" text-anchor="middle">childOffset[1]</text>
+<line x1="603.3" y1="114" x2="490.0" y2="174" class="ac" marker-end="url(#arr)"/>
+<rect x="560" y="176" width="140" height="32" rx="2" class="bxw"/>
+<text x="630.0" y="197.0" class="tm" text-anchor="middle">valueOffset[1]</text>
+<line x1="736.7" y1="114" x2="630.0" y2="174" class="ac" marker-end="url(#arr)"/>
+<text x="712" y="197" class="ts" text-anchor="start">24 bytes, side by side</text>
 <text x="820" y="246" class="t" text-anchor="end">by word, as stored in nodes[n]</text>
-<rect x="20" y="274" width="110" height="32" rx="2" class="bx"/>
-<text x="75.0" y="295" class="ts" text-anchor="middle">group 0</text>
-<rect x="130" y="274" width="110" height="32" rx="2" class="bxw"/>
-<text x="185.0" y="295" class="ts" text-anchor="middle">group 1</text>
-<rect x="240" y="274" width="110" height="32" rx="2" class="bx"/>
-<text x="295.0" y="295" class="ts" text-anchor="middle">group 2</text>
-<rect x="350" y="274" width="110" height="32" rx="2" class="bx"/>
-<text x="405.0" y="295" class="ts" text-anchor="middle">group 3</text>
-<rect x="460" y="274" width="150" height="32" rx="2" class="bx"/>
-<text x="535.0" y="295" class="ts" text-anchor="middle">prefixes bitset</text>
-<rect x="610" y="274" width="70" height="32" rx="2" class="bxp"/>
-<text x="645.0" y="295" class="ts" text-anchor="middle">above</text>
-<rect x="680" y="274" width="70" height="32" rx="2" class="bx"/>
-<text x="715.0" y="295" class="ts" text-anchor="middle">npfx</text>
-<rect x="750" y="274" width="70" height="32" rx="2" class="bx"/>
-<text x="785.0" y="295" class="ts" text-anchor="middle">pad</text>
-<text x="20" y="268" class="ts" text-anchor="middle">0</text>
-<text x="130" y="268" class="ts" text-anchor="middle">16</text>
-<text x="240" y="268" class="ts" text-anchor="middle">32</text>
-<text x="350" y="268" class="ts" text-anchor="middle">48</text>
-<text x="460" y="268" class="ts" text-anchor="middle">64</text>
-<text x="610" y="268" class="ts" text-anchor="middle">96</text>
-<text x="680" y="268" class="ts" text-anchor="middle">100</text>
-<text x="750" y="268" class="ts" text-anchor="middle">104</text>
-<text x="820" y="268" class="ts" text-anchor="middle">112</text>
-<line x1="250" y1="208" x2="130" y2="274" class="lnd"/>
-<line x1="600" y1="208" x2="240" y2="274" class="lnd"/>
-<text x="185" y="324" class="ts" text-anchor="middle">a level reads one group</text>
-<text x="640" y="324" class="ts" text-anchor="middle">read only where a lookup ends</text>
-<text x="20" y="362" class="ts" text-anchor="start">A level needs hasChild[w] and childOffset[w] of one word w = i &gt;&gt; 6. Stored by word, the two are side by side, and valueOffset[w]</text>
-<text x="20" y="382" class="ts" text-anchor="start">fills the group to 16 bytes. A node is padded to 112 bytes, a multiple of 16, so a group never crosses a cache line.</text>
+<rect x="20" y="274" width="200" height="32" rx="2" class="bx"/>
+<text x="120.0" y="295.0" class="ts" text-anchor="middle">word 0</text>
+<text x="20" y="322" class="ts" text-anchor="middle">0</text>
+<rect x="220" y="274" width="200" height="32" rx="2" class="bxw"/>
+<text x="320.0" y="295.0" class="ts" text-anchor="middle">word 1</text>
+<text x="220" y="322" class="ts" text-anchor="middle">24</text>
+<rect x="420" y="274" width="200" height="32" rx="2" class="bx"/>
+<text x="520.0" y="295.0" class="ts" text-anchor="middle">word 2</text>
+<text x="420" y="322" class="ts" text-anchor="middle">48</text>
+<rect x="620" y="274" width="200" height="32" rx="2" class="bx"/>
+<text x="720.0" y="295.0" class="ts" text-anchor="middle">word 3</text>
+<text x="620" y="322" class="ts" text-anchor="middle">72</text>
+<text x="820" y="322" class="ts" text-anchor="middle">96</text>
+<line x1="140" y1="208" x2="220" y2="274" class="lnd"/>
+<line x1="700" y1="208" x2="420" y2="274" class="lnd"/>
+<line x1="286.7" y1="262" x2="286.7" y2="322" class="ac"/>
+<text x="286.7" y="338" class="ts" text-anchor="middle">byte 32</text>
+<line x1="553.3" y1="262" x2="553.3" y2="322" class="ac"/>
+<text x="553.3" y="338" class="ts" text-anchor="middle">byte 64</text>
+<text x="20" y="364" class="ts" text-anchor="start">A node starts at the start or in the middle of a cache line of 64 bytes, so a line ends at byte 64 or at byte 32: one of the four words</text>
+<text x="20" y="382" class="ts" text-anchor="start">lies in two lines, for the other three a level reads one.</text>
 </svg>

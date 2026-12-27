@@ -95,13 +95,13 @@ more or less memory, see
 [Choosing the payload](Using-BART.md#choosing-the-payload).
 
 For large tables that rarely change there are frozen copies, faster and
-smaller: an IPv4 address with a match takes about 12 ns with
+smaller: an IPv4 address with a match takes about 7 ns with
 `Frozen.Lookup` and 4 ns with `LiteFrozen.Contains`, the full IPv4 table
-14 and 1.1 MiB, see [11. Frozen Tables](Frozen-Tables.md).
+12 and 1.1 MiB, see [11. Frozen Tables](Frozen-Tables.md).
 
 The lookup times are the warm case: 1,024 probe addresses that repeat in a
 random order, the touched part of the table stays in the CPU caches. With
-random addresses over the whole IPv4 table, `Lookup` takes about 40 ns; the table fits
+random addresses over the whole IPv4 table, `Lookup` takes about 45 ns; the table fits
 into the L3 cache of the EPYC. See
 [What the numbers mean](Performance-Engineering-in-Go.md#what-the-numbers-mean-caches).
 

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 421" width="840" height="421" role="img" aria-label="The arrays of the frozen example table, node by node">
-<title>The arrays of the frozen example table, node by node</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 560" width="840" height="560" role="img" aria-label="The frozen example table, node by node with children and values">
+<title>The frozen example table, node by node with children and values</title>
 <style>
   .t  { font: 14px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
   .ts { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
@@ -17,6 +17,7 @@
   .bxa { fill: #ddf4ff; stroke: #0969da; stroke-width: 1.5; }
   .bxh { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; }
   .bxw { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.5; }
+  .bxp { fill: #fbefff; stroke: #8250df; stroke-width: 1.5; }
   .dot { fill: #59636e; }
   .doth { fill: #1a7f37; }
   .dota { fill: #0969da; }
@@ -36,6 +37,7 @@
     .bxa { fill: #0d2a4a; stroke: #4493f8; }
     .bxh { fill: #12361f; stroke: #3fb950; }
     .bxw { fill: #3b2e00; stroke: #d29922; }
+    .bxp { fill: #271052; stroke: #ab7df8; }
     .dot { fill: #9198a1; }
     .doth { fill: #3fb950; }
     .dota { fill: #4493f8; }
@@ -49,27 +51,37 @@
     <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
   </marker>
 </defs>
-<text x="20" y="24" class="tb" text-anchor="start">The same table in its arrays: each node a run in children, its values a run in values.</text>
-<rect x="12" y="44" width="816" height="339" rx="4" class="bx"/>
-<text x="24" y="66" class="dump" xml:space="preserve"><tspan class="tm">arrays  nodes 4 × 112 B  children 5  values 6  leaves 1  skips 1</tspan></text>
-<text x="24" y="85" class="dump" xml:space="preserve"><tspan class="tmd">n#0  hasChild [10]  childOffset [0 1 1 1]  npfx 0  prefixes []  valueOffset [0 0 0 0]  IPv4 root</tspan></text>
-<text x="24" y="104" class="dump" xml:space="preserve"><tspan class="tmd">      slot 10  c#0  node n#1</tspan></text>
-<text x="24" y="123" class="dump" xml:space="preserve"><tspan class="tm">n#1  hasChild [1 5 20]  childOffset [</tspan><tspan class="tma">1</tspan><tspan class="tm"> 4 4 4]  npfx 1  prefixes [1]  valueOffset [0 1 1 1]</tspan></text>
-<text x="24" y="142" class="dump" xml:space="preserve"><tspan class="tm">      prefix 1  v#0</tspan></text>
-<text x="24" y="161" class="dump" xml:space="preserve"><tspan class="tm">      slot 1  </tspan><tspan class="tma">c#1</tspan><tspan class="tm">  node n#2</tspan></text>
-<text x="24" y="180" class="dump" xml:space="preserve"><tspan class="tm">      slot 5  </tspan><tspan class="tma">c#2</tspan><tspan class="tm">  skip s#0</tspan></text>
-<text x="24" y="199" class="dump" xml:space="preserve"><tspan class="tm">      slot 20  </tspan><tspan class="tma">c#3</tspan><tspan class="tm">  leaf l#0</tspan></text>
-<text x="24" y="218" class="dump" xml:space="preserve"><tspan class="tm">n#2  hasChild [7]  childOffset [</tspan><tspan class="tmh">4</tspan><tspan class="tm"> 5 5 5]  npfx 2  above v#0  prefixes [</tspan><tspan class="tmh">1</tspan><tspan class="tm"> 129]  valueOffset [</tspan><tspan class="tmh">1</tspan><tspan class="tm"> 2 </tspan><tspan class="tmh">2</tspan><tspan class="tm"> 3]</tspan></text>
-<text x="24" y="237" class="dump" xml:space="preserve"><tspan class="tm">      prefix 1  </tspan><tspan class="tmh">v#1</tspan></text>
-<text x="24" y="256" class="dump" xml:space="preserve"><tspan class="tm">      prefix 129  </tspan><tspan class="tmh">v#2</tspan></text>
-<text x="24" y="275" class="dump" xml:space="preserve"><tspan class="tm">      slot 7  </tspan><tspan class="tmh">c#4</tspan><tspan class="tm">  fringe v#3</tspan></text>
-<text x="24" y="294" class="dump" xml:space="preserve"><tspan class="tmd">n#3  hasChild []  childOffset [5 5 5 5]  npfx 2  above v#0  prefixes [5 6]  valueOffset [4 6 6 6]</tspan></text>
-<text x="24" y="313" class="dump" xml:space="preserve"><tspan class="tmd">      prefix 5  v#4</tspan></text>
-<text x="24" y="332" class="dump" xml:space="preserve"><tspan class="tmd">      prefix 6  v#5</tspan></text>
-<text x="24" y="351" class="dump" xml:space="preserve"><tspan class="tmd">l#0  10.20.30.0/24</tspan></text>
-<text x="24" y="370" class="dump" xml:space="preserve"><tspan class="tmd">s#0  n#3  10.5.6.0/24  depth 3</tspan></text>
-<text x="20" y="407" class="tma">■</text>
-<text x="36" y="407" class="ts" text-anchor="start">the run of n#1 in children</text>
-<text x="225" y="407" class="tmh">■</text>
-<text x="241" y="407" class="ts" text-anchor="start">n#2: its run starts behind, prefix 129 in word 2</text>
+
+<text x="20" y="24" class="tb" text-anchor="start">The table of chapter 8 frozen, node by node: its children (c#) and its values (v#).</text>
+<rect x="12" y="44" width="816" height="472" rx="4" class="bx"/>
+<text x="24" y="66" class="dump" xml:space="preserve"><tspan class="tm">nodes 4 × 96 B  children 4  values 11  leaves 1  skips 1</tspan></text>
+<text x="24" y="85" class="dump" xml:space="preserve"><tspan class="tmd">n#0  0.0.0.0/0  hasChild [10]  childOffset [0 1 1 1]</tspan></text>
+<text x="24" y="104" class="dump" xml:space="preserve"><tspan class="tmd">     valueBounds [255]  valueOffset [0 0 0 0]</tspan></text>
+<text x="24" y="123" class="dump" xml:space="preserve"><tspan class="tmd">     10       c#0  node n#1</tspan></text>
+<text x="24" y="142" class="dump" xml:space="preserve"><tspan class="tmd">     0-255    v#0  no match</tspan></text>
+<text x="24" y="161" class="dump" xml:space="preserve"><tspan class="tm">n#1  10.0.0.0/8  hasChild </tspan><tspan class="tma">[1 5 20]</tspan><tspan class="tm">  childOffset [</tspan><tspan class="tma">1</tspan><tspan class="tm"> 4 4 4]</tspan></text>
+<text x="24" y="180" class="dump" xml:space="preserve"><tspan class="tm">     valueBounds [255]  valueOffset [1 1 1 1]</tspan></text>
+<text x="24" y="199" class="dump" xml:space="preserve"><tspan class="tm">     1        </tspan><tspan class="tma">c#1</tspan><tspan class="tm">  node n#2</tspan></text>
+<text x="24" y="218" class="dump" xml:space="preserve"><tspan class="tm">     5        </tspan><tspan class="tma">c#2</tspan><tspan class="tm">  skip s#0  node n#3  10.5.6.0/24</tspan></text>
+<text x="24" y="237" class="dump" xml:space="preserve"><tspan class="tm">     20       </tspan><tspan class="tma">c#3</tspan><tspan class="tm">  leaf l#0  10.20.30.0/24  branch</tspan></text>
+<text x="24" y="256" class="dump" xml:space="preserve"><tspan class="tm">     0-255    v#1  core</tspan></text>
+<text x="24" y="275" class="dump" xml:space="preserve"><tspan class="tm">n#2  10.1.0.0/16  hasChild []  childOffset [4 4 4 4]</tspan></text>
+<text x="24" y="294" class="dump" xml:space="preserve"><tspan class="tm">     valueBounds </tspan><tspan class="tmh">[1 3 6 7 255]</tspan><tspan class="tm">  valueOffset [</tspan><tspan class="tmh">2</tspan><tspan class="tm"> 6 6 6]</tspan></text>
+<text x="24" y="313" class="dump" xml:space="preserve"><tspan class="tm">     0-1      </tspan><tspan class="tmh">v#2</tspan><tspan class="tm">  site A</tspan></text>
+<text x="24" y="332" class="dump" xml:space="preserve"><tspan class="tm">     2-3      </tspan><tspan class="tmh">v#3</tspan><tspan class="tm">  office</tspan></text>
+<text x="24" y="351" class="dump" xml:space="preserve"><tspan class="tm">     4-6      </tspan><tspan class="tmh">v#4</tspan><tspan class="tm">  site A</tspan></text>
+<text x="24" y="370" class="dump" xml:space="preserve"><tspan class="tm">     7        </tspan><tspan class="tmh">v#5</tspan><tspan class="tm">  lab</tspan></text>
+<text x="24" y="389" class="dump" xml:space="preserve"><tspan class="tm">     8-255    </tspan><tspan class="tmh">v#6</tspan><tspan class="tm">  site A</tspan></text>
+<text x="24" y="408" class="dump" xml:space="preserve"><tspan class="tm">n#3  10.5.6.0/24  hasChild []  childOffset [4 4 4 4]</tspan></text>
+<text x="24" y="427" class="dump" xml:space="preserve"><tspan class="tm">     valueBounds [63 127 191 255]  valueOffset [7 8 9 10]</tspan></text>
+<text x="24" y="446" class="dump" xml:space="preserve"><tspan class="tm">     0-63     </tspan><tspan class="tmw">v#7  core</tspan></text>
+<text x="24" y="465" class="dump" xml:space="preserve"><tspan class="tm">     64-127   v#8  dmz 1</tspan></text>
+<text x="24" y="484" class="dump" xml:space="preserve"><tspan class="tm">     128-191  v#9  dmz 2</tspan></text>
+<text x="24" y="503" class="dump" xml:space="preserve"><tspan class="tm">     192-255  </tspan><tspan class="tmw">v#10  core</tspan></text>
+<text x="20" y="540" class="tma" text-anchor="start">■</text>
+<text x="36" y="540" class="ts" text-anchor="start">n#1: three children, a run in children</text>
+<text x="305" y="540" class="tmh" text-anchor="start">■</text>
+<text x="321" y="540" class="ts" text-anchor="start">n#2: five ranges, a run in values</text>
+<text x="560" y="540" class="tmw" text-anchor="start">■</text>
+<text x="576" y="540" class="ts" text-anchor="start">n#3: the match from above</text>
 </svg>
