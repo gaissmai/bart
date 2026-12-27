@@ -61,7 +61,7 @@
 <text x="220" y="172" class="t" text-anchor="start">small random tables that collide,</text>
 <text x="520" y="172" class="t" text-anchor="start">golden: a map, scans all</text>
 <text x="34" y="194" class="tb" text-anchor="start"></text>
-<text x="220" y="194" class="t" text-anchor="start">after every operation, also the structure</text>
+<text x="220" y="194" class="t" text-anchor="start">after the operations, also the structure</text>
 <text x="520" y="194" class="t" text-anchor="start">+ a freshly built table</text>
 <rect x="20" y="220" width="720" height="40" rx="4" class="bxw"/>
 <text x="34" y="244" class="tb" text-anchor="start">nodes</text>

@@ -138,7 +138,8 @@ import (
 // frozenDirMin is the minimum number of prefixes of an IP version for
 // direct pointing. Its arrays cost a fixed 512 KiB per IP version: for a
 // table of a few thousand prefixes that is most of the frozen copy, for
-// some 10,000 prefixes about half of it, for a full table about 5%.
+// some 10,000 prefixes about half of it, for a full table about 5%. A
+// LiteFrozen has only dir, 256 KiB, but is smaller itself.
 // They pay off anyway: a lookup is faster with them at every size, by a
 // quarter to a third, in the caches and out of them. Below 1,024 prefixes
 // the arrays would be nearly all of the memory for a trie that is shallow
@@ -191,7 +192,7 @@ type Frozen[T any] struct {
 	// see the layout description at the top of this file:
 	// dir: where to go on after the first two octets;
 	// fallback: for a key whose walk goes on, the longest match of depth
-	// 0 and 1, kindValue or kindMiss, read only when a leaf or jump in dir
+	// 0 and 1, kindValue or kindMiss, needed only when a leaf or jump in dir
 	// does not match
 	dir4, dir6           []ref
 	fallback4, fallback6 []ref
@@ -226,8 +227,8 @@ type frozenNode struct {
 	_ [8]byte // pad to a multiple of 16, see frozenWord
 }
 
-// frozenWord is word w of the bitsets of a node and where its elements
-// are, everything a level of the descent reads: 16 bytes.
+// frozenWord is word w of hasChild and where the children and the prefix
+// values of word w begin, everything a level of the descent reads: 16 bytes.
 type frozenWord struct {
 	// hasChild has a bit per occupied slot
 	hasChild uint64

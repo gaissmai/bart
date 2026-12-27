@@ -138,7 +138,7 @@
 <circle cx="525.7" cy="336.0" r="3" fill="#1a7f37"/>
 <circle cx="600.0" cy="335.8" r="3" fill="#1a7f37"/>
 <text x="610" y="341" class="ts" text-anchor="start">EPYC Frozen lookup</text>
-<text x="318.8571428571429" y="124.91666666666669" class="ts" text-anchor="start">Ryzen: the table (30 MB) no longer</text>
+<text x="318.8571428571429" y="124.91666666666669" class="ts" text-anchor="start">Ryzen: the table (31 MB) no longer</text>
 <text x="318.8571428571429" y="139.91666666666669" class="ts" text-anchor="start">fits its L3 (4 MB): DRAM</text>
 <text x="347.14285714285717" y="166" class="ts" text-anchor="start">EPYC: no DRAM step</text>
 <text x="144.28571428571428" y="256.6666666666667" class="ts" text-anchor="middle">L2 full</text>

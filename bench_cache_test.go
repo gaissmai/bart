@@ -104,8 +104,8 @@ func BenchmarkCacheSweep(b *testing.B) {
 
 // BenchmarkCacheSweepSize does it the other way round: the probe set stays
 // large, 1M addresses, and the table grows, from 8k to 4M synthetic IPv6
-// prefixes (random lengths /16 to /56 in 2000::/3), from about 0.8 MiB to
-// more than 300 MiB. The largest tables exceed every L3, so the DRAM step
+// prefixes (random lengths /16 to /56 in 2000::/3), from about 0.7 MiB to
+// almost 290 MiB. The largest tables exceed every L3, so the DRAM step
 // shows up as well. The metric B is the heap of the table in bytes,
 // benchstat scales it to KiB and MiB. impl=Frozen freezes the table of
 // each size, B is then the heap of the frozen copy: the DRAM step moves to

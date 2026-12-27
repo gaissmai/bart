@@ -119,8 +119,8 @@ So:
   between a table and its frozen copies. Never change a stored value in
   place; store a new one instead, see [the rules](#rules).
 
-A frozen `Table` stores the values the same way, once per prefix and fringe,
-but with less overhead for the nodes: 14 instead of 29 bytes per IPv4
+A frozen `Table` stores the values the same way, once per prefix, but with
+less overhead for the nodes: 14 instead of 29 bytes per IPv4
 prefix with `*Route`. A frozen `Lite` takes 1 byte instead of 19.
 
 ## Which method answers which question
@@ -388,8 +388,9 @@ million packets per second. These numbers are for the lookup alone, in a
 benchmark loop: a real data path also receives, parses and forwards each
 packet, and that usually costs more than the lookup. Real traffic, with
 many packets to the same few destinations, lies somewhere between the
-warm and the random case. Read-only lookups on a frozen table need no
-lock, so more cores should add up, but I have not measured that.
+warm and the random case. Read-only lookups need no lock, so more cores add
+up: 4 CPUs did 3.8 to 4 times the lookups of one, for `Table` and `Frozen`,
+in [iprbench](https://github.com/gaissmai/iprbench).
 
 ## Where to go from here
 
