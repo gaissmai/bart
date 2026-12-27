@@ -6,272 +6,114 @@ package bart
 import (
 	"fmt"
 	"io"
-	"strings"
+	"net/netip"
+	"strconv"
 	"unsafe"
 
-	"github.com/gaissmai/bart/internal/nodes"
+	"github.com/gaissmai/bart/internal/bitset"
 )
 
-// frozenDumpOptions control the output of Frozen.dump.
-type frozenDumpOptions[T any] struct {
-	nodes.DumpOptions[T] // ART indices and values in the tree
-
-	// notes writes at the end of each tree line where the element is in the
-	// arrays: n#node, v#value, l#leaf, s#skip n#target, and "above v#i" for a
-	// node with a match above it. Without notes, values and indices the tree is
-	// the dump of the table that was frozen, character for character.
-	notes bool
-
-	// arrays writes the arrays as they lie in memory, node by node.
-	arrays bool
-
-	// dir writes a summary of direct pointing; dirRuns also the entries,
-	// equal neighbors as one range.
-	dir, dirRuns bool
-}
-
-// dump writes the frozen table for debugging, per IP version: the trie as
-// a tree in the format of nodes.Node.Dump, then optionally the arrays and
-// direct pointing, see frozenDumpOptions. An empty IP version is left out.
+// dump writes the frozen table for debugging, per IP version the nodes in
+// the order they lie in memory: the prefix of the node, its bitsets and
+// offsets, then its children (c#) and its ranges with their values (v#). An
+// empty IP version is left out. dirRuns writes also the entries of direct
+// pointing, equal neighbors as one range.
 //
-// Example, IPv4 with notes:
+// Example, the node of 10.1.0.0/16, value 2, with 10.1.2.0/23, value 3, and the
+// fringe 10.1.7.0/24, value 4:
 //
-//	IPv4  size 5  nodes 3  skips 1  leaves 1  fringes 1
-//	direct pointing: no, fewer than 1024 prefixes
-//	● 0.0.0.0/0  depth 0  n#0
-//	├─[10] node  10.0.0.0/8  depth 1  n#1
-//	│  │     10.0.0.0/8  v#0
-//	│  ├─[1] fringe  10.1.0.0/16  v#1
-//	│  └─[2] skip 3 ⇒ node  10.2.3.0/24  depth 3  s#0 n#2  above v#0
-//	│           10.2.3.0/24  v#2
-//	│           10.2.3.128/25  v#3
-//	└─[192] leaf  192.168.0.0/16  l#0
-//
-// 10.0.0.0/8, value v#0, covers the path to the target of the jump: it is
-// the match above node n#2.
-func (f *Frozen[T]) dump(w io.Writer, opts frozenDumpOptions[T]) {
-	for _, x := range []struct {
-		name string
-		root uint32
-		is4  bool
-		dir  []ref
-		fb   []ref
-	}{
-		{"IPv4", f.root4, true, f.dir4, f.fallback4},
-		{"IPv6", f.root6, false, f.dir6, f.fallback6},
-	} {
-		if x.root == noNode {
-			continue
-		}
-		root := frozenView[T]{f, x.root, x.is4, opts.notes}
+//	n#2  10.1.0.0/16  hasChild []  childOffset [4 4 4 4]
+//	     valueBounds [1 3 6 7 255]  valueOffset [2 6 6 6]
+//	     0-1      v#2  2
+//	     2-3      v#3  3
+//	     4-6      v#4  2
+//	     7        v#5  4
+//	     8-255    v#6  2
+func (f *Frozen[T]) dump(w io.Writer, dirRuns bool) {
+	fmt.Fprintf(w, "nodes %d × %d B  children %d  values %d  leaves %d  skips %d\n",
+		len(f.nodes), unsafe.Sizeof(frozenNode{}), len(f.children), len(f.values), len(f.leaves), len(f.skips))
 
-		s := frozenStats(root)
-		fmt.Fprintf(w, "%s  size %d  nodes %d  skips %d  leaves %d  fringes %d\n",
-			x.name, s.Size(), s.Nodes, s.Skips, s.Leaves, s.Fringes)
-		if opts.notes {
-			if x.dir != nil {
-				fmt.Fprintln(w, "direct pointing: yes")
-			} else {
-				fmt.Fprintf(w, "direct pointing: no, fewer than %d prefixes\n", frozenDirMin)
-			}
-		}
-
-		note := ""
-		if opts.notes {
-			note = fmt.Sprintf("n#%d", x.root)
-		}
-		nodes.DumpTree[T](w, root, note, x.is4, opts.DumpOptions)
-		fmt.Fprintln(w)
-
-		if opts.dir && x.dir != nil {
-			f.dumpDir(w, x.is4, x.dir, x.fb, opts.dirRuns)
-			fmt.Fprintln(w)
-		}
-	}
-
-	if opts.arrays && len(f.nodes) > 0 {
-		f.dumpArrays(w)
-	}
-}
-
-// dumpString returns the tree without notes, ART indices and values: the
-// same as Table.dumpString of the table that was frozen.
-func (f *Frozen[T]) dumpString() string {
-	var sb strings.Builder
-	f.dump(&sb, frozenDumpOptions[T]{})
-	return sb.String()
-}
-
-// aboveNote is "  above v#i" for node n with a match above it, see
-// frozenNode, else empty.
-func (f *Frozen[T]) aboveNote(n uint32) string {
-	if a := f.nodes[n].above; a != noMatch {
-		return fmt.Sprintf("  above v#%d", a.idx())
-	}
-	return ""
-}
-
-// frozenView is the nodes.DumpView of node n of a frozen table.
-type frozenView[T any] struct {
-	f     *Frozen[T]
-	n     uint32
-	is4   bool // for the prefix of a leaf, see frozenLeaf
-	notes bool
-}
-
-func (v frozenView[T]) DumpPrefixes(yield func(nodes.DumpPrefix[T]) bool) {
-	nd := &v.f.nodes[v.n]
-	for idx := range nd.prefixes.All() {
-		vi := nd.at(idx)
-		p := nodes.DumpPrefix[T]{Idx: idx, Value: v.f.values[vi]}
-		if v.notes {
-			p.Note = fmt.Sprintf("v#%d", vi)
-		}
-		if !yield(p) {
-			return
-		}
-	}
-}
-
-func (v frozenView[T]) DumpSlots(yield func(nodes.DumpSlot[T]) bool) {
-	f := v.f
-	hasChild := f.nodes[v.n].hasChild()
-	for octet := range hasChild.All() {
-		child, _ := f.child(v.n, octet)
-		i := child.idx()
-
-		s := nodes.DumpSlot[T]{Octet: octet}
-		note := func(format string, a ...any) {
-			if v.notes {
-				s.Note = fmt.Sprintf(format, a...)
-			}
-		}
-		switch child.kind() {
-		case kindNode:
-			s.Kind, s.Node = nodes.DumpNode, frozenView[T]{f, i, v.is4, v.notes}
-			note("n#%d%s", i, f.aboveNote(i))
-		case kindValue:
-			s.Kind, s.Value = nodes.DumpFringe, f.values[i]
-			note("v#%d", i)
-		case kindLeaf:
-			lf := &f.leaves[i]
-			s.Kind, s.Leaf, s.Value = nodes.DumpLeaf, lf.prefix(v.is4), lf.value
-			note("l#%d", i)
-		default: // kindSkip
-			sk := &f.skips[i]
-			s.Kind, s.Node = nodes.DumpSkip, frozenView[T]{f, sk.node, v.is4, v.notes}
-			s.Base, s.Depth = sk.base, sk.depth
-			note("s#%d n#%d%s", i, sk.node, f.aboveNote(sk.node))
-		}
-		if !yield(s) {
-			return
-		}
-	}
-}
-
-// frozenStats returns the basic counts of nodes.Stats for the header line
-// of the dump: nodes, prefixes, slots, skips, leaves and fringes.
-func frozenStats[T any](root frozenView[T]) (s nodes.Stats) {
-	var rec func(v frozenView[T])
-	rec = func(v frozenView[T]) {
-		s.Nodes++
-		s.Prefixes += v.f.nodes[v.n].prefixes.OnesCount()
-		for slot := range v.DumpSlots {
-			s.Slots++
-			switch slot.Kind {
-			case nodes.DumpNode:
-				rec(slot.Node.(frozenView[T]))
-			case nodes.DumpSkip:
-				s.Skips++
-				rec(slot.Node.(frozenView[T]))
-			case nodes.DumpLeaf:
-				s.Leaves++
-			default:
-				s.Fringes++
-			}
-		}
-	}
-	rec(root)
-	return s
-}
-
-// dumpArrays writes the arrays as they lie in memory: per node its bitsets
-// and indices, its prefixes with the index of their value (v#) and its
-// children with their index (c#), then leaves and skips.
-func (f *Frozen[T]) dumpArrays(w io.Writer) {
-	fmt.Fprintf(w, "arrays  nodes %d × %d B  children %d  values %d  leaves %d  skips %d\n",
-		len(f.nodes), unsafe.Sizeof(frozenNode{}),
-		len(f.children), len(f.values), len(f.leaves), len(f.skips))
-
-	for n := range f.nodes {
-		nd := &f.nodes[n]
-		var childOffset, valueOffset [4]uint32
-		for w, wd := range nd.words {
-			childOffset[w], valueOffset[w] = wd.childOffset, wd.valueOffset
-		}
-		hasChild := nd.hasChild()
-		root := ""
-		switch uint32(n) {
-		case f.root4:
-			root = "  IPv4 root"
-		case f.root6:
-			root = "  IPv6 root"
-		}
-		fmt.Fprintf(w, "n#%d  hasChild %v  childOffset %v  npfx %d%s  prefixes %v  valueOffset %v%s\n",
-			n, hasChild.Bits(), childOffset, nd.npfx, f.aboveNote(uint32(n)), nd.prefixes.Bits(), valueOffset, root)
-		for idx := range nd.prefixes.All() {
-			fmt.Fprintf(w, "      prefix %d  v#%d\n", idx, nd.at(idx))
-		}
-		// the run of the node is contiguous, from childOffset[0] on
-		ci := childOffset[0]
-		for octet := range hasChild.All() {
-			child, _ := f.child(uint32(n), octet)
-			i := child.idx()
-			var what string
-			switch child.kind() {
-			case kindNode:
-				what = fmt.Sprintf("node n#%d", i)
-			case kindValue:
-				what = fmt.Sprintf("fringe v#%d", i)
-			case kindLeaf:
-				what = fmt.Sprintf("leaf l#%d", i)
-			default:
-				what = fmt.Sprintf("skip s#%d", i)
-			}
-			fmt.Fprintf(w, "      slot %d  c#%d  %s\n", octet, ci, what)
-			ci++
-		}
-	}
-	// leaves and skips don't know their IP version, the root above does
-	leafIs4 := make([]bool, len(f.leaves))
-	skipIs4 := make([]bool, len(f.skips))
-	var mark func(n uint32)
-	mark = func(n uint32) {
-		hasChild := f.nodes[n].hasChild()
-		for octet := range hasChild.All() {
-			child, _ := f.child(n, octet)
-			switch i := child.idx(); child.kind() {
-			case kindNode:
-				mark(i)
-			case kindLeaf:
-				leafIs4[i] = true
-			case kindSkip:
-				skipIs4[i] = true
-				mark(f.skips[i].node)
-			}
-		}
-	}
 	if f.root4 != noNode {
-		mark(f.root4)
+		fmt.Fprintf(w, "\nIPv4\n")
+		f.dumpNode(w, f.root4, mpp("0.0.0.0/0"))
+		if f.dir4 != nil {
+			f.dumpDir(w, true, f.dir4, f.fallback4, dirRuns)
+		}
 	}
-	for i := range f.leaves {
-		fmt.Fprintf(w, "l#%d  %s\n", i, f.leaves[i].prefix(leafIs4[i]))
+	if f.root6 != noNode {
+		fmt.Fprintf(w, "\nIPv6\n")
+		f.dumpNode(w, f.root6, mpp("::/0"))
+		if f.dir6 != nil {
+			f.dumpDir(w, false, f.dir6, f.fallback6, dirRuns)
+		}
 	}
-	for i, sk := range f.skips {
-		fmt.Fprintf(w, "s#%d  n#%d  %s  depth %d\n",
-			i, sk.node, nodes.BasePrefix(sk.base, sk.depth, skipIs4[i]), sk.depth)
+}
+
+// dumpNode writes node n with the prefix pfx, then all nodes below it.
+func (f *Frozen[T]) dumpNode(w io.Writer, n uint32, pfx netip.Prefix) {
+	is4 := pfx.Addr().Is4()
+	var hasChild, valueBounds bitset.BitSet256
+	var childOffset, valueOffset [4]uint32
+	for w, wd := range f.nodes[n].words {
+		hasChild[w], valueBounds[w] = uint64(wd.hasChild), uint64(wd.valueBounds)
+		childOffset[w], valueOffset[w] = wd.childOffset, wd.valueOffset
 	}
-	fmt.Fprintln(w)
+	fmt.Fprintf(w, "n#%d  %s  hasChild %v  childOffset %v\n",
+		n, pfx, hasChild.Bits(), childOffset)
+	fmt.Fprintf(w, "     valueBounds %v  valueOffset %v\n", valueBounds.Bits(), valueOffset)
+
+	// the runs of the node are contiguous, from the first offset on
+	for i, octet := range hasChild.AllEnumerate() {
+		var what string
+		child := f.child(n, octet)
+		switch at := child.idx(); child.kind() {
+		case kindNode:
+			what = fmt.Sprintf("node n#%d", at)
+		case kindLeaf:
+			what = fmt.Sprintf("leaf l#%d  %s  %v", at, f.leaves[at].prefix(is4), f.leaves[at].value)
+		default:
+			sk := &f.skips[at]
+			what = fmt.Sprintf("skip s#%d  node n#%d  %s", at, sk.node, sk.prefix(is4))
+		}
+		fmt.Fprintf(w, "     %-7d  c#%d  %s\n", octet, childOffset[0]+uint32(i), what)
+	}
+	first := 0
+	for i, last := range valueBounds.AllEnumerate() {
+		octets := strconv.Itoa(first)
+		if first != int(last) {
+			octets += "-" + strconv.Itoa(int(last))
+		}
+		val := "no match"
+		if v := valueOffset[0] + uint32(i); f.isMatch(v) {
+			val = fmt.Sprint(f.values[v])
+		}
+		fmt.Fprintf(w, "     %-7s  v#%d  %s\n", octets, valueOffset[0]+uint32(i), val)
+		first = int(last) + 1
+	}
+
+	for octet := range hasChild.All() {
+		switch child := f.child(n, octet); child.kind() {
+		case kindNode:
+			f.dumpNode(w, child.idx(), octetPrefix(pfx, octet))
+		case kindSkip:
+			sk := &f.skips[child.idx()]
+			f.dumpNode(w, sk.node, sk.prefix(is4))
+		}
+	}
+}
+
+// octetPrefix returns the prefix of octet in the node with the prefix pfx, 8
+// bits longer, e.g. 10.1.0.0/16 for octet 1 in 10.0.0.0/8.
+func octetPrefix(pfx netip.Prefix, octet uint8) netip.Prefix {
+	octets := pfx.Addr().AsSlice()
+	octets[pfx.Bits()/8] = octet
+	addr, _ := netip.AddrFromSlice(octets)
+	return netip.PrefixFrom(addr, pfx.Bits()+8)
+}
+
+// prefix returns the prefix of the target node.
+func (sk *frozenSkip) prefix(is4 bool) netip.Prefix {
+	return netip.PrefixFrom(sk.base.Addr(is4), 8*sk.depth)
 }
 
 // dumpDir writes the summary of direct pointing of one IP version: how

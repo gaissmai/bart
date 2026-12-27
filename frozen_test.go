@@ -7,12 +7,11 @@ import (
 	"math"
 	"math/rand/v2"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"unsafe"
 
-	"github.com/gaissmai/bart/internal/art"
-	"github.com/gaissmai/bart/internal/lpm"
 	"github.com/gaissmai/bart/internal/tests/random"
 )
 
@@ -30,9 +29,12 @@ func newFrozen[T any]() *Frozen[T] {
 // without (threshold max), so both paths of Frozen.Lookup see the same
 // tables, independent of frozenDirMin.
 
-// checkFrozen compares tbl with both frozen copies for every probe.
+// checkFrozen compares tbl with both frozen copies: Lookup and Contains for
+// every probe, and what the arrays contain for the whole address space.
 func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr) {
 	t.Helper()
+	want := lookupRanges(tbl)
+
 	for _, mode := range []struct {
 		name   string
 		dirMin int
@@ -40,12 +42,13 @@ func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr
 		f := newFrozen[int]()
 		tbl.freeze(f, mode.dirMin)
 
-		// the whole structure, not only the probes: the tree of the frozen
-		// copy, read from its arrays, is the tree of the table
-		if got, want := f.dumpString(), tbl.dumpString(); got != want {
-			t.Fatalf("%s, %s: the frozen tree differs from the table:\n%s\nwant:\n%s",
-				what, mode.name, got, want)
+		// not only the probes: a table made from the arrays has the longest
+		// matches of tbl for every address
+		if got := lookupRanges(thaw(t, f)); !slices.Equal(got, want) {
+			t.Fatalf("%s, %s: the frozen copy has the longest matches\n%v\nwant:\n%v", what, mode.name, got, want)
 		}
+		checkFrozenDir(t, tbl, f, f.dir4, f.fallback4, true)
+		checkFrozenDir(t, tbl, f, f.dir6, f.fallback6, false)
 
 		for _, a := range probes {
 			v1, ok1 := tbl.Lookup(a)
@@ -61,58 +64,262 @@ func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr
 	}
 }
 
-// TestFrozenDump: the dump with notes, arrays and direct pointing of a
-// small table, as an example of the format and to keep the notes right:
-// the match above a node, the indices into the arrays.
+// lookupRange is a range of addresses with the same result of Lookup, up to
+// the first address of the next one.
+type lookupRange struct {
+	first netip.Addr
+	val   int
+	ok    bool
+}
+
+// lookupRanges returns the results of Lookup for all addresses of both IP
+// versions. Between the first address of a prefix and the first one behind
+// it no result changes, so these are enough; neighbors with the same result
+// are one range. Two tables with the same ranges have the same longest match
+// for every address, whatever their prefixes are.
+func lookupRanges(tbl *Table[int]) []lookupRange {
+	starts := []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()}
+	for pfx := range tbl.All() {
+		starts = append(starts, pfx.Addr())
+		if next := lastAddr(pfx).Next(); next.IsValid() {
+			starts = append(starts, next)
+		}
+	}
+	slices.SortFunc(starts, netip.Addr.Compare)
+
+	var all []lookupRange
+	for _, a := range slices.Compact(starts) {
+		val, ok := tbl.Lookup(a)
+		if n := len(all); n > 0 && all[n-1].val == val && all[n-1].ok == ok && a != netip.IPv6Unspecified() {
+			continue
+		}
+		all = append(all, lookupRange{a, val, ok})
+	}
+	return all
+}
+
+// thaw returns a table with everything the arrays of f contain, read from
+// the root, without direct pointing: a prefix for each leaf and one or more
+// for each range with a match. It checks the structure on the way: every
+// element of the arrays is used exactly once, the ranges of a node end with
+// octet 255, leaves and jumps are below their slot.
+func thaw(t *testing.T, f *Frozen[int]) *Table[int] {
+	t.Helper()
+	tbl := new(Table[int])
+
+	usedNodes, usedChildren := make([]bool, len(f.nodes)), make([]bool, len(f.children))
+	usedLeaves, usedSkips := make([]bool, len(f.leaves)), make([]bool, len(f.skips))
+	usedValues := make([]bool, len(f.values))
+	use := func(what string, used []bool, i uint32) {
+		if used[i] {
+			t.Fatalf("%s %d is used twice", what, i)
+		}
+		used[i] = true
+	}
+
+	var walk func(n uint32, pfx netip.Prefix)
+	walk = func(n uint32, pfx netip.Prefix) {
+		use("node", usedNodes, n)
+		nd, is4 := &f.nodes[n], pfx.Addr().Is4()
+
+		// the ranges first, a node below overwrites the prefix of its octet
+		first := 0
+		for octet := range 256 {
+			wd := &nd.words[octet>>6]
+			if !wd.valueBounds.test(uint8(octet)) {
+				continue
+			}
+			i := wd.valueOffset + wd.valueBounds.rank(uint8(octet))
+			use("value", usedValues, i)
+			if f.isMatch(i) {
+				insertOctets(tbl, pfx, first, octet, f.values[i])
+			} else if f.values[i] != 0 {
+				t.Fatalf("value %d is %d, but no match", i, f.values[i])
+			}
+			first = octet + 1
+		}
+		if first != 256 {
+			t.Fatalf("node %d: no value for the octets %d..255", n, first)
+		}
+
+		for octet := range 256 {
+			wd := &nd.words[octet>>6]
+			if !wd.hasChild.test(uint8(octet)) {
+				continue
+			}
+			use("child", usedChildren, wd.childOffset+wd.hasChild.rank(uint8(octet)))
+			slot := octetPrefix(pfx, uint8(octet))
+			switch child := f.child(n, uint8(octet)); child.kind() {
+			case kindNode:
+				walk(child.idx(), slot)
+			case kindLeaf:
+				use("leaf", usedLeaves, child.idx())
+				lf := &f.leaves[child.idx()]
+				p := lf.prefix(is4)
+				if p != p.Masked() || p.Bits() <= slot.Bits() || !slot.Contains(p.Addr()) {
+					t.Fatalf("node %d: leaf %v is not below %v", n, p, slot)
+				}
+				tbl.Insert(p, lf.value)
+			case kindSkip:
+				use("skip", usedSkips, child.idx())
+				sk := &f.skips[child.idx()]
+				p := sk.prefix(is4)
+				if p != p.Masked() || p.Bits() <= slot.Bits() || !slot.Contains(p.Addr()) {
+					t.Fatalf("node %d: jump to %v is not below %v", n, p, slot)
+				}
+				walk(sk.node, p)
+			default:
+				t.Fatalf("node %d, octet %d: a child of kind %d", n, octet, child.kind())
+			}
+		}
+	}
+	if f.root4 != noNode {
+		walk(f.root4, mpp("0.0.0.0/0"))
+	}
+	if f.root6 != noNode {
+		walk(f.root6, mpp("::/0"))
+	}
+
+	for _, x := range []struct {
+		what string
+		used []bool
+	}{
+		{"node", usedNodes}, {"child", usedChildren}, {"leaf", usedLeaves}, {"skip", usedSkips}, {"value", usedValues},
+	} {
+		if i := slices.Index(x.used, false); i >= 0 {
+			t.Fatalf("%s %d of %d is not used", x.what, i, len(x.used))
+		}
+	}
+	if got, want := len(f.matches), (len(f.values)+63)/64; got != want {
+		t.Fatalf("%d words of matches for %d values, want %d", got, len(f.values), want)
+	}
+	return tbl
+}
+
+// insertOctets inserts prefixes for the octets first..last of the node with
+// the prefix pfx, as few as possible.
+func insertOctets(tbl *Table[int], pfx netip.Prefix, first, last, val int) {
+	for first <= last {
+		// the largest aligned block of 1<<k octets that starts at first
+		k := 0
+		for k < 8 && first&(1<<(k+1)-1) == 0 && first+1<<(k+1)-1 <= last {
+			k++
+		}
+		p := octetPrefix(pfx, uint8(first))
+		tbl.Insert(netip.PrefixFrom(p.Addr(), p.Bits()-k), val)
+		first += 1 << k
+	}
+}
+
+// checkFrozenDir checks direct pointing of one IP version for every key: a
+// node is the one that a walk from the root finds, everything else has the
+// longest match of the key, as value in dir or in fallback.
+func checkFrozenDir(t *testing.T, tbl *Table[int], f *Frozen[int], dir, fallback []ref, is4 bool) {
+	t.Helper()
+	root, pfx := f.root4, mpp("0.0.0.0/0")
+	if !is4 {
+		root, pfx = f.root6, mpp("::/0")
+	}
+	for key, start := range dir {
+		o0, o1 := uint8(key>>8), uint8(key)
+
+		// the node at depth 2, if there is one
+		want := noMatch
+		switch child := f.child(root, o0); child.kind() {
+		case kindNode:
+			want = f.child(child.idx(), o1)
+		case kindSkip:
+			if sk := &f.skips[child.idx()]; sk.depth == 2 && sk.base.Octet(1) == o1 {
+				want = newRef(kindNode, sk.node)
+			}
+		}
+		if (start.kind() == kindNode || want.kind() == kindNode) && start != want {
+			t.Fatalf("dir[%#04x] is kind %d, index %d, want kind %d, index %d",
+				key, start.kind(), start.idx(), want.kind(), want.idx())
+		}
+		if start.kind() == kindNode {
+			continue // the node has the longest match of the key in its values
+		}
+
+		match, p := start, octetPrefix(octetPrefix(pfx, o0), o1)
+		switch start.kind() {
+		case kindMiss, kindValue:
+			if fallback[key] != noMatch {
+				t.Fatalf("dir[%#04x] is final, but has a fallback", key)
+			}
+		case kindLeaf:
+			match = fallback[key]
+			// a leaf up to /16 covers the key itself, the fallback is shorter
+			if lf := f.leaves[start.idx()].prefix(is4); lf.Bits() <= 16 && lf.Contains(p.Addr()) {
+				p = netip.PrefixFrom(p.Addr(), lf.Bits()-1).Masked()
+			}
+		default:
+			match = fallback[key]
+		}
+		v1, ok1 := tbl.LookupPrefix(p)
+		if v2, ok2 := f.value(match); v1 != v2 || ok1 != ok2 {
+			t.Fatalf("dir[%#04x]: longest match %d,%v, want %d,%v", key, v2, ok2, v1, ok1)
+		}
+	}
+}
+
+// TestFrozenDump: the dump of the example of the guide, without and with
+// direct pointing: the nodes with their ranges, the offsets and what the
+// entries of dir say.
 func TestFrozenDump(t *testing.T) {
 	t.Parallel()
 	tbl := new(Table[int])
-	for i, s := range []string{"10.0.0.0/8", "10.1.0.0/16", "10.2.3.0/24", "10.2.3.128/25", "192.168.0.0/16"} {
-		tbl.Insert(mpp(s), i)
+	for i, s := range []string{
+		"10.0.0.0/8", "10.1.0.0/16", "10.1.2.0/23", "10.1.7.0/24",
+		"10.5.6.64/26", "10.5.6.128/26", "10.20.30.0/24",
+	} {
+		tbl.Insert(mpp(s), i+1)
 	}
 
 	var sb strings.Builder
-	tbl.Freeze().dump(&sb, frozenDumpOptions[int]{notes: true, arrays: true})
-	want := `IPv4  size 5  nodes 3  skips 1  leaves 1  fringes 1
-direct pointing: no, fewer than 1024 prefixes
-● 0.0.0.0/0  depth 0  n#0
-├─[10] node  10.0.0.0/8  depth 1  n#1
-│  │     10.0.0.0/8  v#0
-│  ├─[1] fringe  10.1.0.0/16  v#1
-│  └─[2] skip 3 ⇒ node  10.2.3.0/24  depth 3  s#0 n#2  above v#0
-│           10.2.3.0/24  v#2
-│           10.2.3.128/25  v#3
-└─[192] leaf  192.168.0.0/16  l#0
+	tbl.Freeze().dump(&sb, false)
+	want := `nodes 4 × 96 B  children 4  values 11  leaves 1  skips 1
 
-arrays  nodes 3 × 112 B  children 4  values 4  leaves 1  skips 1
-n#0  hasChild [10 192]  childOffset [0 1 1 1]  npfx 0  prefixes []  valueOffset [0 0 0 0]  IPv4 root
-      slot 10  c#0  node n#1
-      slot 192  c#1  leaf l#0
-n#1  hasChild [1 2]  childOffset [2 4 4 4]  npfx 1  prefixes [1]  valueOffset [0 1 1 1]
-      prefix 1  v#0
-      slot 1  c#2  fringe v#1
-      slot 2  c#3  skip s#0
-n#2  hasChild []  childOffset [4 4 4 4]  npfx 2  above v#0  prefixes [1 3]  valueOffset [2 4 4 4]
-      prefix 1  v#2
-      prefix 3  v#3
-l#0  192.168.0.0/16
-s#0  n#2  10.2.3.0/24  depth 3
-
+IPv4
+n#0  0.0.0.0/0  hasChild [10]  childOffset [0 1 1 1]
+     valueBounds [255]  valueOffset [0 0 0 0]
+     10       c#0  node n#1
+     0-255    v#0  no match
+n#1  10.0.0.0/8  hasChild [1 5 20]  childOffset [1 4 4 4]
+     valueBounds [255]  valueOffset [1 1 1 1]
+     1        c#1  node n#2
+     5        c#2  skip s#0  node n#3  10.5.6.0/24
+     20       c#3  leaf l#0  10.20.30.0/24  7
+     0-255    v#1  1
+n#2  10.1.0.0/16  hasChild []  childOffset [4 4 4 4]
+     valueBounds [1 3 6 7 255]  valueOffset [2 6 6 6]
+     0-1      v#2  2
+     2-3      v#3  3
+     4-6      v#4  2
+     7        v#5  4
+     8-255    v#6  2
+n#3  10.5.6.0/24  hasChild []  childOffset [4 4 4 4]
+     valueBounds [63 127 191 255]  valueOffset [7 8 9 10]
+     0-63     v#7  1
+     64-127   v#8  5
+     128-191  v#9  6
+     192-255  v#10  1
 `
 	if got := sb.String(); got != want {
 		t.Errorf("dump:\n%s\nwant:\n%s", got, want)
 	}
 
-	// direct pointing, forced: the summary and the runs
 	sb.Reset()
 	f := newFrozen[int]()
 	tbl.freeze(f, 0)
-	f.dump(&sb, frozenDumpOptions[int]{dir: true, dirRuns: true})
+	f.dump(&sb, true)
 	for _, line := range []string{
-		"dir  65536 entries  miss 65024 value 255 node 0 leaf 256 skip 1  fallback set 1",
-		"  [10.2]  skip s#0  fallback v#0",
-		"  [10.3..10.255]  value v#0  (253 entries)",
-		"  [192.0..192.255]  leaf l#0  (256 entries)",
+		"dir  65536 entries  miss 65280 value 253 node 1 leaf 1 skip 1  fallback set 3",
+		"  [10.1]  node n#2  fallback v#1",
+		"  [10.2..10.4]  value v#1  (3 entries)",
+		"  [10.5]  skip s#0  fallback v#1",
+		"  [10.20]  leaf l#0  fallback v#1",
+		"  [11.0..255.255]  miss  (62720 entries)",
 	} {
 		if !strings.Contains(sb.String(), line) {
 			t.Errorf("direct pointing dump without %q:\n%s", line, sb.String())
@@ -120,26 +327,15 @@ s#0  n#2  10.2.3.0/24  depth 3
 	}
 }
 
-// The layout promises that a level of the descent reads one cache line:
-// the groups of 16 bytes at the start of a node of a multiple of 16 bytes,
-// in an array the allocator aligns to 16 at least.
+// The size of a node is part of the layout: what does not fit into the caches
+// is slow, see frozenDirMin and frozenNode.
 func TestFrozenNodeLayout(t *testing.T) {
 	t.Parallel()
-	var nd frozenNode
-	if got := unsafe.Sizeof(frozenWord{}); got != 16 {
-		t.Fatalf("frozenWord is %d bytes, want 16", got)
+	if got := unsafe.Sizeof(frozenWord{}); got != 24 {
+		t.Errorf("frozenWord is %d bytes, want 24", got)
 	}
-	if got := unsafe.Offsetof(nd.words); got != 0 {
-		t.Fatalf("words at offset %d, want 0", got)
-	}
-	if got := unsafe.Sizeof(nd); got != 112 {
-		t.Fatalf("frozenNode is %d bytes, want 112", got)
-	}
-	tbl := new(Table[int])
-	tbl.Insert(mpp("10.0.0.0/8"), 1)
-	tbl.Insert(mpp("10.1.0.0/16"), 2)
-	if f := tbl.Freeze(); uintptr(unsafe.Pointer(&f.nodes[0]))%16 != 0 {
-		t.Fatal("nodes not aligned to 16 bytes")
+	if got := unsafe.Sizeof(frozenNode{}); got != 96 {
+		t.Errorf("frozenNode is %d bytes, want 96", got)
 	}
 }
 
@@ -176,54 +372,6 @@ func TestFrozenIdx(t *testing.T) {
 	for k := kindMiss; k <= kindSkip; k++ {
 		if r := newRef(k, idxMask); r.kind() != k || r.idx() != idxMask {
 			t.Errorf("newRef(%d, idxMask): kind %d, index %d", k, r.kind(), r.idx())
-		}
-	}
-}
-
-// The match above every node is the longest prefix of the nodes on its
-// path covering the octets of that path, computed here by walking down
-// from the root again, independently of freezeNode: below slot o of node
-// n, the longest prefix of n covering o, else the match above n.
-func TestFrozenAbove(t *testing.T) {
-	t.Parallel()
-	for seed := range 50 {
-		prng := rand.New(rand.NewPCG(uint64(seed), 79))
-		tbl := new(Table[int])
-		for range 1 + prng.IntN(2000) {
-			a := random.ClusterAddr(prng, prng.IntN(2) == 0)
-			tbl.Insert(netip.PrefixFrom(a, prng.IntN(a.BitLen()+1)).Masked(), 0)
-		}
-		f := tbl.Freeze()
-
-		seen := 0
-		var walk func(n uint32, above ref)
-		walk = func(n uint32, above ref) {
-			seen++
-			if got := f.nodes[n].above; got != above {
-				t.Fatalf("seed %d, node %d: above %d, want %d", seed, n, got, above)
-			}
-			hasChild := f.nodes[n].hasChild()
-			for octet := range hasChild.All() {
-				child, _ := f.child(n, octet)
-				want := above
-				if top, ok := f.nodes[n].prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
-					want = newRef(kindValue, f.nodes[n].at(top))
-				}
-				switch child.kind() {
-				case kindNode:
-					walk(child.idx(), want)
-				case kindSkip:
-					walk(f.skips[child.idx()].node, want)
-				}
-			}
-		}
-		for _, root := range []uint32{f.root4, f.root6} {
-			if root != noNode {
-				walk(root, noMatch)
-			}
-		}
-		if seen != len(f.nodes) {
-			t.Fatalf("seed %d: walked %d nodes, there are %d", seed, seen, len(f.nodes))
 		}
 	}
 }
@@ -282,7 +430,7 @@ func TestFrozenDefaultRootSkip(t *testing.T) {
 		root  uint32
 		octet uint8
 	}{{f.root4, 10}, {f.root6, 0x20}} {
-		if child, ok := f.child(r.root, r.octet); !ok || child.kind() != kindSkip {
+		if f.child(r.root, r.octet).kind() != kindSkip {
 			t.Fatalf("root slot %d: no jump", r.octet)
 		}
 	}

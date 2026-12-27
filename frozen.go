@@ -25,57 +25,74 @@ package bart
 // direct pointing would cost a copy of the arrays on every persistent
 // update and would touch every mutating function; frozen it is built once.
 //
-// The second gain is the match above a node. A node has exactly one path
-// from the root, so the longest match of the nodes above it is fixed:
-// computed once by Freeze and stored in the node, it saves Lookup any
-// bookkeeping on the way down. The descent keeps nothing but the node and
-// the depth, it reads the prefixes of one node only, the one where it
-// ends, and it has no branch on whether a node holds a match: with random
-// addresses such a branch has no pattern, the CPU mispredicts it.
+// The second gain is that a lookup does not search for the longest match
+// in the node where it ends. A node has exactly one path from the root, so for
+// each of its 256 octets the longest match is fixed, as long as nothing deeper
+// matches: Freeze finds it once and stores its value. The descent keeps nothing but
+// the node and the depth and reads one value where it ends. It has no branch
+// on where the match is, a prefix of this node, one above or a fringe: with
+// random addresses such a branch has no pattern, the CPU mispredicts it. The
+// idea is from Poptrie (Asai and Ohara, 2015).
 //
 // # Layout
 //
-// The trie is exactly the trie of the table: the same nodes, slots,
-// prefixes, fringes, leaves and jumps (skips), see the terms in
-// internal/nodes/doc.go. Only the representation differs, flat arrays
-// indexed by uint32 instead of pointers:
+// The nodes, leaves and jumps (skips) are those of the table, see the terms
+// in internal/nodes/doc.go. But a node has no prefixes any more, only their
+// result, and flat arrays indexed by uint32 replace the pointers:
 //
 //	children []ref          the children of all nodes, see below
-//	nodes    []frozenNode   the nodes: bitsets, offsets, the match above
+//	nodes    []frozenNode   the nodes: two bitsets and their offsets
 //	leaves   []frozenLeaf   value, base and length of each leaf
 //	skips    []frozenSkip   base, depth and target node of each jump
-//	values   []T            the values of the prefixes and fringes
+//	values   []T            the longest matches of all nodes, see below
+//	matches  []bitset64     a bit per value, not set for no match
 //
-// A node is an index into nodes. The children of a node, one per occupied
-// slot, are a contiguous run in children, the prefix values a contiguous run
-// in values, both in bitset order. Instead of a pointer to the run and a rank
-// cache, a node stores for each of the 4 bitset words w where its elements
-// begin (childOffset, valueOffset): the index of the child in slot i is then
+// A node is an index into nodes. It answers two questions for an octet:
+//
+//   - Is there anything below, a node, leaf or jump? hasChild has a bit for
+//     each octet with a child. A fringe is no child, only a longest match.
+//   - If nothing below matches, what is the longest match? The 256 octets
+//     are cut into ranges, each with the same longest match for all of its
+//     octets. valueBounds has a bit for the last octet of each range, 255 is
+//     always one.
+//
+// For example the node of 10.1.0.0/16, with this prefix, 10.1.2.0/23 and the
+// fringe 10.1.7.0/24:
+//
+//	octets         0-1   2-3   4-6    7   8-255
+//	longest match  /16   /23   /16   /24   /16
+//	valueBounds      1     3     6    7    255
+//
+// Without the /16, the first, third and last range would have the longest
+// match of the nodes above, or none.
+//
+// Each bit of hasChild has an element in children, each bit of valueBounds
+// one in values, for each node a contiguous run in bitset order. Instead of a
+// pointer to the run and a rank cache, a node stores for each of the 4 bitset
+// words w where its elements begin (childOffset, valueOffset). The index for
+// octet i is then, in both arrays:
 //
 //	childOffset[w] + popcount(hasChild[w] & (1<<(i&63) - 1)),  w = i>>6
+//	valueOffset[w] + popcount(valueBounds[w] & (1<<(i&63) - 1))
 //
-// one load, one popcount, one add. For the value of a prefix it is the same.
+// one load, one popcount, one add. For a value the popcount is the number of
+// ranges that end in front of the octet.
 //
-// A level of the descent needs one word of the bitset hasChild and its
-// childOffset, nothing else of the node. frozenNode keeps them together, word
-// by word, in groups of 16 bytes (frozenWord), so a level reads one cache
-// line. The prefixes, needed only by the node where the descent ends,
-// follow the groups. A node is 104 bytes of data padded to 112, a multiple
-// of 16, so a group never crosses a cache line, without aligning the nodes
-// to lines. Padded to 128, the index would become an offset by a shift
-// instead of a multiplication, but the nodes would take 16 bytes more each:
-// a large table that just fits into the L3 no longer fits.
+// A level of the descent needs one word of the bitsets and its offsets,
+// nothing else of the node: frozenNode keeps them together, word by word
+// (frozenWord). A word has 24 bytes, a node 96, so one of the four words of a
+// node crosses a cache line. With words of 32 bytes none would, but a node
+// would take 128 bytes: a large table that just fits into the L3 no longer
+// fits.
 //
 // A child is a ref, an uint32: the kind in the top 3 bits (kindNode,
-// kindValue for a fringe, kindLeaf, kindSkip) and the index into nodes,
-// values, leaves or skips in the low bits. This replaces the interface value
-// and the type switch of the table.
+// kindLeaf, kindSkip) and the index into nodes, leaves or skips in the low
+// bits. This replaces the interface value and the type switch of the table.
 //
-// The match above a node (above in frozenNode) is the longest prefix of the
-// nodes on the path to it that covers the octets of that path, as ref: its
-// value, or a miss for none. freezeNode passes it down: below a slot of node
-// n it is the longest prefix of n covering the octet of the slot, else
-// the match above n.
+// A value is stored for each range, so more than once if a prefix is cut
+// into several ranges or is the match from above in the nodes below it. For a
+// full Internet table these are 12% more values than in the table for IPv4
+// and 34% for IPv6.
 //
 // # Direct pointing
 //
@@ -87,11 +104,10 @@ package bart
 //	               value, a miss, the node at depth 2 to continue with, or
 //	               a leaf or jump to check first
 //	fallback[key]  for a key whose walk goes on (a node, leaf or jump):
-//	               the longest prefix match of depth 0 and 1, as ref: its
-//	               value, or a miss for none. Lookup reads it only when a
-//	               leaf or jump does not match; for a node the node at
-//	               depth 2 holds the same match as its match above. For a
-//	               final entry it is not needed and a miss.
+//	               the longest match of depth 0 and 1, as ref: its value, or
+//	               a miss for none. Lookup reads it only when a leaf or jump
+//	               does not match; the node at depth 2 has it in its values.
+//	               For a final entry it is not needed and a miss.
 //
 // Both are computed once by directPointing, by doing the walk of Lookup
 // for depth 0 and 1 for all 65,536 keys. Together they cost 512 KiB per IP
@@ -99,30 +115,23 @@ package bart
 //
 // # Lookup
 //
-// Descend along the octets, return at a fringe or a leaf that matches, as
-// Table.Lookup. When the descent ends in node n, in an empty slot or after
-// a leaf or jump that does not match:
+// Descend along the octets as long as there is a child, return at a leaf that
+// matches. When the descent ends in node n, without a child for the octet or
+// after a leaf or jump that does not match, the value of n for this octet is
+// the longest match.
 //
-//   - the prefixes of n are checked, they are the longest left
-//   - if none covers the octet: the match above n, if any
-//
-// So the prefixes are read for one node at most. With direct pointing the descent
-// starts at depth 2, or at the target of a jump; the match of depth 0 and
-// 1 is then the match above that node, fallback[key] is only needed for a
-// leaf or jump in dir that does not match.
+// With direct pointing the descent starts at depth 2, or at the target of a
+// jump; fallback[key] is only needed for a leaf or jump in dir that does not
+// match.
 //
 // # Contains
 //
-// Contains needs any match, not the longest, like Table.Contains. It
-// descends as Lookup and, at the end node, tests for a match above or any
-// overlap of its prefixes with the octet. A test per level for a match above
-// would stop earlier, but it is the branch without a pattern of Lookup;
-// the descent to the end is faster.
+// Contains is Lookup without the values: it ends with the bit in matches.
 //
 // # Lite
 //
 // Lite.Freeze does not use this layout: a LiteFrozen has only Contains and
-// needs less, see frozen_lite.go.
+// needs no values, see frozen_lite.go.
 
 import (
 	"math/bits"
@@ -148,10 +157,13 @@ const frozenDirMin = 1024
 
 // Frozen is an immutable copy of a Table for fast lookups, made by
 // [Table.Freeze]. On a full Internet table a lookup of an address with a
-// match is about 30% faster for IPv4 and 25% for IPv6 than on the table,
-// in the caches; over the whole table it is twice as fast. The frozen table
-// needs half the memory for IPv4 and two thirds for IPv6, less with small
-// values. For a Lite see [LiteFrozen].
+// match is about 60% faster for IPv4 and 40% for IPv6 than on the table,
+// in the caches; over the whole table it is about three times as fast. With
+// pointers as values the frozen table needs less than half the memory for IPv4
+// and 60% for IPv6. For a Lite see [LiteFrozen].
+//
+// It keeps the longest match of every address, not the prefixes, and a value
+// may be stored more than once: if T is large, use pointers.
 //
 // The trie of the table is compiled into flat arrays, linked by indices
 // instead of pointers.
@@ -201,59 +213,36 @@ type Frozen[T any] struct {
 	// the children of all nodes, a run per node
 	children []ref
 
-	// what the refs point into
+	// what the refs point into; a run of values per node, see frozenWord
 	nodes  []frozenNode
 	leaves []frozenLeaf[T]
 	skips  []frozenSkip
 	values []T
+
+	// a bit per value, not set if it stands for no match, see isMatch
+	matches []bitset64
 }
 
 // frozenNode is a node of the table, see the layout description at the top
-// of this file: per bitset word a group of 16 bytes, then the prefixes.
-// 112 bytes.
+// of this file, 96 bytes.
 type frozenNode struct {
 	words [4]frozenWord
-
-	// prefixes is the prefix bitset of the node, ART indices 1..255
-	prefixes bitset.BitSet256
-
-	// above is the longest match of the nodes above this one for the
-	// octets on the path to it, kindValue or kindMiss. A node
-	// has exactly one path from the root, so this is fixed, computed by
-	// freezeNode: the answer of Lookup if this node, where the descent
-	// ends, holds no match.
-	above ref
-
-	// npfx is the number of prefixes of the node: at the end of the
-	// descent, a node without prefixes is not looked up
-	npfx uint32
-
-	_ [8]byte // pad to a multiple of 16, see frozenWord
 }
 
-// frozenWord is word w of hasChild and where the children and the prefix
-// values of word w begin, everything a level of the descent reads: 16 bytes.
+// frozenWord is word w of the two bitsets of a node and where its children and
+// values begin, everything a level of the descent reads: 24 bytes.
 type frozenWord struct {
-	// hasChild has a bit per occupied slot
+	// hasChild has a bit per octet with a node, leaf or jump below
 	hasChild bitset64
 
-	// childOffset is where the children of this word begin in children, the
-	// rank cache of the table plus the start of the run of this node
+	// valueBounds has a bit for the last octet of each range, the octets
+	// with the same longest match: one bit, one element in values
+	valueBounds bitset64
+
+	// childOffset is where the children of this word begin in children,
+	// valueOffset where its values begin in values
 	childOffset uint32
-
-	// valueOffset is where the values of the prefixes in word w of the
-	// prefix bitset begin in values; the value of a fringe is not among
-	// them, its ref has the index
 	valueOffset uint32
-}
-
-// hasChild returns the occupied slots of the node, for the walks off the
-// hot path.
-func (nd *frozenNode) hasChild() (b bitset.BitSet256) {
-	for w := range 4 {
-		b[w] = uint64(nd.words[w].hasChild)
-	}
-	return b
 }
 
 // frozenLeaf is a leaf of the table: the complete prefix, a leaf may sit in
@@ -286,7 +275,7 @@ type frozenSkip struct {
 
 // ref says what comes next in a lookup: the kind in the top 3 bits and the
 // index into nodes, values, leaves or skips in the low 29 bits, see idx.
-// children, dir, fallback and the match above a node are refs.
+// children, dir and fallback are refs.
 type ref uint32
 
 // kind says what the index of a ref points into.
@@ -294,7 +283,7 @@ type kind uint8
 
 const (
 	kindMiss  kind = iota // no match, without an index
-	kindValue             // the match: the value with this index
+	kindValue             // the longest match: the value with this index
 	kindNode              // continue at this node
 	kindLeaf              // check this leaf
 	kindSkip              // check this jump and continue at its target
@@ -306,7 +295,7 @@ const (
 )
 
 // noMatch is the zero ref, of kindMiss: a fresh dir means no match anywhere.
-// It is never a child, an empty slot has none.
+// It is never a child, neither is a ref of kindValue.
 const noMatch ref = 0
 
 // newRef returns the ref of kind k with index i, which idx has checked.
@@ -330,9 +319,9 @@ func idx(n int) uint32 {
 }
 
 // run returns the index of the first element of a run of n elements that
-// starts at index start, the runs of prefix values and children of a
-// node. Not only the start, every index of the run must fit: the last one
-// is checked too, an index equal to idxMask is still valid.
+// starts at index start, the runs of children and values of a node. Not only
+// the start, every index of the run must fit: the last one is checked too, an
+// index equal to idxMask is still valid.
 func run(start, n int) uint32 {
 	if n > 0 {
 		idx(start + n - 1) // panics if the last index does not fit
@@ -340,8 +329,8 @@ func run(start, n int) uint32 {
 	return idx(start)
 }
 
-// bitset64 is one word of a bitset of the 256 octets or prefixes of a node.
-// Its methods take the octet or prefix itself, the caller has chosen the word.
+// bitset64 is one word of a bitset of the 256 octets of a node. Its methods
+// take the octet itself, the caller has chosen the word.
 type bitset64 uint64
 
 // test reports whether bit i is set.
@@ -403,64 +392,70 @@ func (t *Table[T]) freeze(f *Frozen[T], dirMin int) {
 	f.leaves = slices.Clone(f.leaves)
 	f.skips = slices.Clone(f.skips)
 	f.values = slices.Clone(f.values)
+	f.matches = slices.Clone(f.matches)
 }
 
 // freezeNode appends n and, recursively, everything below it to the arrays
-// and returns the index of n. above is the longest match above n, see
-// frozenNode.
+// and returns the index of n. above is the longest match above n, the value
+// of the octets that no prefix of n covers.
 func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above ref) uint32 {
-	// The index of n first: the kids below get the following indices. nodes
-	// may be reallocated by the recursion, so the node is assembled in a
-	// local variable and stored at the end, by index.
+	// The index of n first: the kids below get the following indices.
 	self := idx(len(f.nodes))
 	f.nodes = append(f.nodes, frozenNode{})
 
-	// The prefixes: the bitset unchanged, the values in bitset order, which
-	// is the order of Items. valueOffset of word w counts the bits of the
-	// words below w.
-	var nd frozenNode
-	nd.prefixes = n.Prefixes.BitSet256
-	nd.npfx = idx(n.Prefixes.Len())
-	nd.above = above
-	next := run(len(f.values), n.Prefixes.Len())
-	for w := range 4 {
-		nd.words[w].valueOffset = next
-		next += popcount(nd.prefixes[w])
-	}
-	// copied by assignment, pointees are shared, see Table.Freeze
-	f.values = append(f.values, n.Prefixes.Items()...)
-
-	// The children: the run of this node is reserved before the recursion,
-	// so that it is contiguous; the kids append their own runs behind it.
-	hasChild := n.Children.BitSet256
-	first := run(len(f.children), n.Children.Len())
-	next = first
-	for w := range 4 {
-		nd.words[w].hasChild = bitset64(hasChild[w])
-		nd.words[w].childOffset = next
-		next += popcount(hasChild[w])
-	}
-	kids := n.Children.Items()
-	f.children = append(f.children, make([]ref, len(kids))...)
-
-	i := 0
-	for octet := range hasChild.All() {
-		kid := kids[i]
-
-		// the longest match above a node below this slot: a prefix of n
-		// covering the octet is longer than any match above n
-		below := above
-		if match := nd.lpm(octet); match != noMatch {
-			below = match
+	// A range ends in front of each prefix and fringe and at its last octet.
+	// There the longest match always changes: inside it is this prefix or a
+	// longer one in it, outside neither of them covers the octet.
+	var bounds bitset.BitSet256
+	addBounds := func(first, last uint8) {
+		if first > 0 {
+			bounds.Set(first - 1)
 		}
+		bounds.Set(last)
+	}
+	bounds.Set(255)
+	for i := range n.Prefixes.All() {
+		addBounds(art.IdxToRange(i))
+	}
+	hasChild := n.Children.BitSet256
+	for octet, kid := range n.Children.All() {
+		if _, ok := kid.(*nodes.Fringe[T]); ok {
+			addBounds(octet, octet)
+			hasChild.Clear(octet)
+		}
+	}
 
+	// The runs of this node in children and values: contiguous, the kids
+	// append their own behind them.
+	firstChild := run(len(f.children), hasChild.OnesCount())
+	nextChild, nextValue := firstChild, run(len(f.values), bounds.OnesCount())
+	var nd frozenNode
+	for w := range 4 {
+		nd.words[w] = frozenWord{
+			hasChild:    bitset64(hasChild[w]),
+			valueBounds: bitset64(bounds[w]),
+			childOffset: nextChild,
+			valueOffset: nextValue,
+		}
+		nextChild += popcount(hasChild[w])
+		nextValue += popcount(bounds[w])
+	}
+	f.nodes[self] = nd
+	f.children = append(f.children, make([]ref, nextChild-firstChild)...)
+
+	// a value per range, the longest match of its last octet
+	for octet := range bounds.All() {
+		f.appendMatch(n, octet, above)
+	}
+
+	i := firstChild
+	for octet, kid := range n.Children.All() {
 		var child ref // kid, frozen
 		switch kid := kid.(type) {
-		case *nodes.Node[T]:
-			child = newRef(kindNode, f.freezeNode(kid, below))
 		case *nodes.Fringe[T]:
-			child = newRef(kindValue, idx(len(f.values)))
-			f.values = append(f.values, kid.Value)
+			continue // a range, see above
+		case *nodes.Node[T]:
+			child = newRef(kindNode, f.freezeNode(kid, f.match(self, octet)))
 		case *nodes.Leaf[T]:
 			child = newRef(kindLeaf, idx(len(f.leaves)))
 			f.leaves = append(f.leaves, frozenLeaf[T]{
@@ -469,47 +464,71 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above ref) uint32 {
 				bits:  uint8(kid.Bits()), //nolint:gosec // G115: 0..128
 			})
 		case *nodes.Skip[T]:
-			target := f.freezeNode(kid.Target(), below)
+			target := f.freezeNode(kid.Target(), f.match(self, octet))
 			child = newRef(kindSkip, idx(len(f.skips)))
 			f.skips = append(f.skips, frozenSkip{kid.Base(), kid.Depth(), target})
 		default:
 			panic("logic error, wrong node type")
 		}
-		f.children[first+idx(i)] = child
+		f.children[i] = child
 		i++
 	}
-
-	f.nodes[self] = nd
 	return self
 }
 
-// child returns the child of node n in slot octet, false for an empty slot.
-// Used by directPointing; Lookup has the same code inline.
-func (f *Frozen[T]) child(n uint32, octet uint8) (ref, bool) {
+// appendMatch appends the longest match of n for octet to values, if nothing
+// below n matches: the fringe in this slot, else the longest prefix of n that
+// covers the octet, else above, or no match.
+func (f *Frozen[T]) appendMatch(n *nodes.Node[T], octet uint8, above ref) {
+	var val T
+	var isMatch bool
+	kid, _ := n.Children.Get(octet)
+	if fringe, ok := kid.(*nodes.Fringe[T]); ok {
+		val, isMatch = fringe.Value, true
+	} else if top, ok := n.Prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
+		// as in Table.Lookup: the highest index in the intersection of the
+		// stored prefixes and those covering the octet is the longest match
+		val, isMatch = n.Prefixes.Get(top)
+	} else {
+		val, isMatch = f.value(above)
+	}
+
+	// copied by assignment, pointees are shared, see Table.Freeze
+	i := len(f.values)
+	f.values = append(f.values, val)
+	if i&63 == 0 {
+		f.matches = append(f.matches, 0)
+	}
+	if isMatch {
+		f.matches[i>>6] |= 1 << (i & 63)
+	}
+}
+
+// child returns the child of node n for octet, noMatch for none. Used by
+// directPointing; Lookup has the same code inline.
+func (f *Frozen[T]) child(n uint32, octet uint8) ref {
 	wd := &f.nodes[n].words[octet>>6]
 	if !wd.hasChild.test(octet) {
-		return noMatch, false
-	}
-	return f.children[wd.childOffset+wd.hasChild.rank(octet)], true
-}
-
-// lpm returns the value of the longest prefix of the node covering octet, a
-// miss for none. As in Table.Lookup: the highest index in the intersection
-// of the stored prefixes and the prefixes covering the octet is the longest
-// match in this node. Used by freezeNode and directPointing; Lookup has the
-// same code inline, with at.
-func (nd *frozenNode) lpm(octet uint8) ref {
-	top, hit := nd.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)])
-	if !hit {
 		return noMatch
 	}
-	return newRef(kindValue, nd.at(top))
+	return f.children[wd.childOffset+wd.hasChild.rank(octet)]
 }
 
-// at returns the index in values of the prefix with index i of the node.
-func (nd *frozenNode) at(i uint8) uint32 {
-	wi := i >> 6
-	return nd.words[wi].valueOffset + bitset64(nd.prefixes[wi]).rank(i)
+// match returns the longest match of node n for octet, if nothing below n
+// matches: its value, or a miss for none. Used by freezeNode and
+// directPointing; Lookup has the same code inline.
+func (f *Frozen[T]) match(n uint32, octet uint8) ref {
+	wd := &f.nodes[n].words[octet>>6]
+	i := wd.valueOffset + wd.valueBounds.rank(octet)
+	if !f.isMatch(i) {
+		return noMatch
+	}
+	return newRef(kindValue, i)
+}
+
+// isMatch reports whether value i is a match, not a range without one.
+func (f *Frozen[T]) isMatch(i uint32) bool {
+	return f.matches[i>>6]&(1<<(i&63)) != 0
 }
 
 // directPointing computes dir and fallback for the trie at root, see the
@@ -519,65 +538,38 @@ func (f *Frozen[T]) directPointing(root uint32) (dir, fallback []ref) {
 	dir = make([]ref, 1<<16)
 	fallback = make([]ref, 1<<16)
 
-	// cont is the ref for a walk that meets child in the second octet, or
-	// already in the first: a fringe, leaf or jump of the root, fromRoot. best
-	// is the longest match so far, it becomes fallback[key] if the walk goes
-	// on. o1 is the second octet of the key.
-	cont := func(key int, child ref, fromRoot bool, o1 uint8, best ref) ref {
-		if child.kind() == kindValue {
-			// the fringe is longer than any prefix of depth 0 and 1 on
-			// this path, it is the match
-			return child
-		}
-		if fromRoot && child.kind() == kindSkip {
-			// A jump from the root passes depth 1 without a node: only the
-			// keys with the second octet of its base can be below the
-			// target, the others end with the root match.
-			sk := &f.skips[child.idx()]
-			if sk.base.Octet(1) != o1 {
-				return best
-			}
-			// A target at depth 2 is fully checked by the key itself, no
-			// jump check needed.
-			if sk.depth == 2 {
-				child = newRef(kindNode, sk.node)
-			}
-		}
-		// go on at a node at depth 2, or check a leaf or jump first
-		fallback[key] = best
-		return child
-	}
-
 	for o0 := range 256 {
-		// depth 0: the root, slot o0
-		best0 := f.nodes[root].lpm(uint8(o0))
-		child0, ok0 := f.child(root, uint8(o0))
+		// depth 0: the root
+		child0, match0 := f.child(root, uint8(o0)), f.match(root, uint8(o0))
 
 		for o1 := range 256 {
-			key := o0<<8 | o1
-			switch {
-			case !ok0:
-				// empty root slot: only the root prefixes match
-				dir[key] = best0
-
-			case child0.kind() == kindNode:
-				// depth 1: the node in root slot o0, slot o1; its
-				// prefixes are longer than those of the root
+			child, match := child0, match0
+			switch child0.kind() {
+			case kindNode:
+				// depth 1: its values include the match of the root
 				n1 := child0.idx()
-				best1 := f.nodes[n1].lpm(uint8(o1))
-				if best1 == noMatch {
-					best1 = best0
-				}
-				if child1, ok1 := f.child(n1, uint8(o1)); ok1 {
-					dir[key] = cont(key, child1, false, uint8(o1), best1)
-				} else {
-					dir[key] = best1
-				}
+				child, match = f.child(n1, uint8(o1)), f.match(n1, uint8(o1))
 
-			default:
-				// a fringe, leaf or jump in root slot o0
-				dir[key] = cont(key, child0, true, uint8(o1), best0)
+			case kindSkip:
+				// A jump from the root passes depth 1 without a node: only
+				// the keys with the second octet of its base can be below the
+				// target. A target at depth 2 is fully checked by the key
+				// itself, no jump check needed.
+				sk := &f.skips[child0.idx()]
+				if sk.base.Octet(1) != uint8(o1) {
+					child = noMatch
+				} else if sk.depth == 2 {
+					child = newRef(kindNode, sk.node)
+				}
 			}
+
+			key := o0<<8 | o1
+			if child == noMatch {
+				dir[key] = match // final, a value or a miss
+				continue
+			}
+			// go on at a node at depth 2, or check a leaf or jump first
+			dir[key], fallback[key] = child, match
 		}
 	}
 	return dir, fallback
@@ -624,61 +616,47 @@ func (f *Frozen[T]) Lookup(ip netip.Addr) (val T, ok bool) {
 		}
 	}
 
-	// The descent keeps nothing but n and d: no node with a match to
-	// remember, the match above the end node is stored in it, see above in
-	// frozenNode. With more live variables the compiler spills, and with a
-	// test per level on whether a node holds a match the CPU mispredicts:
-	// with random addresses that branch has no pattern.
+	// The descent keeps nothing but n and d: no longest match so far, the
+	// value of the last node includes it. With more live variables the
+	// compiler spills, and with a test per level on whether a node holds a
+	// match the CPU mispredicts: with random addresses that branch has no
+	// pattern.
 	nds, children := f.nodes, f.children
-LOOP:
 	for {
-		// slot lookup, see the layout: test, rank, add
+		// child of the octet, see the layout: test, rank, add
 		octet := octets[d]
 		wd := &nds[n].words[octet>>6]
-		if !wd.hasChild.test(octet) {
-			break // empty slot, the descent ends in this node
-		}
-		child := children[wd.childOffset+wd.hasChild.rank(octet)]
+		if wd.hasChild.test(octet) {
+			child := children[wd.childOffset+wd.hasChild.rank(octet)]
 
-		switch child.kind() {
-		case kindNode:
-			n, d = child.idx(), d+1
+			switch child.kind() {
+			case kindNode:
+				n, d = child.idx(), d+1
+				continue
 
-		case kindValue:
-			// a fringe is longer than any prefix in the nodes passed
-			return f.values[child.idx()], true
+			case kindLeaf:
+				lf := &f.leaves[child.idx()]
+				if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
+					return lf.value, true
+				}
 
-		case kindLeaf:
-			lf := &f.leaves[child.idx()]
-			if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
-				return lf.value, true
+			default: // kindSkip
+				sk := &f.skips[child.idx()]
+				if nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
+					n, d = sk.node, sk.depth
+					continue
+				}
 			}
-			// the leaf is the only child in this slot, nothing deeper
-			break LOOP
-
-		default: // kindSkip
-			sk := &f.skips[child.idx()]
-			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
-				// ip is not below the jump target, nothing deeper
-				break LOOP
-			}
-			n, d = sk.node, sk.depth
 		}
-	}
 
-	// The descent ends in n, in an empty slot or after a leaf or jump that
-	// does not match: the prefixes of n are the longest left. octets[d]
-	// again, not the octet of the loop: one variable less live over it, as
-	// in Table.Lookup. The only read of prefixes.
-	nd := &nds[n]
-	if nd.npfx != 0 {
-		if top, hit := nd.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octets[d])]); hit {
-			return f.values[nd.at(top)], true
+		// Nothing deeper matches, the longest match is the value of the
+		// range. First the bit: without a match no load from values.
+		i := wd.valueOffset + wd.valueBounds.rank(octet)
+		if !f.isMatch(i) {
+			return val, false
 		}
+		return f.values[i], true
 	}
-
-	// no match in n: the longest match above it, if any
-	return f.value(nd.above)
 }
 
 // Contains reports whether any prefix matches ip, like [Table.Contains] on
@@ -721,46 +699,37 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 
 	// the descent of Lookup
 	nds, children := f.nodes, f.children
-LOOP:
 	for {
 		octet := octets[d]
 		wd := &nds[n].words[octet>>6]
-		if !wd.hasChild.test(octet) {
-			break
-		}
-		child := children[wd.childOffset+wd.hasChild.rank(octet)]
+		if wd.hasChild.test(octet) {
+			child := children[wd.childOffset+wd.hasChild.rank(octet)]
 
-		switch child.kind() {
-		case kindNode:
-			n, d = child.idx(), d+1
+			switch child.kind() {
+			case kindNode:
+				n, d = child.idx(), d+1
+				continue
 
-		case kindValue:
-			return true
+			case kindLeaf:
+				lf := &f.leaves[child.idx()]
+				if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
+					return true
+				}
 
-		case kindLeaf:
-			lf := &f.leaves[child.idx()]
-			if nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits) {
-				return true
+			default: // kindSkip
+				sk := &f.skips[child.idx()]
+				if nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
+					n, d = sk.node, sk.depth
+					continue
+				}
 			}
-			break LOOP
-
-		default: // kindSkip
-			sk := &f.skips[child.idx()]
-			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
-				break LOOP
-			}
-			n, d = sk.node, sk.depth
 		}
+		return f.isMatch(wd.valueOffset + wd.valueBounds.rank(octet))
 	}
-
-	// A match above n, or a prefix of n covering the octet: LookupTbl holds
-	// all prefixes covering it, any overlap is a match.
-	nd := &nds[n]
-	return nd.above != noMatch || nd.npfx != 0 && nd.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
 }
 
-// value returns the value of a fallback or of the match above a node, which
-// are kindValue or kindMiss.
+// value returns the value of a fallback or of a match, which are kindValue or
+// kindMiss.
 func (f *Frozen[T]) value(r ref) (val T, ok bool) {
 	if r == noMatch {
 		return val, false
