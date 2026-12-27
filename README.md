@@ -26,7 +26,7 @@ BART offers two table variants for different use cases, and a frozen copy of eac
 - **`bart.Lite`**: a payload-free variant for ACLs and other prefix sets, a thin wrapper around `Table[struct{}]`.
 - **`bart.Frozen[T]`** and **`bart.LiteFrozen`**: optional immutable copies made by `Table.Freeze` and `Lite.Freeze`, faster and smaller: `Frozen[T]` has only `Lookup` and `Contains`, `LiteFrozen` only `Contains`, for the full Internet table in 3 MiB. Worth it for large tables that are read far more often than they change, e.g. a forwarding table (FIB) frozen from the routing table (RIB) after a batch of updates.
 
-BART is a multibit trie with a stride of 8 bits, built on Donald E. Knuth’s **Allotment Routing Table** (ART). [Popcount compression](https://gaissmai.github.io/bart/Popcount-Compression/), [leaves and fringes](https://gaissmai.github.io/bart/Leaves-and-Fringes/) and [internal path compression](https://gaissmai.github.io/bart/Path-Compression/) cut the memory to a fraction of that of ART, with comparable lookup times. There are never more nodes than prefixes, and the structure depends only on the stored prefixes, not on the order of the updates. A [frozen table](https://gaissmai.github.io/bart/Frozen-Tables/) compiles the same trie into flat arrays, with direct pointing over the first 16 bits for an IP version with at least 1,024 prefixes (below, a lookup starts at the root): on the full Internet table, lookups with a match are about 30% faster for IPv4 and 25% for IPv6 in the caches, twice as fast over the whole table, with half the memory for IPv4 and two thirds for IPv6, see [Benchmarks](#benchmarks).
+BART is a multibit trie with a stride of 8 bits, built on Donald E. Knuth’s **Allotment Routing Table** (ART). [Popcount compression](https://gaissmai.github.io/bart/Popcount-Compression/), [leaves and fringes](https://gaissmai.github.io/bart/Leaves-and-Fringes/) and [internal path compression](https://gaissmai.github.io/bart/Path-Compression/) cut the memory to a fraction of that of ART, with comparable lookup times. There are never more nodes than prefixes, and the structure depends only on the stored prefixes, not on the order of the updates. A [frozen table](https://gaissmai.github.io/bart/Frozen-Tables/) compiles the trie into flat arrays, with the longest match of every octet ready in each node and direct pointing over the first 16 bits for an IP version with at least 1,024 prefixes (below, a lookup starts at the root): on the full Internet table, lookups with a match are about 60% faster for IPv4 and 40% for IPv6 in the caches, four times as fast over the whole IPv4 table, with less than half the memory for IPv4 and less than 60% for IPv6, see [Benchmarks](#benchmarks).
 
 ## Getting Started
 
@@ -121,21 +121,21 @@ goos: linux
 goarch: amd64
 pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
-                │    Table    │               Frozen                │
-                │   sec/op    │   sec/op     vs base                │
-Lookup v4 match   17.68n ± 1%   11.88n ± 0%  -32.83% (p=0.000 n=10)
-Lookup v4 miss    8.026n ± 0%   7.474n ± 2%   -6.89% (p=0.000 n=10)
-Lookup v6 match   37.61n ± 1%   27.27n ± 1%  -27.50% (p=0.000 n=10)
-Lookup v6 miss    26.19n ± 1%   25.65n ± 4%        ~ (p=0.085 n=10)
-geomean           19.34n        15.78n       -18.36%
+                │    Table     │               Frozen                │
+                │    sec/op    │   sec/op     vs base                │
+Lookup v4 match   17.695n ± 1%   6.877n ± 2%  -61.14% (p=0.000 n=10)
+Lookup v4 miss     8.017n ± 1%   6.252n ± 1%  -22.02% (p=0.000 n=10)
+Lookup v6 match    37.05n ± 1%   21.13n ± 1%  -42.97% (p=0.000 n=10)
+Lookup v6 miss     25.87n ± 0%   21.04n ± 0%  -18.69% (p=0.000 n=10)
+geomean            19.20n        11.76n       -38.77%
 ```
 
-An address without a match gains little: it goes about as deep as one with a match, but its walk mostly ends at an empty slot, without loading an item or a value, and that is cheap in the table too. The frozen copy gains most once the lookups spread over the table, as the traffic of a router does. Over the whole IPv4 table, 1M probes (`go test -run='^$' -bench='^BenchmarkCacheSweep$/^probes=1048576$/' -cpu=1`), ns per lookup:
+An address without a match gains less: it goes about as deep as one with a match, but its walk mostly ends at an empty slot, without loading an item or a value, and that is cheap in the table too. The frozen copy gains most once the lookups spread over the table, as the traffic of a router does. Over the whole IPv4 table, 1M probes (`go test -run='^$' -bench='^BenchmarkCacheSweep$/^probes=1048576$/' -cpu=1`), ns per lookup:
 
 |                                  | Table | Frozen |      |
 |----------------------------------|------:|-------:|-----:|
-| independent lookups (throughput) |  39.1 |   18.6 | −52% |
-| dependent lookups (latency)      |    97 |     49 | −50% |
+| independent lookups (throughput) |  46.3 |   11.3 | −76% |
+| dependent lookups (latency)      |    96 |     33 | −66% |
 
 The same for ACLs, `Lite.Contains` against the frozen copy of `Lite.Freeze`:
 
@@ -148,11 +148,11 @@ pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
                   │     Lite     │             LiteFrozen              │
                   │    sec/op    │   sec/op     vs base                │
-Contains v4 match   15.295n ± 0%   4.147n ± 1%  -72.88% (p=0.000 n=10)
-Contains v4 miss     8.032n ± 1%   4.320n ± 0%  -46.22% (p=0.000 n=10)
-Contains v6 match    27.50n ± 0%   17.55n ± 1%  -36.16% (p=0.000 n=10)
-Contains v6 miss     25.38n ± 2%   20.32n ± 1%  -19.95% (p=0.000 n=10)
-geomean              17.11n        8.941n       -47.75%
+Contains v4 match   15.155n ± 0%   4.159n ± 1%  -72.55% (p=0.000 n=10)
+Contains v4 miss     7.682n ± 1%   4.301n ± 0%  -44.01% (p=0.000 n=10)
+Contains v6 match    27.14n ± 1%   17.65n ± 1%  -34.97% (p=0.000 n=10)
+Contains v6 miss     25.20n ± 1%   20.37n ± 1%  -19.15% (p=0.000 n=10)
+geomean              16.80n        8.956n       -46.68%
 ```
 
 `Lite.Freeze` keeps only what `Contains` needs: prefixes covered by others are not stored, neighbors that fill an octet are merged. An `AggregatePersist` before it is not necessary.
@@ -161,8 +161,8 @@ The frozen copies also need less memory, in bytes per prefix of the same table (
 
 |      | Table | Frozen | Lite | LiteFrozen |
 |------|------:|-------:|-----:|-----------:|
-| IPv4 |  28.6 |   13.9 | 19.4 |        1.1 |
-| IPv6 |  49.4 |   30.2 | 40.6 |        7.7 |
+| IPv4 |  28.6 |   12.0 | 19.4 |        1.1 |
+| IPv6 |  49.4 |   28.5 | 40.6 |        7.7 |
 
 The table holds 1,079,475 IPv4 and 263,049 IPv6 prefixes, a snapshot of [bgp.tools](https://bgp.tools), see [Credit](#credit).
 

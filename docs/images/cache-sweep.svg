@@ -98,46 +98,46 @@
 <circle cx="525.7" cy="181.2" r="3" fill="#9a6700"/>
 <circle cx="600.0" cy="181.2" r="3" fill="#9a6700"/>
 <text x="610" y="185.23333333333335" class="ts" text-anchor="start">Ryzen lookup</text>
-<polyline points="80.0,317.8 154.3,314.8 228.6,291.4 302.9,276.6 377.1,276.0 451.4,255.4 525.7,234.7 600.0,235.6" fill="none" stroke="#0969da" stroke-width="2.5"/>
-<circle cx="80.0" cy="317.8" r="3" fill="#0969da"/>
-<circle cx="154.3" cy="314.8" r="3" fill="#0969da"/>
-<circle cx="228.6" cy="291.4" r="3" fill="#0969da"/>
-<circle cx="302.9" cy="276.6" r="3" fill="#0969da"/>
-<circle cx="377.1" cy="276.0" r="3" fill="#0969da"/>
-<circle cx="451.4" cy="255.4" r="3" fill="#0969da"/>
-<circle cx="525.7" cy="234.7" r="3" fill="#0969da"/>
-<circle cx="600.0" cy="235.6" r="3" fill="#0969da"/>
+<polyline points="80.0,318.7 154.3,314.9 228.6,292.0 302.9,277.3 377.1,271.9 451.4,243.6 525.7,236.6 600.0,238.6" fill="none" stroke="#0969da" stroke-width="2.5"/>
+<circle cx="80.0" cy="318.7" r="3" fill="#0969da"/>
+<circle cx="154.3" cy="314.9" r="3" fill="#0969da"/>
+<circle cx="228.6" cy="292.0" r="3" fill="#0969da"/>
+<circle cx="302.9" cy="277.3" r="3" fill="#0969da"/>
+<circle cx="377.1" cy="271.9" r="3" fill="#0969da"/>
+<circle cx="451.4" cy="243.6" r="3" fill="#0969da"/>
+<circle cx="525.7" cy="236.6" r="3" fill="#0969da"/>
+<circle cx="600.0" cy="238.6" r="3" fill="#0969da"/>
 <text x="610" y="239" class="ts" text-anchor="start">EPYC chase</text>
-<polyline points="80.0,330.3 154.3,324.6 228.6,314.4 302.9,302.0 377.1,299.8 451.4,297.4 525.7,297.4 600.0,298.0" fill="none" stroke="#1a7f37" stroke-width="2.5"/>
-<circle cx="80.0" cy="330.3" r="3" fill="#1a7f37"/>
-<circle cx="154.3" cy="324.6" r="3" fill="#1a7f37"/>
-<circle cx="228.6" cy="314.4" r="3" fill="#1a7f37"/>
-<circle cx="302.9" cy="302.0" r="3" fill="#1a7f37"/>
-<circle cx="377.1" cy="299.8" r="3" fill="#1a7f37"/>
-<circle cx="451.4" cy="297.4" r="3" fill="#1a7f37"/>
-<circle cx="525.7" cy="297.4" r="3" fill="#1a7f37"/>
-<circle cx="600.0" cy="298.0" r="3" fill="#1a7f37"/>
-<text x="610" y="292" class="ts" text-anchor="start">EPYC Frozen chase</text>
-<polyline points="80.0,335.5 154.3,335.1 228.6,326.9 302.9,319.2 377.1,317.1 451.4,308.3 525.7,309.5 600.0,304.8" fill="none" stroke="#0969da" stroke-width="2.5" stroke-dasharray="6 4"/>
-<circle cx="80.0" cy="335.5" r="3" fill="#0969da"/>
-<circle cx="154.3" cy="335.1" r="3" fill="#0969da"/>
-<circle cx="228.6" cy="326.9" r="3" fill="#0969da"/>
-<circle cx="302.9" cy="319.2" r="3" fill="#0969da"/>
-<circle cx="377.1" cy="317.1" r="3" fill="#0969da"/>
-<circle cx="451.4" cy="308.3" r="3" fill="#0969da"/>
-<circle cx="525.7" cy="309.5" r="3" fill="#0969da"/>
-<circle cx="600.0" cy="304.8" r="3" fill="#0969da"/>
-<text x="610" y="310" class="ts" text-anchor="start">EPYC lookup</text>
-<polyline points="80.0,344.0 154.3,343.3 228.6,340.4 302.9,335.5 377.1,333.8 451.4,335.7 525.7,336.0 600.0,335.8" fill="none" stroke="#1a7f37" stroke-width="2.5" stroke-dasharray="6 4"/>
-<circle cx="80.0" cy="344.0" r="3" fill="#1a7f37"/>
-<circle cx="154.3" cy="343.3" r="3" fill="#1a7f37"/>
-<circle cx="228.6" cy="340.4" r="3" fill="#1a7f37"/>
-<circle cx="302.9" cy="335.5" r="3" fill="#1a7f37"/>
-<circle cx="377.1" cy="333.8" r="3" fill="#1a7f37"/>
-<circle cx="451.4" cy="335.7" r="3" fill="#1a7f37"/>
-<circle cx="525.7" cy="336.0" r="3" fill="#1a7f37"/>
-<circle cx="600.0" cy="335.8" r="3" fill="#1a7f37"/>
-<text x="610" y="341" class="ts" text-anchor="start">EPYC Frozen lookup</text>
+<polyline points="80.0,339.9 154.3,334.7 228.6,330.1 302.9,317.8 377.1,317.0 451.4,317.7 525.7,317.9 600.0,316.9" fill="none" stroke="#1a7f37" stroke-width="2.5"/>
+<circle cx="80.0" cy="339.9" r="3" fill="#1a7f37"/>
+<circle cx="154.3" cy="334.7" r="3" fill="#1a7f37"/>
+<circle cx="228.6" cy="330.1" r="3" fill="#1a7f37"/>
+<circle cx="302.9" cy="317.8" r="3" fill="#1a7f37"/>
+<circle cx="377.1" cy="317.0" r="3" fill="#1a7f37"/>
+<circle cx="451.4" cy="317.7" r="3" fill="#1a7f37"/>
+<circle cx="525.7" cy="317.9" r="3" fill="#1a7f37"/>
+<circle cx="600.0" cy="316.9" r="3" fill="#1a7f37"/>
+<text x="610" y="321" class="ts" text-anchor="start">EPYC Frozen chase</text>
+<polyline points="80.0,336.4 154.3,335.7 228.6,327.4 302.9,321.1 377.1,317.9 451.4,310.1 525.7,300.2 600.0,304.2" fill="none" stroke="#0969da" stroke-width="2.5" stroke-dasharray="6 4"/>
+<circle cx="80.0" cy="336.4" r="3" fill="#0969da"/>
+<circle cx="154.3" cy="335.7" r="3" fill="#0969da"/>
+<circle cx="228.6" cy="327.4" r="3" fill="#0969da"/>
+<circle cx="302.9" cy="321.1" r="3" fill="#0969da"/>
+<circle cx="377.1" cy="317.9" r="3" fill="#0969da"/>
+<circle cx="451.4" cy="310.1" r="3" fill="#0969da"/>
+<circle cx="525.7" cy="300.2" r="3" fill="#0969da"/>
+<circle cx="600.0" cy="304.2" r="3" fill="#0969da"/>
+<text x="610" y="306" class="ts" text-anchor="start">EPYC lookup</text>
+<polyline points="80.0,352.0 154.3,351.0 228.6,349.5 302.9,344.5 377.1,342.4 451.4,345.0 525.7,345.4 600.0,345.4" fill="none" stroke="#1a7f37" stroke-width="2.5" stroke-dasharray="6 4"/>
+<circle cx="80.0" cy="352.0" r="3" fill="#1a7f37"/>
+<circle cx="154.3" cy="351.0" r="3" fill="#1a7f37"/>
+<circle cx="228.6" cy="349.5" r="3" fill="#1a7f37"/>
+<circle cx="302.9" cy="344.5" r="3" fill="#1a7f37"/>
+<circle cx="377.1" cy="342.4" r="3" fill="#1a7f37"/>
+<circle cx="451.4" cy="345.0" r="3" fill="#1a7f37"/>
+<circle cx="525.7" cy="345.4" r="3" fill="#1a7f37"/>
+<circle cx="600.0" cy="345.4" r="3" fill="#1a7f37"/>
+<text x="610" y="349" class="ts" text-anchor="start">EPYC Frozen lookup</text>
 <text x="318.8571428571429" y="124.91666666666669" class="ts" text-anchor="start">Ryzen: the table (31 MB) no longer</text>
 <text x="318.8571428571429" y="139.91666666666669" class="ts" text-anchor="start">fits its L3 (4 MB): DRAM</text>
 <text x="347.14285714285717" y="166" class="ts" text-anchor="start">EPYC: no DRAM step</text>

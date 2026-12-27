@@ -44,11 +44,10 @@
     <path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/>
   </marker>
 </defs>
-<text x="20" y="24" class="tb" text-anchor="start">A ref: kind and index in one uint32, the same for children, direct pointing and the match above.</text>
+<text x="20" y="24" class="tb" text-anchor="start">A ref: kind and index in one uint32, the same for children and for direct pointing.</text>
 <text x="20" y="62" class="tm" text-anchor="start">children[i]</text>
 <text x="20" y="80" class="tm" text-anchor="start">dir[key]</text>
 <text x="20" y="98" class="tm" text-anchor="start">fallback[key]</text>
-<text x="20" y="116" class="tm" text-anchor="start">above</text>
 <rect x="160" y="50" width="26" height="32" rx="0" class="bxw"/>
 <text x="173" y="71" class="tm" text-anchor="middle">k</text>
 <rect x="186" y="50" width="26" height="32" rx="0" class="bxw"/>
@@ -63,7 +62,7 @@
 <text x="360" y="124" class="ts" text-anchor="start">no match, never a child</text>
 <text x="160" y="144" class="tm" text-anchor="start">001₂</text>
 <text x="220" y="144" class="tmh" text-anchor="start">kindValue</text>
-<text x="360" y="144" class="ts" text-anchor="start">index into values: the match</text>
+<text x="360" y="144" class="ts" text-anchor="start">index into values: the longest match, never a child</text>
 <text x="160" y="164" class="tm" text-anchor="start">010₂</text>
 <text x="220" y="164" class="tm" text-anchor="start">kindNode</text>
 <text x="360" y="164" class="ts" text-anchor="start">index into nodes: continue there</text>

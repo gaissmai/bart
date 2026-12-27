@@ -158,7 +158,7 @@ const frozenDirMin = 1024
 // Frozen is an immutable copy of a Table for fast lookups, made by
 // [Table.Freeze]. On a full Internet table a lookup of an address with a
 // match is about 60% faster for IPv4 and 40% for IPv6 than on the table,
-// in the caches; over the whole table it is about three times as fast. With
+// in the caches; over the whole IPv4 table it is four times as fast. With
 // pointers as values the frozen table needs less than half the memory for IPv4
 // and 60% for IPv6. For a Lite see [LiteFrozen].
 //
@@ -175,7 +175,7 @@ const frozenDirMin = 1024
 // much more often than they change, e.g. a forwarding table: keep the Table
 // for updates, freeze a snapshot and publish it, e.g. with atomic.Pointer;
 // the readers use the frozen table without locks while the next one is
-// made. Freezing the full IPv4 Internet table takes about 50 ms with
+// made. Freezing the full IPv4 Internet table takes about 60 ms with
 // pointer values: freeze after a batch of updates, not after each one.
 //
 //	var fib atomic.Pointer[bart.Frozen[*Route]]
@@ -309,7 +309,7 @@ const noNode = ^uint32(0)
 
 // idx converts a length or count of the arrays to an index. Every index
 // must fit into the 29 bits of a ref: with more than 2^29 elements in an
-// array, about 56 GiB of nodes, freezing panics instead of corrupting the
+// array, about 48 GiB of nodes, freezing panics instead of corrupting the
 // indices. All int -> uint32 conversions of Freeze go through here.
 func idx(n int) uint32 {
 	if n < 0 || n > idxMask {

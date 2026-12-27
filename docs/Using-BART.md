@@ -72,16 +72,16 @@ the same speed, with an API without values.
 
 `Freeze` turns a `Table` into a `Frozen` and a `Lite` into a `LiteFrozen`:
 an immutable copy that answers only `Lookup` and `Contains` (`LiteFrozen`
-only `Contains`). A frozen `Table` takes about half the memory and is about
-30% faster for IPv4 lookups with a match in the caches, twice as fast over
-the whole table. A frozen `Lite` keeps only what `Contains` needs: for the
+only `Contains`). A frozen `Table` takes less than half the memory for IPv4 and
+is about 60% faster for lookups with a match in the caches, four times as fast
+over the whole table. A frozen `Lite` keeps only what `Contains` needs: for the
 full IPv4 table about a twentieth of the memory, and little more than a
 quarter of the time for a match. Freezing is optional, a `Table` or `Lite`
 does everything on its own; a frozen copy pays off for large tables that
 are read far more often than they change. Then think of the `Table` as the
 RIB of a router, complete and updatable, and of the frozen copy as its FIB,
 compiled for lookups and replaced as a whole. Freezing the full IPv4
-table takes about 50 ms with pointer values, 8 ms for a `Lite`.
+table takes about 60 ms with pointer values, 7 ms for a `Lite`.
 How it works is in [11. Frozen Tables](Frozen-Tables.md).
 
 `AggregatePersist` returns a table with fewer prefixes and the same result
@@ -119,9 +119,11 @@ So:
   between a table and its frozen copies. Never change a stored value in
   place; store a new one instead, see [the rules](#rules).
 
-A frozen `Table` stores the values the same way, once per prefix, but with
-less overhead for the nodes: 14 instead of 29 bytes per IPv4
-prefix with `*Route`. A frozen `Lite` takes 1 byte instead of 19.
+A frozen `Table` stores a value for each range of addresses with the same
+longest match, not for each prefix: in the full Internet table 12% more values
+for IPv4 and 34% for IPv6, but with much less overhead, 12 instead of 29 bytes
+per IPv4 prefix with `*Route`. So for a frozen copy a large struct is better
+stored as a pointer. A frozen `Lite` takes 1 byte instead of 19.
 
 ## Which method answers which question
 
@@ -308,7 +310,7 @@ func (d *daemon) apply(updates []update) {
 ```
 
 The price: readers see the changes only with the next frozen copy, and
-every `Freeze` builds the whole copy, about 50 ms for the full Internet
+every `Freeze` builds the whole copy, about 60 ms for the full IPv4
 table. That is nothing after a batch, but too much after every single
 route change in a busy BGP session: collect the changes and freeze at most
 a few times per second. With `d.rib.AggregatePersist().Freeze()` the
@@ -353,13 +355,13 @@ From the measurements in this guide, for the full Tier-1 tables:
 |---|---:|---:|
 | prefixes | 1,079,475 | 263,049 |
 | memory, `Lite` / `Table[*T]` | 20 / 29 MiB | 10 / 12 MiB |
-| memory, frozen: `LiteFrozen` / `Frozen[*T]` | 1.1 / 14 MiB | 1.9 / 8 MiB |
-| `Contains`, warm, `Lite` / `LiteFrozen` | 15 / 4 ns | 28 / 18 ns |
-| `Lookup`, warm, `Table` / `Frozen` | 18 / 12 ns | 38 / 27 ns |
-| `Lookup`, random addresses over the whole table, `Table` / `Frozen` | about 39 / 19 ns | |
+| memory, frozen: `LiteFrozen` / `Frozen[*T]` | 1.1 / 12 MiB | 1.9 / 7 MiB |
+| `Contains`, warm, `Lite` / `LiteFrozen` | 15 / 4 ns | 27 / 18 ns |
+| `Lookup`, warm, `Table` / `Frozen` | 18 / 7 ns | 37 / 21 ns |
+| `Lookup`, random addresses over the whole table, `Table` / `Frozen` | about 45 / 11 ns | |
 | one persistent update | 5.0 µs | 3.0 µs |
 | 1,000 neighboring updates in one transaction | 58 µs | 114 µs |
-| `Freeze` of the whole table, `Lite` / `Table[*T]` | 8 / 50 ms | 6 / 21 ms |
+| `Freeze` of the whole table, `Lite` / `Table[*T]` | 7 / 59 ms | 6 / 21 ms |
 
 The times are from an AMD EPYC 9275F, see [Home](index.md) and
 [12. Performance Engineering in Go](Performance-Engineering-in-Go.md#what-the-numbers-mean-caches)
@@ -380,8 +382,8 @@ nanoseconds. On one core of the EPYC that gives, roughly, for `Lookup` on
 
 | lookups per second, one core | IPv4 | IPv6 |
 |---|---:|---:|
-| warm, `Table` / `Frozen` | 55–125 / 85–135 million | 27–38 / 37–39 million |
-| random addresses over the whole table, `Table` / `Frozen` | about 26 / 54 million | not measured |
+| warm, `Table` / `Frozen` | 55–125 / 145–160 million | 27–39 / 47 million |
+| random addresses over the whole table, `Table` / `Frozen` | about 22 / 88 million | not measured |
 
 For comparison, 10 Gbit/s Ethernet with the smallest packets is 14.9
 million packets per second. These numbers are for the lookup alone, in a
