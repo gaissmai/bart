@@ -173,9 +173,9 @@ func TestFrozenIdx(t *testing.T) {
 	}
 
 	// kind and index of a ref do not overlap
-	for kind := uint32(kindMiss); kind <= kindSkip; kind++ {
-		if r := newRef(kind, idxMask); r.kind() != kind || r.idx() != idxMask {
-			t.Errorf("newRef(%d, idxMask): kind %d, index %d", kind, r.kind(), r.idx())
+	for k := kindMiss; k <= kindSkip; k++ {
+		if r := newRef(k, idxMask); r.kind() != k || r.idx() != idxMask {
+			t.Errorf("newRef(%d, idxMask): kind %d, index %d", k, r.kind(), r.idx())
 		}
 	}
 }
@@ -219,7 +219,7 @@ func TestFrozenAbove(t *testing.T) {
 		}
 		for _, root := range []uint32{f.root4, f.root6} {
 			if root != noNode {
-				walk(root, kindMiss)
+				walk(root, noMatch)
 			}
 		}
 		if seen != len(f.nodes) {

@@ -281,28 +281,34 @@ type frozenSkip struct {
 
 // ref says what comes next in a lookup: the kind in the top 3 bits and the
 // index into nodes, values, leaves or skips in the low 29 bits, see idx.
-// children, dir, fallback and the match above a node are refs. The zero ref is
-// a miss, so a fresh dir means no match anywhere; it is never a child, an
-// empty slot has none.
+// children, dir, fallback and the match above a node are refs.
 type ref uint32
 
-// The kinds of a ref.
-const (
-	kindMiss  = 0 // no match
-	kindValue = 1 // the match: the value with this index
-	kindNode  = 2 // continue at this node
-	kindLeaf  = 3 // check this leaf
-	kindSkip  = 4 // check this jump and continue at its target
+// kind says what the index of a ref points into.
+type kind uint8
 
+const (
+	kindMiss  kind = iota // no match, without an index
+	kindValue             // the match: the value with this index
+	kindNode              // continue at this node
+	kindLeaf              // check this leaf
+	kindSkip              // check this jump and continue at its target
+)
+
+const (
 	kindShift = 29
 	idxMask   = 1<<kindShift - 1
 )
 
-// newRef returns the ref of this kind with index i, which idx has checked.
-func newRef(kind, i uint32) ref { return ref(kind<<kindShift | i) }
+// noMatch is the zero ref, of kindMiss: a fresh dir means no match anywhere.
+// It is never a child, an empty slot has none.
+const noMatch ref = 0
 
-func (r ref) kind() uint32 { return uint32(r >> kindShift) }
-func (r ref) idx() uint32  { return uint32(r & idxMask) }
+// newRef returns the ref of kind k with index i, which idx has checked.
+func newRef(k kind, i uint32) ref { return ref(k)<<kindShift | ref(i) }
+
+func (r ref) kind() kind  { return kind(r >> kindShift) }
+func (r ref) idx() uint32 { return uint32(r & idxMask) }
 
 // noNode is the root of an empty IP version.
 const noNode = ^uint32(0)
@@ -358,13 +364,13 @@ func (t *Table[T]) Freeze() *Frozen[T] {
 // the tests freeze the same table with and without direct pointing.
 func (t *Table[T]) freeze(f *Frozen[T], dirMin int) {
 	if t.root4 != nil {
-		f.root4 = f.freezeNode(t.root4, kindMiss)
+		f.root4 = f.freezeNode(t.root4, noMatch)
 		if t.size4 >= dirMin {
 			f.dir4, f.fallback4 = f.directPointing(f.root4)
 		}
 	}
 	if t.root6 != nil {
-		f.root6 = f.freezeNode(t.root6, kindMiss)
+		f.root6 = f.freezeNode(t.root6, noMatch)
 		if t.size6 >= dirMin {
 			f.dir6, f.fallback6 = f.directPointing(f.root6)
 		}
@@ -425,7 +431,7 @@ func (f *Frozen[T]) freezeNode(n *nodes.Node[T], above ref) uint32 {
 		// the longest match above a node below this slot: a prefix of n
 		// covering the octet is longer than any match above n
 		below := above
-		if match := nd.lpm(octet); match != kindMiss {
+		if match := nd.lpm(octet); match != noMatch {
 			below = match
 		}
 
@@ -478,7 +484,7 @@ func (f *Frozen[T]) child(n uint32, octet uint8) (ref, bool) {
 func (nd *frozenNode) lpm(octet uint8) ref {
 	top, hit := nd.prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)])
 	if !hit {
-		return kindMiss
+		return noMatch
 	}
 	return newRef(kindValue, nd.at(top))
 }
@@ -542,7 +548,7 @@ func (f *Frozen[T]) directPointing(root uint32) (dir, fallback []ref) {
 				// prefixes are longer than those of the root
 				n1 := child0.idx()
 				best1 := f.nodes[n1].lpm(uint8(o1))
-				if best1 == kindMiss {
+				if best1 == noMatch {
 					best1 = best0
 				}
 				if child1, ok1 := f.child(n1, uint8(o1)); ok1 {
@@ -688,11 +694,11 @@ func (f *Frozen[T]) Contains(ip netip.Addr) bool {
 			n, d = start.idx(), 2
 		case kindLeaf:
 			lf := &f.leaves[start.idx()]
-			return fallback[key] != kindMiss || nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits)
+			return fallback[key] != noMatch || nodes.CoversBits(nodes.OctetsToU128(octets), lf.base, lf.bits)
 		default: // kindSkip
 			sk := &f.skips[start.idx()]
 			if !nodes.CoversBase(nodes.OctetsToU128(octets), sk.base, sk.depth) {
-				return fallback[key] != kindMiss
+				return fallback[key] != noMatch
 			}
 			n, d = sk.node, sk.depth
 		}
@@ -737,13 +743,13 @@ LOOP:
 	// A match above n, or a prefix of n covering the octet: LookupTbl holds
 	// all prefixes covering it, any overlap is a match.
 	nd := &nds[n]
-	return nd.above != kindMiss || nd.npfx != 0 && nd.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
+	return nd.above != noMatch || nd.npfx != 0 && nd.prefixes.Overlaps(&lpm.LookupTbl[art.OctetToIdx(octets[d])])
 }
 
 // value returns the value of a fallback or of the match above a node, which
 // are kindValue or kindMiss.
 func (f *Frozen[T]) value(r ref) (val T, ok bool) {
-	if r == kindMiss {
+	if r == noMatch {
 		return val, false
 	}
 	return f.values[r.idx()], true

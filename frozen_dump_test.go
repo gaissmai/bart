@@ -105,7 +105,7 @@ func (f *Frozen[T]) dumpString() string {
 // aboveNote is "  above v#i" for node n with a match above it, see
 // frozenNode, else empty.
 func (f *Frozen[T]) aboveNote(n uint32) string {
-	if a := f.nodes[n].above; a != kindMiss {
+	if a := f.nodes[n].above; a != noMatch {
 		return fmt.Sprintf("  above v#%d", a.idx())
 	}
 	return ""
@@ -283,7 +283,7 @@ func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir, fb []ref, runs bool) {
 	withFallback := 0
 	for key, r := range dir {
 		count[r.kind()]++
-		if fb[key] != kindMiss {
+		if fb[key] != noMatch {
 			withFallback++
 		}
 	}
@@ -321,7 +321,7 @@ func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir, fb []ref, runs bool) {
 		default:
 			what = fmt.Sprintf("skip s#%d", i)
 		}
-		if fb[start] != kindMiss {
+		if fb[start] != noMatch {
 			what += fmt.Sprintf("  fallback v#%d", fb[start].idx())
 		}
 		if end > start {
