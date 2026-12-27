@@ -64,18 +64,19 @@ There are five arrays for the trie; direct pointing adds two more, see
 
 | array | element | what it holds |
 |---|---|---|
-| `nodes` | 112 bytes per node | the slot and prefix bitsets, where the slots and the prefix values are, the number of prefixes, the match above the node |
-| `entries` | `uint32` per slot | the slot entries of all nodes, see below |
+| `nodes` | 112 bytes per node | the bitsets of the children and prefixes, where the children and the prefix values are, the number of prefixes, the match above the node |
+| `children` | `uint32` per child | the children of all nodes, one per occupied slot |
 | `values` | `T` | the values of all prefixes and fringes |
 | `leaves` | prefix and `T` | the leaves |
 | `skips` | 32 bytes | the jumps of path compression: base, depth, target node |
 
 A node is not a struct somewhere on the heap, it is an index `n` into
-`nodes`. Its fields are those of a `Table` node, with indices instead of
-slices: the slot bitset `slots`, for each of its 4 words the index
-`slotIdx` of the first slot entry in `entries`, the prefix bitset with
-the same kind of index `pfxIdx` into `values`, the number of prefixes,
-and the match above the node. How the indices find a slot follows in
+`nodes`. Its fields are those of a `Table` node, with offsets instead of
+slices: the bitset `hasChild` with a bit per occupied slot, for each of its
+4 words `childOffset`, where its children begin in `children`, the prefix
+bitset with the same kind of offset `valueOffset` into `values`, the number
+of prefixes, and the match above the node. How the offsets find a slot
+follows in
 [A slot in three steps](#a-slot-in-three-steps), how the fields are
 arranged in memory in [The node in memory](#the-node-in-memory).
 
@@ -102,61 +103,60 @@ the position in the dense `items` slice
 ([chapter 5](Popcount-Compression.md)). A rank cache stores for each of the 4
 bitset words the number of bits in the words below.
 
-The frozen node goes one step further. All slot entries of a node are a
-contiguous run in the one big `entries` array, so the node does not need
-a slice of its own: it stores for each bitset word the **absolute index**
-in `entries` of its first element, `slotIdx[w]`. The rank cache and the
-start of the run are added up once, when the table is frozen. The index
-of slot `i` is then
+The frozen node goes one step further. All children of a node are a
+contiguous run in the one big `children` array, so the node does not need
+a slice of its own: it stores for each bitset word the **absolute offset**
+in `children` where the children of this word begin, `childOffset[w]`. The
+rank cache and the start of the run are added up once, when the table is
+frozen. The index of the child in slot `i` is then
 
 ```
-slotIdx[i >> 6] + popcount(slots[i >> 6] & (1 << (i & 63) - 1))
+childOffset[i >> 6] + popcount(hasChild[i >> 6] & (1 << (i & 63) - 1))
 ```
 
 one load of a bitset word, one popcount, one add.
 
 An example. A node uses the slots 3, 70, 71 and 200, and its run in
-`entries` starts at index 100:
+`children` starts at index 100:
 
-| word `w` | slots in the word | bits set | `slotIdx[w]` |
+| word `w` | slots in the word | bits set | `childOffset[w]` |
 |---|---|---|---|
 | 0 (slots 0..63) | 3 | 1 | 100 |
 | 1 (slots 64..127) | 70, 71 | 2 | 101 |
 | 2 (slots 128..191) | none | 0 | 103 |
 | 3 (slots 192..255) | 200 | 1 | 103 |
 
-Where is slot 71? In word 1, below bit 7, only slot 70 is set, so slot
-71 is `entries[101 + 1]` = `entries[102]`:
+Where is the child in slot 71? In word 1, below bit 7, only slot 70 is set,
+so it is `children[101 + 1]` = `children[102]`:
 
 ![Finding slot 71 of a frozen node in three steps](images/frozen-slot.svg)
 
-The prefixes work the same way, with the prefix bitset and `pfxIdx[w]`
+The prefixes work the same way, with the prefix bitset and `valueOffset[w]`
 pointing into `values`.
 
 The dump can also print the arrays as they are, node by node: the
-bitsets and indices, then each prefix with the index of its value and
-each slot with the index of its entry, `e#`.
+bitsets and offsets, then each prefix with the index of its value and
+each slot with the index of its child, `c#`.
 
 ![The arrays of the frozen example table, node by node](images/frozen-dump-arrays.svg)
 
-Node n#1 has its slots 1, 5 and 20 all in word 0, its run in `entries`
-starts at `slotIdx[0]` = 1: e#1, e#2, e#3. Node n#2 shows the prefixes
-with two words: prefix 1 (10.1.0.0/16) is in word 0, `pfxIdx[0]` = 1, so
-its value is v#1; prefix 129 (10.1.2.0/23) is in word 2, `pfxIdx[2]` = 2,
-no bit below it in that word, so its value is v#2.
+Node n#1 has its slots 1, 5 and 20 all in word 0, its run in `children`
+starts at `childOffset[0]` = 1: c#1, c#2, c#3. Node n#2 shows the prefixes
+with two words: prefix 1 (10.1.0.0/16) is in word 0, `valueOffset[0]` = 1,
+so its value is v#1; prefix 129 (10.1.2.0/23) is in word 2,
+`valueOffset[2]` = 2, no bit below it in that word, so its value is v#2.
 
 ## The node in memory
 
 A level of the descent needs exactly two fields of the node: the word
-`slots[w]` of the slot bitset, with `w = i >> 6`, and its `slotIdx[w]`.
-Stored field by field, they are far apart: `slots` fills the first
-32 bytes, the indices follow, and `slots[1]`, `slotIdx[1]` and
-`pfxIdx[1]` lie between byte 8 and byte 56, depending on where the node
-starts in two cache lines.
+`hasChild[w]`, with `w = i >> 6`, and its `childOffset[w]`. Stored field by
+field, they are far apart: `hasChild` fills the first 32 bytes, the offsets
+follow, and `hasChild[1]`, `childOffset[1]` and `valueOffset[1]` lie between
+byte 8 and byte 56, depending on where the node starts in two cache lines.
 
 So the node is stored word by word. The values of one word form a
-**group** of 16 bytes: `slots[w]`, `slotIdx[w]` and `pfxIdx[w]`, the
-index of the same word of the prefix bitset, which fills the group. The
+**group** of 16 bytes: `hasChild[w]`, `childOffset[w]` and `valueOffset[w]`,
+the offset for the same word of the prefix bitset, which fills the group. The
 four groups fill the first 64 bytes; the prefix bitset, the match above
 and the number of prefixes follow, they are read only in the node where
 a lookup ends. A node is 104 bytes of data padded to 112, a multiple of
@@ -177,22 +177,23 @@ same memory. Padded to 128 bytes, the offset of a node would be a shift
 instead of a multiplication by 112, but a table that just fit into the
 L3 no longer did: 37% slower at 524k prefixes.
 
-## The slot entry
+## Kind and index
 
 A slot of a `Table` node is an interface value, and the lookup asks for
-its type. In a frozen table a slot entry is a `uint32`: the **kind** in
-the top 2 bits and an **index** in the other 30, of which at most 29 are
-used, so that the same index fits into a direct pointing entry, see
-[Freezing](#freezing).
+its type. In a frozen table a child is a `ref`, a `uint32` of its own type:
+the **kind** in the top 3 bits and an **index** in the other 29. It says what
+comes next in the lookup, and [direct pointing](#direct-pointing) uses it
+too.
 
-![The bit layout of a slot entry and of a direct pointing entry](images/frozen-entry.svg)
+![The bit layout of a ref, a kind and an index](images/frozen-ref.svg)
 
 | kind | the index points into | the lookup |
 |---|---|---|
-| node | `nodes` | continues at that node, one level deeper |
-| fringe | `values` | is done, the fringe is the match |
-| leaf | `leaves` | checks the prefix of the leaf against the address |
-| skip | `skips` | checks the base of the jump and continues at its target |
+| `kindMiss` | | is done, no match; only in direct pointing |
+| `kindValue` | `values` | is done, this is the match; as a child a fringe |
+| `kindNode` | `nodes` | continues at that node |
+| `kindLeaf` | `leaves` | checks the prefix of the leaf against the address |
+| `kindSkip` | `skips` | checks the base of the jump and continues at its target |
 
 A fringe in a `Table` is a heap object that holds only a value. Frozen, it
 is just the index of its value in `values`: a fringe match is one load,
@@ -239,10 +240,10 @@ once, for all 65,536 combinations of the first two octets, and stores the
 result in two arrays:
 
 - `dir[key]`, with `key = octet0 · 256 + octet1`: how the walk through
-  depth 0 and 1 ends. An entry has the kind in its top 3 bits: no match at
-  all (`dirMiss`), a final value (`dirValue`), the node at depth 2 to
-  continue with (`dirNode`), or a leaf or jump that has to be checked
-  against the whole address first (`dirLeaf`, `dirSkip`).
+  depth 0 and 1 ends. An entry is a `ref`, like a child: no match at all
+  (`kindMiss`), a final value (`kindValue`), the node at depth 2 to continue
+  with (`kindNode`), or a leaf or jump that has to be checked against the
+  whole address first (`kindLeaf`, `kindSkip`).
 - `fallback[key]`: the longest match among the prefixes of the root and of
   the node at depth 1, as index into `values` plus one, 0 for none. It is
   the answer when a leaf or jump in `dir` does not match the address. A
@@ -260,13 +261,13 @@ To compute an entry, `directPointing` does exactly what a lookup would do:
 2. A node in the root slot: in that node, slot `octet1`, and its prefixes
    are longer than those of the root, so its longest match covering
    `octet1` replaces the root match as the fallback. Then the same cases
-   for its slot; a node there becomes `dirNode`, a jump `dirSkip`.
+   for its slot: a child there, also a node or a jump, is the entry as it is.
 3. A jump in the root slot is the subtle case. It leads past depth 1
    without a node. Only the keys whose `octet1` equals the second octet of
    the base of the jump can be below its target; for all others the walk
    ends with the root match. A jump to a node at depth 2 needs no check
-   at all, the key already fixes both octets of its base, so it becomes a
-   plain `dirNode`.
+   at all, the key already fixes both octets of its base, so the entry is
+   its target, a `kindNode`.
 
 The two arrays cost 512 KiB per IP version. For a table of ten prefixes
 that would be absurd, and a small trie is shallow and in the cache anyway.
@@ -290,11 +291,11 @@ the 65,536 IPv4 keys are:
 
 | entry | keys | |
 |---|---|---|
-| `dirValue` | 24,326 | done with one array access |
-| `dirNode` | 25,440 | continue at depth 2 |
-| `dirLeaf` | 1,256 | check one leaf |
-| `dirSkip` | 0 | |
-| `dirMiss` | 14,514 | no route at all |
+| `kindValue` | 24,326 | done with one array access |
+| `kindNode` | 25,440 | continue at depth 2 |
+| `kindLeaf` | 1,256 | check one leaf |
+| `kindSkip` | 0 | |
+| `kindMiss` | 14,514 | no route at all |
 
 and 8,317 keys have a fallback. These are keys, not lookups: how many
 lookups end where depends on the addresses looked up. For its 263,000
@@ -311,15 +312,15 @@ matching leaf. Unlike `Table.Lookup` it keeps nothing on the way down,
 neither a node with a match nor a bit to test. With direct pointing it
 starts at depth 2, or at the target of a jump.
 
-1. `key` from the first two octets, `e = dir[key]`.
-2. `dirMiss`: no match. `dirValue`: the value, done. `dirLeaf`: if the
-   leaf matches, its value, else `fallback[key]`. `dirSkip`: if the
+1. `key` from the first two octets, `start = dir[key]`.
+2. `kindMiss`: no match. `kindValue`: the value, done. `kindLeaf`: if the
+   leaf matches, its value, else `fallback[key]`. `kindSkip`: if the
    address is below the jump, continue at its target, else
-   `fallback[key]`. `dirNode`: continue at that node, depth 2.
-3. The descent: in node `n`, the slot of the octet of this depth, in three
-   steps as above. A node: one level deeper. A fringe: done. A leaf: check
-   it; if it does not match, stop. A jump: check it and continue at its
-   target, or stop. An empty slot: stop.
+   `fallback[key]`. `kindNode`: continue at that node, depth 2.
+3. The descent: in node `n`, the child in the slot of the octet of this
+   depth, in three steps as above. A node: one level deeper. A fringe: done.
+   A leaf: check it; if it does not match, stop. A jump: check it and
+   continue at its target, or stop. No child: stop.
 4. The descent stops in a node `n`. Its prefixes are the longest left: if
    it has any (`npfx`), intersect its prefix bitset with the
    ancestors of the octet, as in [chapter 4](The-Bitset-Trick.md); the
@@ -401,17 +402,17 @@ question than *which match is the longest*: for most octets of a node,
 `Freeze` can answer it in advance. So the node of a `LiteFrozen` does not
 store its prefixes, it stores the answers, two bits per octet:
 
-| `yes` | `inner` | every address below this octet |
+| `contained` | `hasChild` | every address below this octet |
 |---|---|---|
 | 1 | 0 | is contained: a prefix of the node covers it, or the slot holds a fringe |
 | 0 | 0 | is not contained |
 | 0 | 1 | is not decided yet: go on at the node, leaf or jump below |
 
 The lookup starts with direct pointing as above and descends as long as the
-`inner` bit is set. Then the `yes` bit is the answer. The full IPv4 table has
-no routes longer than /24, there one node is enough, at depth 2, and in it
-one word with a bit test, instead of an entry to load, its kind to look at
-and maybe prefixes to intersect.
+`hasChild` bit is set. Then the `contained` bit is the answer. The full IPv4
+table has no routes longer than /24, there one node is enough, at depth 2,
+and in it one word with a bit test, instead of a child to load, its kind to
+look at and maybe prefixes to intersect.
 
 For 84% of the 65,536 IPv4 keys not even this node is needed, two octets
 decide. But to return early was slower than to read a node: about a third
@@ -428,18 +429,19 @@ hardly any address with a match or near a route. So it is predicted well,
 and saves the node.
 
 The two bits of an octet lie in one group of 16 bytes, word by word as in
-[The node in memory](#the-node-in-memory), then come four indices into
-`entries`, for the `inner` slots only. That is a node of 80 instead of 112
-bytes, and prefixes, match above, `values` and `fallback` are gone.
+[The node in memory](#the-node-in-memory), then comes `childOffset` for the
+four words, and `children` holds only the undecided ones. That is a node of
+80 instead of 112 bytes, and prefixes, match above, `values` and `fallback`
+are gone.
 
 What saves most of the memory is what is not stored at all:
 
-- **Below a `yes` there is nothing.** What a shorter prefix covers cannot
+- **Below a `contained` there is nothing.** What a shorter prefix covers cannot
   change the answer. In the example table that is everything: 10.0.0.0/8
   covers the other six prefixes, frozen it is a single node with a single
   bit, for the octet 10.
-- **A node with 256 times `yes` is not a node**, but one `yes` in the node
-  above. 10.0.0.0/9 and 10.128.0.0/9 are frozen like 10.0.0.0/8.
+- **A node with 256 times `contained` is not a node**, but one `contained` in
+  the node above. 10.0.0.0/9 and 10.128.0.0/9 are frozen like 10.0.0.0/8.
 
 This is what `AggregatePersist` does for a `Lite`, except that a node may
 remain where a leaf or a jump would do. So aggregating before `Lite.Freeze`
@@ -455,13 +457,13 @@ find the value of the longest match, so it keeps every prefix.
 
 1. The index of the node first, `self = len(nodes)`, and an empty node is
    appended. The nodes below get the following indices.
-2. The prefixes: the bitset unchanged, `pfxIdx` counted from the current
+2. The prefixes: the bitset unchanged, `valueOffset` counted from the current
    end of `values`, then the prefix values are appended, in bitset order.
-3. The slots: the whole run of the node is reserved in `entries` before
+3. The children: the whole run of the node is reserved in `children` before
    the recursion, so that it stays contiguous; the nodes below append
-   their own runs behind it. Then each slot is filled: a node recursively,
-   a fringe as the index of its value, a leaf as an entry in `leaves`, a
-   jump as an entry in `skips` after its target node is frozen
+   their own runs behind it. Then each child is filled in: a node recursively,
+   a fringe as the index of its value, a leaf as an element of `leaves`, a
+   jump as an element of `skips` after its target node is frozen
    recursively. A node below the slot, directly or behind a
    jump, gets its match above: the longest prefix of this node covering
    the octet of the slot, else the match above this node.
@@ -469,7 +471,7 @@ find the value of the longest match, so it keeps every prefix.
    index, because the recursion may have reallocated the array.
 
 The arrays of the example show that order. Node n#1 reserves its run
-e#1 to e#3 before n#2 is frozen, so the run of n#2 comes behind it, e#4.
+c#1 to c#3 before n#2 is frozen, so the run of n#2 comes behind it, c#4.
 The values follow the same walk: v#0 for the prefix of n#1, v#1 and v#2
 for the prefixes of n#2, v#3 for its fringe, then v#4 and v#5 for n#3.
 
@@ -478,7 +480,7 @@ arrays are copied to their exact length: `append` leaves spare capacity,
 up to a quarter for large arrays, and a frozen table never grows.
 
 Two details guard the encoding. Every index must fit into the 29 bits of
-a direct pointing entry; `idx` converts every length and checks it, and
+a `ref`; `idx` converts every length and checks it, and
 `run` checks the last index of a run too, not only the first. A table
 with more than 2²⁹ elements in one array, about 56 GiB of nodes, makes
 `Freeze` panic instead of writing an index into the kind bits.
@@ -579,7 +581,7 @@ My first guess was that the pointers cost the time, every slot of a
 heap. A prototype with flat arrays and indices was 3% faster and needed a
 third of the memory: the change of level stayed, now through an index.
 The second prototype removed level changes with direct pointing, about
-30% for IPv4. The third gave each slot entry a covered bit, so a lookup
+30% for IPv4. The third gave each child a covered bit, so a lookup
 knew on the way down which nodes hold a match; `Table` has since taken
 the idea over as a bitset of covered octets per node
 ([chapter 5](Popcount-Compression.md#the-node)).

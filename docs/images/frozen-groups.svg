@@ -48,9 +48,9 @@
 </defs>
 <text x="20" y="24" class="tb" text-anchor="start">A frozen node in memory: ordered by field, and ordered by word as stored.</text>
 <text x="20" y="56" class="t" text-anchor="start">by field: word 1 is spread over 48 bytes, in two cache lines if the node starts at an unlucky offset</text>
-<text x="180.0" y="74" class="tm" text-anchor="middle">slots</text>
-<text x="460.0" y="74" class="tm" text-anchor="middle">slotIdx</text>
-<text x="700.0" y="74" class="tm" text-anchor="middle">pfxIdx</text>
+<text x="180.0" y="74" class="tm" text-anchor="middle">hasChild</text>
+<text x="460.0" y="74" class="tm" text-anchor="middle">childOffset</text>
+<text x="700.0" y="74" class="tm" text-anchor="middle">valueOffset</text>
 <rect x="20" y="80" width="80" height="32" rx="2" class="bx"/>
 <text x="60.0" y="101" class="tm" text-anchor="middle">[0]</text>
 <rect x="100" y="80" width="80" height="32" rx="2" class="bxw"/>
@@ -75,17 +75,17 @@
 <text x="730.0" y="101" class="tm" text-anchor="middle">[2]</text>
 <rect x="760" y="80" width="60" height="32" rx="2" class="bx"/>
 <text x="790.0" y="101" class="tm" text-anchor="middle">[3]</text>
-<rect x="270" y="176" width="100" height="32" rx="2" class="bxw"/>
-<text x="320.0" y="197" class="tm" text-anchor="middle">slots[1]</text>
-<rect x="370" y="176" width="90" height="32" rx="2" class="bxw"/>
-<text x="415.0" y="197" class="tm" text-anchor="middle">slotIdx[1]</text>
-<rect x="460" y="176" width="90" height="32" rx="2" class="bxw"/>
-<text x="505.0" y="197" class="tm" text-anchor="middle">pfxIdx[1]</text>
-<text x="258" y="197" class="t" text-anchor="end">group 1</text>
-<text x="562" y="197" class="ts" text-anchor="start">16 bytes, side by side</text>
-<line x1="140" y1="112" x2="320" y2="174" class="ac" marker-end="url(#arr)"/>
-<line x1="430" y1="112" x2="415" y2="174" class="ac" marker-end="url(#arr)"/>
-<line x1="670" y1="112" x2="505" y2="174" class="ac" marker-end="url(#arr)"/>
+<rect x="250" y="176" width="100" height="32" rx="2" class="bxw"/>
+<text x="300.0" y="197" class="tm" text-anchor="middle">hasChild[1]</text>
+<rect x="350" y="176" width="125" height="32" rx="2" class="bxw"/>
+<text x="412.5" y="197" class="tm" text-anchor="middle">childOffset[1]</text>
+<rect x="475" y="176" width="125" height="32" rx="2" class="bxw"/>
+<text x="537.5" y="197" class="tm" text-anchor="middle">valueOffset[1]</text>
+<text x="238" y="197" class="t" text-anchor="end">group 1</text>
+<text x="612" y="197" class="ts" text-anchor="start">16 bytes, side by side</text>
+<line x1="140" y1="112" x2="300" y2="174" class="ac" marker-end="url(#arr)"/>
+<line x1="430" y1="112" x2="412" y2="174" class="ac" marker-end="url(#arr)"/>
+<line x1="670" y1="112" x2="537" y2="174" class="ac" marker-end="url(#arr)"/>
 <text x="820" y="246" class="t" text-anchor="end">by word, as stored in nodes[n]</text>
 <rect x="20" y="274" width="110" height="32" rx="2" class="bx"/>
 <text x="75.0" y="295" class="ts" text-anchor="middle">group 0</text>
@@ -112,10 +112,10 @@
 <text x="680" y="268" class="ts" text-anchor="middle">100</text>
 <text x="750" y="268" class="ts" text-anchor="middle">104</text>
 <text x="820" y="268" class="ts" text-anchor="middle">112</text>
-<line x1="270" y1="208" x2="130" y2="274" class="lnd"/>
-<line x1="550" y1="208" x2="240" y2="274" class="lnd"/>
+<line x1="250" y1="208" x2="130" y2="274" class="lnd"/>
+<line x1="600" y1="208" x2="240" y2="274" class="lnd"/>
 <text x="185" y="324" class="ts" text-anchor="middle">a level reads one group</text>
 <text x="640" y="324" class="ts" text-anchor="middle">read only where a lookup ends</text>
-<text x="20" y="362" class="ts" text-anchor="start">A level needs slots[w] and slotIdx[w] of one word w = i &gt;&gt; 6. Stored by word, the two are side by side, and pfxIdx[w]</text>
+<text x="20" y="362" class="ts" text-anchor="start">A level needs hasChild[w] and childOffset[w] of one word w = i &gt;&gt; 6. Stored by word, the two are side by side, and valueOffset[w]</text>
 <text x="20" y="382" class="ts" text-anchor="start">fills the group to 16 bytes. A node is padded to 112 bytes, a multiple of 16, so a group never crosses a cache line.</text>
 </svg>
