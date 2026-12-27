@@ -130,7 +130,7 @@ Lookup v6 miss    26.19n ± 1%   25.65n ± 4%        ~ (p=0.085 n=10)
 geomean           19.34n        15.78n       -18.36%
 ```
 
-An address without a match rarely gets past the first levels, in the table as in the frozen copy. The frozen copy gains most once the lookups spread over the table, as the traffic of a router does. Over the whole IPv4 table, 1M probes (`go test -run='^$' -bench='^BenchmarkCacheSweep$/^probes=1048576$/' -cpu=1`), ns per lookup:
+An address without a match gains little: it goes about as deep as one with a match, but its walk mostly ends at an empty slot, without loading an item or a value, and that is cheap in the table too. The frozen copy gains most once the lookups spread over the table, as the traffic of a router does. Over the whole IPv4 table, 1M probes (`go test -run='^$' -bench='^BenchmarkCacheSweep$/^probes=1048576$/' -cpu=1`), ns per lookup:
 
 |                                  | Table | Frozen |      |
 |----------------------------------|------:|-------:|-----:|
