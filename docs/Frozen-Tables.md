@@ -64,11 +64,11 @@ There are five arrays for the trie; direct pointing adds two more, see
 
 | array | element | what it holds |
 |---|---|---|
-| `nodes` | 112 bytes per node | the bitsets of the children and prefixes, where the children and the prefix values are, the number of prefixes, the match above the node |
 | `children` | `uint32` per child | the children of all nodes, one per occupied slot |
-| `values` | `T` | the values of all prefixes and fringes |
+| `nodes` | 112 bytes per node | the bitsets of the children and prefixes, where the children and the prefix values are, the number of prefixes, the match above the node |
 | `leaves` | prefix and `T` | the leaves |
 | `skips` | 32 bytes | the jumps of path compression: base, depth, target node |
+| `values` | `T` | the values of all prefixes and fringes |
 
 A node is not a struct somewhere on the heap, it is an index `n` into
 `nodes`. Its fields are those of a `Table` node without `covered`, and with

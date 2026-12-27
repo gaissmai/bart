@@ -58,10 +58,13 @@ type LiteFrozen struct {
 	// instead, see sharedNodes.
 	dir4, dir6 []ref
 
-	nodes    []liteNode
-	children []ref // the undecided children of all nodes: kindNode, kindLeaf or kindSkip
-	leaves   []frozenLeaf[struct{}]
-	skips    []frozenSkip
+	// the undecided children of all nodes: kindNode, kindLeaf or kindSkip
+	children []ref
+
+	// what the refs point into
+	nodes  []liteNode
+	leaves []frozenLeaf[struct{}]
+	skips  []frozenSkip
 }
 
 // liteNode is a node of a LiteFrozen, 80 bytes. The two bits of an octet lie
@@ -111,8 +114,8 @@ func (lf *LiteFrozen) freeze(t *Table[struct{}], dirMin int) {
 	}
 
 	// to their exact length, see Table.freeze
-	lf.nodes = slices.Clone(lf.nodes)
 	lf.children = slices.Clone(lf.children)
+	lf.nodes = slices.Clone(lf.nodes)
 	lf.leaves = slices.Clone(lf.leaves)
 	lf.skips = slices.Clone(lf.skips)
 }
