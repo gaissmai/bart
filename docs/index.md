@@ -65,7 +65,7 @@ from, what is new in it and what it shares with older designs, read
 11. [Frozen Tables](Frozen-Tables.md): an immutable copy, flat arrays and
     direct pointing, for faster lookups
 12. [Performance Engineering in Go](Performance-Engineering-in-Go.md): inlining,
-    benchmarks, and experiments that did not pay
+    branches, benchmarks, and experiments that did not pay
 13. [Testing a Trie](Testing-a-Trie.md): how to know that it is right
 14. [Using BART](Using-BART.md): `Table`, `Lite` or frozen, the payload,
     updates with concurrent readers, the rules
@@ -93,6 +93,11 @@ an ACL or a blocklist that only asks "is this address covered?". The
 full IPv4 table then takes 20 MiB instead of 29 MiB. Other payloads need
 more or less memory, see
 [Choosing the payload](Using-BART.md#choosing-the-payload).
+
+For large tables that rarely change there are frozen copies, faster and
+smaller: an IPv4 address with a match takes about 12 ns with
+`Frozen.Lookup` and 4 ns with `LiteFrozen.Contains`, the full IPv4 table
+14 and 1.1 MiB, see [11. Frozen Tables](Frozen-Tables.md).
 
 The lookup times are the warm case: 1,024 probe addresses that repeat in a
 random order, the touched part of the table stays in the CPU caches. With

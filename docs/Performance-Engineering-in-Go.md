@@ -4,9 +4,9 @@
 > leaves no room for a single unnecessary function call or heap
 > allocation. In Go this mostly means one thing: **inlining**. This chapter
 > shows how the Go compiler decides what to inline, why generics and
-> imports matter, how to check the machine code, how to write benchmarks
-> that measure what users run, and which ideas were measured and thrown
-> away.
+> imports matter, how to check the machine code, what a branch without a
+> pattern costs, how to write benchmarks that measure what users run, and
+> which ideas were measured and thrown away.
 
 ## The budget
 
@@ -245,6 +245,32 @@ a known range:
   predicted correctly.
 
 `-gcflags=-d=ssa/check_bce` lists all checks that remain.
+
+## Branches without a pattern
+
+The CPU does not wait for the result of a branch, it guesses and runs
+ahead. A right guess costs almost nothing, a wrong one about 15 to 20
+cycles. Some branches of a lookup depend on the address, and for random
+addresses there is no pattern to learn. Two of them cost more than the work
+they saved, both in the [frozen tables](Frozen-Tables.md):
+
+- **Does this node hold a match?** `Frozen` tested a bit for that on every
+  level and remembered the node. Now every node knows
+  [the match above it](Frozen-Tables.md#the-match-above-a-node), the test is
+  gone, and a lookup with a match got 28% faster for IPv4.
+- **Is the answer known already?** After two octets `LiteFrozen` knows it
+  for about a third of the IPv4 addresses with a match. It returned at once
+  for these and read a node for the others. Now it reads a node for all of
+  them, a shared one where the answer is known
+  ([Lite: only yes or no](Frozen-Tables.md#lite-only-yes-or-no)). That is more
+  work for a third of the lookups, and a match takes 4.1 instead of 7.5 ns.
+
+So an early return is not always a gain, it must also be predicted well. For
+IPv6 it is, there `LiteFrozen` still returns after two octets.
+
+The machine code does not show such a branch, it looks like any other. The
+hardware counters do (`perf stat -e branch-misses`), and a benchmark only if
+its probes come in a random order, see the next section.
 
 ## Benchmarks that measure what users run
 
@@ -514,6 +540,8 @@ For anyone who writes a hot path in Go:
   down, an allocation in only some of the calls may show as 0. So measure
   many calls as one operation.
 - Keep few variables live across the hot loop.
+- Look for branches without a pattern. A little more work for everyone can
+  be faster than an early return for some.
 - In benchmarks, run the measured calls in a batch function, not directly
   in the `b.Loop` body.
 - When bit counting matters, build with the highest `GOAMD64` level that
