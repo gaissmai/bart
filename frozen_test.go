@@ -196,8 +196,8 @@ func TestFrozenAbove(t *testing.T) {
 		f := tbl.Freeze()
 
 		seen := 0
-		var walk func(n, above uint32)
-		walk = func(n, above uint32) {
+		var walk func(n uint32, above ref)
+		walk = func(n uint32, above ref) {
 			seen++
 			if got := f.nodes[n].above; got != above {
 				t.Fatalf("seed %d, node %d: above %d, want %d", seed, n, got, above)
@@ -207,7 +207,7 @@ func TestFrozenAbove(t *testing.T) {
 				child, _ := f.child(n, octet)
 				want := above
 				if top, ok := f.nodes[n].prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
-					want = f.nodes[n].at(top) + 1
+					want = newRef(kindValue, f.nodes[n].at(top))
 				}
 				switch child.kind() {
 				case kindNode:
@@ -219,7 +219,7 @@ func TestFrozenAbove(t *testing.T) {
 		}
 		for _, root := range []uint32{f.root4, f.root6} {
 			if root != noNode {
-				walk(root, 0)
+				walk(root, kindMiss)
 			}
 		}
 		if seen != len(f.nodes) {
