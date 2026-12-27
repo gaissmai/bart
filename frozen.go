@@ -40,11 +40,11 @@ package bart
 // internal/nodes/doc.go. Only the representation differs, flat arrays
 // indexed by uint32 instead of pointers:
 //
-//	nodes    []frozenNode   the nodes: bitsets, indices, the match above
 //	children []ref          the children of all nodes, see below
-//	values   []T            the values of the prefixes and fringes
+//	nodes    []frozenNode   the nodes: bitsets, offsets, the match above
 //	leaves   []frozenLeaf   value, base and length of each leaf
 //	skips    []frozenSkip   base, depth and target node of each jump
+//	values   []T            the values of the prefixes and fringes
 //
 // A node is an index into nodes. The children of a node, one per occupied
 // slot, are a contiguous run in children, the prefix values a contiguous run
@@ -188,20 +188,24 @@ type Frozen[T any] struct {
 	// root node per IP version, noNode for an empty version
 	root4, root6 uint32
 
-	// direct pointing per IP version, nil below frozenDirMin prefixes,
-	// see the layout description at the top of this file:
-	// dir: where to go on after the first two octets;
-	// fallback: for a key whose walk goes on, the longest match of depth
-	// 0 and 1, kindValue or kindMiss, needed only when a leaf or jump in dir
-	// does not match
-	dir4, dir6           []ref
+	// direct pointing per IP version, nil below frozenDirMin prefixes, see
+	// the layout description at the top of this file: where to go on after
+	// the first two octets
+	dir4, dir6 []ref
+
+	// for a key of dir whose walk goes on, the longest match of depth 0 and
+	// 1, kindValue or kindMiss, needed only when a leaf or jump in dir does
+	// not match
 	fallback4, fallback6 []ref
 
-	nodes    []frozenNode
-	children []ref // the children of all nodes, a run per node
-	values   []T
-	leaves   []frozenLeaf[T]
-	skips    []frozenSkip
+	// the children of all nodes, a run per node
+	children []ref
+
+	// what the refs point into
+	nodes  []frozenNode
+	leaves []frozenLeaf[T]
+	skips  []frozenSkip
+	values []T
 }
 
 // frozenNode is a node of the table, see the layout description at the top
@@ -380,11 +384,11 @@ func (t *Table[T]) freeze(f *Frozen[T], dirMin int) {
 	// The arrays grew by append and have spare capacity, up to a quarter
 	// for large arrays, up to half for small ones; a frozen table never
 	// grows, copy them to their exact length.
-	f.nodes = slices.Clone(f.nodes)
 	f.children = slices.Clone(f.children)
-	f.values = slices.Clone(f.values)
+	f.nodes = slices.Clone(f.nodes)
 	f.leaves = slices.Clone(f.leaves)
 	f.skips = slices.Clone(f.skips)
+	f.values = slices.Clone(f.values)
 }
 
 // freezeNode appends n and, recursively, everything below it to the arrays
