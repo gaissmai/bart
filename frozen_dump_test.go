@@ -16,7 +16,7 @@ import (
 type frozenDumpOptions[T any] struct {
 	nodes.DumpOptions[T] // ART indices and values in the tree
 
-	// notes writes at the end of each tree line where the entry is in the
+	// notes writes at the end of each tree line where the element is in the
 	// arrays: n#node, v#value, l#leaf, s#skip n#target, and "above v#i" for a
 	// node with a match above it. Without notes, values and indices the tree is
 	// the dump of the table that was frozen, character for character.
@@ -51,10 +51,11 @@ type frozenDumpOptions[T any] struct {
 // the match above node n#2.
 func (f *Frozen[T]) dump(w io.Writer, opts frozenDumpOptions[T]) {
 	for _, x := range []struct {
-		name    string
-		root    uint32
-		is4     bool
-		dir, fb []uint32
+		name string
+		root uint32
+		is4  bool
+		dir  []ref
+		fb   []uint32
 	}{
 		{"IPv4", f.root4, true, f.dir4, f.fallback4},
 		{"IPv6", f.root6, false, f.dir6, f.fallback6},
@@ -134,10 +135,10 @@ func (v frozenView[T]) DumpPrefixes(yield func(nodes.DumpPrefix[T]) bool) {
 
 func (v frozenView[T]) DumpSlots(yield func(nodes.DumpSlot[T]) bool) {
 	f := v.f
-	slots := f.nodes[v.n].slots()
-	for octet := range slots.All() {
-		e, _ := f.slot(v.n, octet)
-		i := e & idxMask
+	hasChild := f.nodes[v.n].hasChild()
+	for octet := range hasChild.All() {
+		child, _ := f.child(v.n, octet)
+		i := child.idx()
 
 		s := nodes.DumpSlot[T]{Octet: octet}
 		note := func(format string, a ...any) {
@@ -145,11 +146,11 @@ func (v frozenView[T]) DumpSlots(yield func(nodes.DumpSlot[T]) bool) {
 				s.Note = fmt.Sprintf(format, a...)
 			}
 		}
-		switch e >> kindShift {
+		switch child.kind() {
 		case kindNode:
 			s.Kind, s.Node = nodes.DumpNode, frozenView[T]{f, i, v.is4, v.notes}
 			note("n#%d%s", i, f.aboveNote(i))
-		case kindFringe:
+		case kindValue:
 			s.Kind, s.Value = nodes.DumpFringe, f.values[i]
 			note("v#%d", i)
 		case kindLeaf:
@@ -196,19 +197,19 @@ func frozenStats[T any](root frozenView[T]) (s nodes.Stats) {
 
 // dumpArrays writes the arrays as they lie in memory: per node its bitsets
 // and indices, its prefixes with the index of their value (v#) and its
-// slots with the index of their entry (e#), then leaves and skips.
+// children with their index (c#), then leaves and skips.
 func (f *Frozen[T]) dumpArrays(w io.Writer) {
-	fmt.Fprintf(w, "arrays  nodes %d × %d B  entries %d  values %d  leaves %d  skips %d\n",
+	fmt.Fprintf(w, "arrays  nodes %d × %d B  children %d  values %d  leaves %d  skips %d\n",
 		len(f.nodes), unsafe.Sizeof(frozenNode{}),
-		len(f.entries), len(f.values), len(f.leaves), len(f.skips))
+		len(f.children), len(f.values), len(f.leaves), len(f.skips))
 
 	for n := range f.nodes {
 		nd := &f.nodes[n]
-		var slotIdx, pfxIdx [4]uint32
+		var childOffset, valueOffset [4]uint32
 		for w, wd := range nd.words {
-			slotIdx[w], pfxIdx[w] = wd.slotIdx, wd.pfxIdx
+			childOffset[w], valueOffset[w] = wd.childOffset, wd.valueOffset
 		}
-		slots := nd.slots()
+		hasChild := nd.hasChild()
 		root := ""
 		switch uint32(n) {
 		case f.root4:
@@ -216,29 +217,29 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 		case f.root6:
 			root = "  IPv6 root"
 		}
-		fmt.Fprintf(w, "n#%d  slots %v  slotIdx %v  npfx %d%s  prefixes %v  pfxIdx %v%s\n",
-			n, slots.Bits(), slotIdx, nd.npfx, f.aboveNote(uint32(n)), nd.prefixes.Bits(), pfxIdx, root)
+		fmt.Fprintf(w, "n#%d  hasChild %v  childOffset %v  npfx %d%s  prefixes %v  valueOffset %v%s\n",
+			n, hasChild.Bits(), childOffset, nd.npfx, f.aboveNote(uint32(n)), nd.prefixes.Bits(), valueOffset, root)
 		for idx := range nd.prefixes.All() {
 			fmt.Fprintf(w, "      prefix %d  v#%d\n", idx, nd.at(idx))
 		}
-		// the run of the node is contiguous, from slotIdx[0] on
-		ei := slotIdx[0]
-		for octet := range slots.All() {
-			e, _ := f.slot(uint32(n), octet)
-			i := e & idxMask
+		// the run of the node is contiguous, from childOffset[0] on
+		ci := childOffset[0]
+		for octet := range hasChild.All() {
+			child, _ := f.child(uint32(n), octet)
+			i := child.idx()
 			var what string
-			switch e >> kindShift {
+			switch child.kind() {
 			case kindNode:
 				what = fmt.Sprintf("node n#%d", i)
-			case kindFringe:
+			case kindValue:
 				what = fmt.Sprintf("fringe v#%d", i)
 			case kindLeaf:
 				what = fmt.Sprintf("leaf l#%d", i)
 			default:
 				what = fmt.Sprintf("skip s#%d", i)
 			}
-			fmt.Fprintf(w, "      slot %d  e#%d  %s\n", octet, ei, what)
-			ei++
+			fmt.Fprintf(w, "      slot %d  c#%d  %s\n", octet, ci, what)
+			ci++
 		}
 	}
 	// leaves and skips don't know their IP version, the root above does
@@ -246,10 +247,10 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 	skipIs4 := make([]bool, len(f.skips))
 	var mark func(n uint32)
 	mark = func(n uint32) {
-		slots := f.nodes[n].slots()
-		for octet := range slots.All() {
-			e, _ := f.slot(n, octet)
-			switch i := e & idxMask; e >> kindShift {
+		hasChild := f.nodes[n].hasChild()
+		for octet := range hasChild.All() {
+			child, _ := f.child(n, octet)
+			switch i := child.idx(); child.kind() {
 			case kindNode:
 				mark(i)
 			case kindLeaf:
@@ -276,12 +277,12 @@ func (f *Frozen[T]) dumpArrays(w io.Writer) {
 // dumpDir writes the summary of direct pointing of one IP version: how
 // many of the 65,536 entries of each kind, and with runs every entry,
 // equal neighbors, the same dir and fallback entry, as one range.
-func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir, fb []uint32, runs bool) {
-	names := [...]string{dirMiss: "miss", dirValue: "value", dirNode: "node", dirLeaf: "leaf", dirSkip: "skip"}
+func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir []ref, fb []uint32, runs bool) {
+	names := [...]string{kindMiss: "miss", kindValue: "value", kindNode: "node", kindLeaf: "leaf", kindSkip: "skip"}
 	var count [len(names)]int
 	withFallback := 0
-	for key, e := range dir {
-		count[e>>dirShift]++
+	for key, r := range dir {
+		count[r.kind()]++
 		if fb[key] != 0 {
 			withFallback++
 		}
@@ -306,16 +307,16 @@ func (f *Frozen[T]) dumpDir(w io.Writer, is4 bool, dir, fb []uint32, runs bool) 
 		for end+1 < len(dir) && dir[end+1] == dir[start] && fb[end+1] == fb[start] {
 			end++
 		}
-		e, i := dir[start], dir[start]&dirMask
+		i := dir[start].idx()
 		var what string
-		switch e >> dirShift {
-		case dirMiss:
+		switch dir[start].kind() {
+		case kindMiss:
 			what = "miss"
-		case dirValue:
+		case kindValue:
 			what = fmt.Sprintf("value v#%d", i)
-		case dirNode:
+		case kindNode:
 			what = fmt.Sprintf("node n#%d", i)
-		case dirLeaf:
+		case kindLeaf:
 			what = fmt.Sprintf("leaf l#%d", i)
 		default:
 			what = fmt.Sprintf("skip s#%d", i)

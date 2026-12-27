@@ -84,15 +84,15 @@ direct pointing: no, fewer than 1024 prefixes
 │           10.2.3.128/25  v#3
 └─[192] leaf  192.168.0.0/16  l#0
 
-arrays  nodes 3 × 112 B  entries 4  values 4  leaves 1  skips 1
-n#0  slots [10 192]  slotIdx [0 1 1 1]  npfx 0  prefixes []  pfxIdx [0 0 0 0]  IPv4 root
-      slot 10  e#0  node n#1
-      slot 192  e#1  leaf l#0
-n#1  slots [1 2]  slotIdx [2 4 4 4]  npfx 1  prefixes [1]  pfxIdx [0 1 1 1]
+arrays  nodes 3 × 112 B  children 4  values 4  leaves 1  skips 1
+n#0  hasChild [10 192]  childOffset [0 1 1 1]  npfx 0  prefixes []  valueOffset [0 0 0 0]  IPv4 root
+      slot 10  c#0  node n#1
+      slot 192  c#1  leaf l#0
+n#1  hasChild [1 2]  childOffset [2 4 4 4]  npfx 1  prefixes [1]  valueOffset [0 1 1 1]
       prefix 1  v#0
-      slot 1  e#2  fringe v#1
-      slot 2  e#3  skip s#0
-n#2  slots []  slotIdx [4 4 4 4]  npfx 2  above v#0  prefixes [1 3]  pfxIdx [2 4 4 4]
+      slot 1  c#2  fringe v#1
+      slot 2  c#3  skip s#0
+n#2  hasChild []  childOffset [4 4 4 4]  npfx 2  above v#0  prefixes [1 3]  valueOffset [2 4 4 4]
       prefix 1  v#2
       prefix 3  v#3
 l#0  192.168.0.0/16
@@ -158,17 +158,24 @@ func TestFrozenIdx(t *testing.T) {
 		want bool
 	}{
 		{"idx(0)", func() { idx(0) }, false},
-		{"idx(dirMask)", func() { idx(dirMask) }, false},
-		{"idx(dirMask+1)", func() { idx(dirMask + 1) }, true},
+		{"idx(idxMask)", func() { idx(idxMask) }, false},
+		{"idx(idxMask+1)", func() { idx(idxMask + 1) }, true},
 		{"idx(-1)", func() { idx(-1) }, true},
-		{"run(dirMask, 0)", func() { run(dirMask, 0) }, false},
-		{"run(dirMask, 1)", func() { run(dirMask, 1) }, false},
-		{"run(dirMask-1, 2)", func() { run(dirMask-1, 2) }, false},
-		{"run(dirMask, 2)", func() { run(dirMask, 2) }, true},
-		{"run(dirMask-10, 256)", func() { run(dirMask-10, 256) }, true},
+		{"run(idxMask, 0)", func() { run(idxMask, 0) }, false},
+		{"run(idxMask, 1)", func() { run(idxMask, 1) }, false},
+		{"run(idxMask-1, 2)", func() { run(idxMask-1, 2) }, false},
+		{"run(idxMask, 2)", func() { run(idxMask, 2) }, true},
+		{"run(idxMask-10, 256)", func() { run(idxMask-10, 256) }, true},
 	} {
 		if got := panics(tc.f); got != tc.want {
 			t.Errorf("%s: panics %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	// kind and index of a ref do not overlap
+	for kind := uint32(kindMiss); kind <= kindSkip; kind++ {
+		if r := newRef(kind, idxMask); r.kind() != kind || r.idx() != idxMask {
+			t.Errorf("newRef(%d, idxMask): kind %d, index %d", kind, r.kind(), r.idx())
 		}
 	}
 }
@@ -179,9 +186,6 @@ func TestFrozenIdx(t *testing.T) {
 // n, the longest prefix of n covering o, else the match above n.
 func TestFrozenAbove(t *testing.T) {
 	t.Parallel()
-	if kindSkip<<kindShift&idxMask != 0 || idxMask < dirMask {
-		t.Fatal("kind overlaps the index, or the index is shorter than in dir")
-	}
 	for seed := range 50 {
 		prng := rand.New(rand.NewPCG(uint64(seed), 79))
 		tbl := new(Table[int])
@@ -198,18 +202,18 @@ func TestFrozenAbove(t *testing.T) {
 			if got := f.nodes[n].above; got != above {
 				t.Fatalf("seed %d, node %d: above %d, want %d", seed, n, got, above)
 			}
-			slots := f.nodes[n].slots()
-			for octet := range slots.All() {
-				e, _ := f.slot(n, octet)
+			hasChild := f.nodes[n].hasChild()
+			for octet := range hasChild.All() {
+				child, _ := f.child(n, octet)
 				want := above
 				if top, ok := f.nodes[n].prefixes.AndTop(&lpm.LookupTbl[art.OctetToIdx(octet)]); ok {
 					want = f.nodes[n].at(top) + 1
 				}
-				switch e >> kindShift {
+				switch child.kind() {
 				case kindNode:
-					walk(e&idxMask, want)
+					walk(child.idx(), want)
 				case kindSkip:
-					walk(f.skips[e&idxMask].node, want)
+					walk(f.skips[child.idx()].node, want)
 				}
 			}
 		}
@@ -278,7 +282,7 @@ func TestFrozenDefaultRootSkip(t *testing.T) {
 		root  uint32
 		octet uint8
 	}{{f.root4, 10}, {f.root6, 0x20}} {
-		if e, ok := f.slot(r.root, r.octet); !ok || e>>kindShift != kindSkip {
+		if child, ok := f.child(r.root, r.octet); !ok || child.kind() != kindSkip {
 			t.Fatalf("root slot %d: no jump", r.octet)
 		}
 	}
