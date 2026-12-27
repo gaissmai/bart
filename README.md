@@ -148,11 +148,11 @@ pkg: github.com/gaissmai/bart
 cpu: AMD EPYC 9275F 24-Core Processor
                   │     Lite     │             LiteFrozen              │
                   │    sec/op    │   sec/op     vs base                │
-Contains v4 match   15.250n ± 1%   7.531n ± 1%  -50.61% (p=0.000 n=10)
-Contains v4 miss     7.684n ± 1%   4.521n ± 1%  -41.15% (p=0.000 n=10)
-Contains v6 match    27.79n ± 1%   17.73n ± 1%  -36.21% (p=0.000 n=10)
-Contains v6 miss     25.52n ± 0%   20.77n ± 1%  -18.62% (p=0.000 n=10)
-geomean              16.98n        10.58n       -37.68%
+Contains v4 match   15.295n ± 0%   4.147n ± 1%  -72.88% (p=0.000 n=10)
+Contains v4 miss     8.032n ± 1%   4.320n ± 0%  -46.22% (p=0.000 n=10)
+Contains v6 match    27.50n ± 0%   17.55n ± 1%  -36.16% (p=0.000 n=10)
+Contains v6 miss     25.38n ± 2%   20.32n ± 1%  -19.95% (p=0.000 n=10)
+geomean              17.11n        8.941n       -47.75%
 ```
 
 `Lite.Freeze` keeps only what `Contains` needs: prefixes covered by others are not stored, neighbors that fill an octet are merged. An `AggregatePersist` before it is not necessary.

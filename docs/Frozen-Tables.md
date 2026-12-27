@@ -409,10 +409,23 @@ store its prefixes, it stores the answers, two bits per octet:
 
 The lookup starts with direct pointing as above and descends as long as the
 `inner` bit is set. Then the `yes` bit is the answer. The full IPv4 table has
-no routes longer than /24, there a lookup reads one node at most, at depth
-2, and in it one word with a bit test, instead of an entry to load, its
-kind to look at and maybe prefixes to intersect. And 84% of the 65,536
-direct pointing entries are decided already, without any node.
+no routes longer than /24, there one node is enough, at depth 2, and in it
+one word with a bit test, instead of an entry to load, its kind to look at
+and maybe prefixes to intersect.
+
+For 84% of the 65,536 IPv4 keys not even this node is needed, two octets
+decide. But to return early was slower than to read a node: about a third
+of the addresses with a match is decided by direct pointing, the others in
+a node, without a pattern, and a mispredicted branch costs more than one
+more bit from the caches. So these keys point to one of two shared nodes,
+one without any address contained and one with all of them. Now nearly
+every IPv4 lookup takes the same path, direct pointing and one word of one
+node, and an address with a match is found in about half the time.
+
+For IPv6 direct pointing still returns early, there the branch has a
+pattern: two octets decide nearly all random addresses without a match, but
+hardly any address with a match or near a route. So it is predicted well,
+and saves the node.
 
 The two bits of an octet lie in one group of 16 bytes, word by word as in
 [The node in memory](#the-node-in-memory), then come four indices into
@@ -480,7 +493,7 @@ order:
 |---|---|---|
 | `Lookup` in the caches, `Table` → `Frozen`, match / miss | −33% / −7% | −28% / ~ |
 | `Lookup` over the whole table ([cache sweep](Performance-Engineering-in-Go.md#what-the-numbers-mean-caches)), throughput / latency | −52% / −50% | |
-| `Contains` in the caches, `Lite` → `LiteFrozen`, match / miss | −51% / −41% | −36% / −19% |
+| `Contains` in the caches, `Lite` → `LiteFrozen`, match / miss | −73% / −46% | −36% / −20% |
 | bytes per prefix, `Table` → `Frozen` | 28.6 → 13.9 | 49.4 → 30.3 |
 | bytes per prefix, `Lite` → `LiteFrozen` | 19.4 → 1.1 | 40.6 → 7.7 |
 
@@ -585,7 +598,9 @@ Up to then a frozen `Lite` was a frozen `Table` without values. The idea to
 decide the octets in advance came from a look at
 [netipz](https://github.com/oschwald/netipz) by Gregory Oschwald, an IP set
 that stores only where membership changes, for large IPv4 sets in a bitmap
-over all /24s. In a trie the same works for each node on its own.
+over all /24s. In a trie the same works for each node on its own. The two
+shared nodes for IPv4 come from there too: netipz reads a bit for every
+/16, also where the whole /16 has the same answer.
 
 ## Using it
 

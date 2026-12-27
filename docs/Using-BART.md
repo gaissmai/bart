@@ -75,10 +75,11 @@ an immutable copy that answers only `Lookup` and `Contains` (`LiteFrozen`
 only `Contains`). A frozen `Table` takes about half the memory and is about
 30% faster for IPv4 lookups with a match in the caches, twice as fast over
 the whole table. A frozen `Lite` keeps only what `Contains` needs: for the
-full IPv4 table about a twentieth of the memory, and half the time for a match. Freezing is optional, a `Table` or `Lite` does everything
-on its own; a frozen copy pays off for large tables that are read far
-more often than they change. Then think of the `Table` as the RIB of a
-router, complete and updatable, and of the frozen copy as its FIB,
+full IPv4 table about a twentieth of the memory, and little more than a
+quarter of the time for a match. Freezing is optional, a `Table` or `Lite`
+does everything on its own; a frozen copy pays off for large tables that
+are read far more often than they change. Then think of the `Table` as the
+RIB of a router, complete and updatable, and of the frozen copy as its FIB,
 compiled for lookups and replaced as a whole. Freezing the full IPv4
 table takes about 50 ms with pointer values, 8 ms for a `Lite`.
 How it works is in [11. Frozen Tables](Frozen-Tables.md).
@@ -353,7 +354,7 @@ From the measurements in this guide, for the full Tier-1 tables:
 | prefixes | 1,079,475 | 263,049 |
 | memory, `Lite` / `Table[*T]` | 20 / 29 MiB | 10 / 12 MiB |
 | memory, frozen: `LiteFrozen` / `Frozen[*T]` | 1.1 / 14 MiB | 1.9 / 8 MiB |
-| `Contains`, warm, `Lite` / `LiteFrozen` | 15 / 8 ns | 28 / 18 ns |
+| `Contains`, warm, `Lite` / `LiteFrozen` | 15 / 4 ns | 28 / 18 ns |
 | `Lookup`, warm, `Table` / `Frozen` | 18 / 12 ns | 38 / 27 ns |
 | `Lookup`, random addresses over the whole table, `Table` / `Frozen` | about 39 / 19 ns | |
 | one persistent update | 5.0 µs | 3.0 µs |
