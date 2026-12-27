@@ -1,3 +1,16 @@
+## [Unreleased]
+
+### Changed
+
+- `LiteFrozen.Contains` takes about half the time of v0.32.0 for IPv4
+  addresses with a match, on the full Internet table, little more than a
+  quarter of `Lite.Contains`; without a match it is 4 to 18% faster than
+  before. An IPv4 lookup no longer returns after direct pointing, a branch
+  the CPU often predicted wrong: the keys decided there point to one of two
+  shared nodes, one with nothing and one with everything contained. IPv6
+  and the memory stay the same. The idea is from
+  [netipz](https://github.com/oschwald/netipz) by Gregory Oschwald.
+
 ## [0.32.0] - 2026-12-26
 
 ### Changed

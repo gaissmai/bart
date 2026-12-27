@@ -42,9 +42,9 @@ import (
 // It keeps only what Contains needs, not the prefixes: what a shorter prefix
 // covers is not stored, neighbors that fill an octet are merged. The full
 // IPv4 Internet table takes about 1 MiB, and Contains of an address with a
-// match half the time of [Lite.Contains], for IPv6 two thirds, in the caches.
-// An [Lite.AggregatePersist] before Freeze is not necessary. Freezing the
-// full IPv4 table takes about 8 ms.
+// match little more than a quarter of the time of [Lite.Contains], for IPv6
+// two thirds, in the caches. An [Lite.AggregatePersist] before Freeze is not
+// necessary. Freezing the full IPv4 table takes about 8 ms.
 //
 // The zero value and a nil *LiteFrozen are not valid, use Lite.Freeze.
 type LiteFrozen struct {
@@ -215,9 +215,10 @@ func (lf *LiteFrozen) slot(n uint32, octet uint8) (e uint32, inner, yes bool) {
 // In the full table about a third of the IPv4 addresses with a match is
 // decided in dir, the others in a node at depth 2, without a pattern: a
 // branch on it is often predicted wrong, which costs more than to read one
-// bit more. The idea is from netipz, which reads a bit for every /16, by
-// Gregory Oschwald. For IPv6 dir decides nearly all addresses without a match and
-// nearly none with one, the branch is predicted well and saves the node.
+// bit more. The idea is from netipz by Gregory Oschwald, which reads a bit
+// for every /16. For IPv6 the branch has a pattern and saves the node: dir
+// decides nearly all random addresses without a match, but hardly any with a
+// match or near a route.
 func (lf *LiteFrozen) sharedNodes() (miss, hit uint32) {
 	n := run(len(lf.nodes), 2)
 	var none, all liteNode
