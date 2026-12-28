@@ -24,24 +24,35 @@ the first two octets are resolved by one array access, and every node has
 the longest match for each of its octets ready, so the descent keeps
 nothing and searches nothing where it ends.
 
-Why not put this into `Table` itself? A `Table` is mutable and
-persistent. A persistent update copies the path it changes; with the
-array of direct pointing it would have to copy 512 KiB on every update,
-and every function that changes the trie, from `Insert` to `Union` and
-`AggregatePersist`, would have to keep the array in sync. Frozen, the
-array is built once and never changes.
+Why not build all this into `Table` itself? Because an update would no
+longer be local. In a `Table` an update changes one node, and a persistent
+one copies only the path to it, about 10 KB for IPv4, and shares the rest
+with the old version. A frozen table is fast because it gives that up:
 
-For such a table the work can be split, as in a router. The control
-plane keeps the routing table, the RIB: complete, updated whenever a
-route changes. The data plane forwards with the forwarding table, the
-FIB: compiled from the RIB for fast lookups and replaced as a whole when
-the RIB has changed. In that role a `Table` is the RIB, a `Frozen` the
-FIB, and `Freeze` the compilation. But the split is a choice, not a
-requirement: most programs need no FIB, a `Table` alone is fast, can be
-updated at any time and has the full API. Unlike a classic FIB, a
-`Frozen` takes any value `T`; `AggregatePersist` before `Freeze` does what
-FIB compression does in a router, it removes the prefixes that change no
-lookup and merges neighbors with the same value.
+- The nodes, their children and their values lie one after the other in a few
+  arrays, none of them can grow or be shared on its own.
+- Every node also has the matches from the levels above. A new next hop for
+  the IPv4 default route would change 10,320 of the 25,657 nodes in the full
+  Internet table, in a `Table` it changes one.
+- Direct pointing adds two arrays with 512 KiB per IP version, and a short
+  prefix can change thousands of their entries.
+
+A transaction would not change that: at best it does once per batch what
+`Freeze` does after the batch anyway. So all updates go into the `Table`,
+one by one or in a `Txn`, and the next `Freeze` takes them over, after every
+batch if you like.
+
+So the work is split, as in a router. The control plane keeps the routing
+table, the RIB: complete, updated whenever a route changes. The data
+plane forwards with the forwarding table, the FIB: compiled from the RIB
+for fast lookups and replaced as a whole when the RIB has changed. In
+that role a `Table` is the RIB, a `Frozen` the FIB, and `Freeze` the
+compilation. But the split is a choice, not a requirement: most programs
+need no FIB, a `Table` alone is fast, can be updated at any time and has
+the full API. Unlike a classic FIB, a `Frozen` takes any value `T`;
+`AggregatePersist` before `Freeze` does what FIB compression does in a
+router, it removes the prefixes that change no lookup and merges
+neighbors with the same value.
 
 The chapter describes the frozen `Table` first. A frozen `Lite` has the same
 kind of arrays, but a simpler node, see
