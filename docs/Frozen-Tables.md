@@ -116,9 +116,12 @@ table without a default route, the range has a value too, but its bit in
 `matches` is not set.
 
 So a value may be stored more than once. In the full Internet table these are
-12% more values than prefixes for IPv4 and 34% for IPv6. For a pointer or a
-number that is less than what the prefixes needed; if `T` is a large struct,
-use a pointer to it.
+12% more values than prefixes for IPv4 and 32% for IPv6. It can't get out of
+hand, there are never more than three values per prefix: a prefix adds at most
+two ranges to those of its node, a node without prefixes has one, and with path
+compression there are no more nodes than prefixes. For a pointer or a number
+that is less than what the prefixes needed; if `T` is a large struct, use a
+pointer to it.
 
 The `Table` cannot do this. A prefix inserted at the top would change the
 longest match in the nodes below it; a persistent update would have to copy
@@ -126,6 +129,15 @@ them all.
 
 The idea is not mine, it is from Poptrie (Asai and Ohara, 2015), which stores
 equal neighbors among its leaves only once.
+
+Why not store every value only once, with an index per range? I tried it. The
+value has to wait for its index, one load more in a row. With values of 8 bytes
+`Lookup` got 18% slower for IPv4 in the caches, 44% over the whole table and
+51% if each lookup waits for the one before, and the table got larger, 15.1
+instead of 12.0 bytes per IPv4 prefix. With structs of 64 bytes it saved 8% of
+the memory for IPv4 and 17% for IPv6, but `Lookup` was 6 to 25% slower. If you
+want that trade, you can have it: a `Table[uint32]`, its values are indices
+into a slice of your own.
 
 ## An index in three steps
 

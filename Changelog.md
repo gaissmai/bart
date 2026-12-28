@@ -15,7 +15,7 @@
   12%, and `Table.Freeze` takes about 10% longer. The idea is from Poptrie
   (Asai and Ohara, 2015).
 - A `Frozen` may store a value more than once: on the full Internet table
-  there are 12% more values than prefixes for IPv4 and 34% for IPv6. If `T`
+  there are 12% more values than prefixes for IPv4 and 32% for IPv6. If `T`
   is a large struct, a `Frozen` can take more memory than before, a pointer
   to it is better. `Table` is not affected.
 

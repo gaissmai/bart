@@ -50,6 +50,11 @@ func checkFrozen(t *testing.T, what string, tbl *Table[int], probes []netip.Addr
 		checkFrozenDir(t, tbl, f, f.dir4, f.fallback4, true)
 		checkFrozenDir(t, tbl, f, f.dir6, f.fallback6, false)
 
+		// a value per range and leaf, but never more than three per prefix
+		if n := len(f.values) + len(f.leaves); n > 3*tbl.Size() {
+			t.Fatalf("%s, %s: %d values for %d prefixes", what, mode.name, n, tbl.Size())
+		}
+
 		// and Lookup finds them, for the first address of every range
 		for _, r := range want {
 			if v, ok := f.Lookup(r.first); v != r.val || ok != r.ok || f.Contains(r.first) != r.ok {

@@ -121,9 +121,10 @@ So:
 
 A frozen `Table` stores a value for each range of addresses with the same
 longest match, not for each prefix: in the full Internet table 12% more values
-for IPv4 and 34% for IPv6, but with much less overhead, 12 instead of 29 bytes
-per IPv4 prefix with `*Route`. So for a frozen copy a large struct is better
-stored as a pointer. A frozen `Lite` takes 1 byte instead of 19.
+for IPv4 and 32% for IPv6, at most three times as many, but with much less
+overhead, 12 instead of 29 bytes per IPv4 prefix with `*Route`. So for a frozen
+copy a large struct is better stored as a pointer or an index. A frozen `Lite`
+takes 1 byte instead of 19.
 
 ## Which method answers which question
 
