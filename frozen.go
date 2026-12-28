@@ -91,8 +91,13 @@ package bart
 //
 // A value is stored for each range, so more than once if a prefix is cut
 // into several ranges or is the match from above in the nodes below it. For a
-// full Internet table these are 12% more values than in the table for IPv4
-// and 34% for IPv6.
+// full Internet table these are 12% more values than prefixes for IPv4 and
+// 32% for IPv6. There are never more than three per prefix: a prefix adds at
+// most two ranges to those of its node, a node without prefixes has one, and
+// with path compression there are no more nodes than prefixes.
+//
+// Not stored: each value only once, with an index per range. The value would
+// have to wait for the load of its index, lookups got up to 51% slower.
 //
 // # Direct pointing
 //
@@ -163,7 +168,8 @@ const frozenDirMin = 1024
 // and 60% for IPv6. For a Lite see [LiteFrozen].
 //
 // It keeps the longest match of every address, not the prefixes, and a value
-// may be stored more than once: if T is large, use pointers.
+// may be stored more than once, up to three times the number of prefixes in
+// total: if T is large, use pointers, or indices into a slice of your own.
 //
 // The trie of the table is compiled into flat arrays, linked by indices
 // instead of pointers.
