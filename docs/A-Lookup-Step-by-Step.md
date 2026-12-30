@@ -1,12 +1,13 @@
 # 8. A Lookup, Step by Step
 
 > **In short:** this chapter puts the pieces together on one small table.
-> `Lookup` walks down along the octets of the address once. Each node it
-> leaves downwards it asks, with one bit, whether a prefix covers the
-> octet, and keeps the deepest such node, `best`; a fringe or a matching
-> leaf ends the search at once. Where the walk ends, the prefixes of that
-> node or else of `best` give the longest match, with the bitset trick.
-> `Contains` is the same walk, it stops at the first covering prefix.
+> `Lookup` walks down along the octets of the address once. Before it goes
+> down from a node, it tests with one bit whether a prefix of this node
+> covers the octet, and keeps the deepest such node as `best`. A fringe or
+> a matching leaf ends the search at once. Where the walk ends, the
+> prefixes of that node, or else those of `best`, give the longest match,
+> with the bitset trick. `Contains` is the same walk, it stops at the first
+> covering prefix.
 
 ## The example table
 
@@ -47,8 +48,8 @@ The prefixes and the children of a node are both sparse arrays
 packed without gaps. The numbers come from the bitsets: for a prefix it is
 the index in the node, for a child the octet of its slot.
 
-The picture is not drawn freely, it follows BART's internal debug dump,
-which the tests use to compare structures:
+The picture follows BART's internal debug dump, which the tests use to
+compare structures:
 
 ```text
 IPv4  size 7  nodes 4  skips 1  leaves 1  fringes 1
@@ -93,7 +94,8 @@ Everything from the previous chapters is in there:
 
 ## One walk down
 
-This is BART's `Lookup`, shortened by the IPv4/IPv6 setup and the comments:
+This is BART's `Lookup`, without the IPv4/IPv6 setup and with shorter
+comments:
 
 ```go
 var best *nodes.Node[T] // the deepest node with a covering prefix
@@ -153,11 +155,11 @@ covers the octet, and `covered` of chapter 5 answers that with one bit.
 *Which* one is the longest is asked once, at the end, with `AndTop` and
 the bitset trick of chapter 4.
 
-Only the nodes the walk leaves downwards are asked on the way. The node
-where the walk ends is the deepest, it is asked first after the loop; a
-hit there is the answer. And a fringe or a matching leaf can return at
-once, without asking their node: they are the deepest possible match on
-this path, nothing below them exists.
+On the way down, the covered bit is tested only in nodes from which the
+walk goes further down. The node where the walk ends is the deepest, so it
+is tested first after the loop; a hit there is the answer. A fringe or a
+matching leaf returns at once, without a test of the node that holds it: it
+is the deepest possible match on this path, nothing exists below it.
 
 ## Six lookups
 
@@ -170,9 +172,9 @@ The figure needs JavaScript, it is in the
 
 </div>
 
-Here are the same six lookups in words, in the same order. The text adds what
-the figure does not show: the bits of the octets, and why a prefix covers them
-or not. The headings name what is special about each lookup.
+Here are the same six lookups in words, in the same order. The text adds
+what the figure does not show: the bits of the octets, and why a prefix
+covers them or not.
 
 ### 10.1.7.9: a fringe
 
@@ -253,16 +255,16 @@ allocates no memory at all**.
 
 Earlier versions of BART walked down without looking at the prefixes,
 pushed every node on a stack of 16 pointers, and walked back up until a
-node had a covering prefix. The stack had to be cleared on every call,
-and a lookup without a match walked all the way back. Without the covered
-bit, asking every node on the way down with an AND against
-`lpm.LookupTbl` instead was faster in the caches but up to 37%
-slower in throughput over a whole table, where the prefixes of each node
-on the way are one more memory access (chapter 12 has the measurements).
-With the covered bit, and asking only the nodes the walk leaves, the walk
-with `best` is faster than the stack everywhere: a lookup on the Tier-1
-tables 6 to 42% in the caches, and at least as fast over the whole
-table.
+node had a covering prefix. The stack had to be cleared on every call, and
+a lookup without a match walked all the way back. The first walk without a
+stack had no covered bit yet: it tested every node on the way down with an
+AND against `lpm.LookupTbl`. That was faster in the caches, but up to 37%
+slower in throughput over a whole table, because there the prefixes of each
+node on the way cost one more memory access (chapter 12 has the
+measurements). With the covered bit, and asking only the nodes the walk
+leaves, the walk with `best` is faster than the stack everywhere: a lookup
+on the Tier-1 tables 6 to 42% in the caches, and at least as fast over the
+whole table.
 
 In real tables the paths are short. In the Tier-1 IPv4 table, 1,065,889 of
 the 1,079,475 prefixes are held by a node two edges below the root, nearly

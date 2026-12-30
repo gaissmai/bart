@@ -57,12 +57,12 @@ stride of 3, so that the numbers stay small and the tree fits in a drawing:
 | **key 5** | **`101₂`** | `baseIndex(101₂, 3)` | **`1101₂` = 13** |
 
 The key of a lookup needs no rule of its own, it is the prefix with the
-full length. And now the tree comes for free:
+full length. The numbers also encode the tree:
 
-- **One bit more or less.** A prefix one bit longer has one bit more at
-  the end of its index, `2i` or `2i+1`, one bit shorter it is `i>>1`. So
-  the numbers form a complete binary tree, numbered like a heap, with the
-  `/0` as root 1.
+- **One bit more or less.** A prefix that is one bit longer has one bit
+  more at the end of its index: `2i` or `2i+1`. A prefix that is one bit
+  shorter has the index `i>>1`. So the numbers form a complete binary tree,
+  numbered like a heap, with the `/0` as root 1.
 - **The covering prefixes** of index *i* are its ancestors,
   `i>>1, i>>2, …, 1`: for key 5 the indices 6, 3 and 1, so both B and A
   cover it.
@@ -119,24 +119,24 @@ is the longest match, **one leading-zero count**. No loop over the prefix
 lengths, no branch per prefix. Chapter 4 shows this [bitset
 trick](The-Bitset-Trick.md) in detail.
 
-The same bitset gives the second half for free. The values are kept in a
-dense array, only as many entries as there are prefixes. The position of
-prefix *i* in that array is **the number of set bits below *i***, one
-popcount. Chapter 5 shows this [popcount compression](Popcount-Compression.md).
-A single structure, 256 bits, answers both questions: which prefix is the
-longest match, and where its value is. In the drawing it holds 2³ − 1 = 7
-prefixes, bit 0 stays unused, and the values take two entries instead of
-fifteen.
+The same bitset also says where the value is. The values are kept in a
+dense array with only as many entries as there are prefixes. The position
+of prefix *i* in that array is **the number of set bits below *i***, one
+popcount. Chapter 5 shows this [popcount
+compression](Popcount-Compression.md). A single structure, 256 bits,
+answers both questions: which prefix is the longest match, and where its
+value is. In the drawing it holds 2³ − 1 = 7 prefixes, bit 0 stays unused,
+and the values take two entries instead of fifteen.
 
 An update is local again: set or clear one bit, insert or remove one value.
 
 ## The cut at the stride border
 
 My first version kept ART's full tree of 511 positions. It worked, but the
-bitset had 512 bits, eight machine words and a bit more, and I could not
-get the lookup inlined by the Go compiler; chapter 12 explains why
-[inlining](Performance-Engineering-in-Go.md) decides about the speed of a Go
-lookup.
+bitset had 512 bits, eight machine words, and I could not get the lookup
+inlined by the Go compiler; chapter 12 explains why
+[inlining](Performance-Engineering-in-Go.md) decides about the speed of a
+Go lookup.
 
 So I cut the tree between `/7` and `/8`. The prefixes `/0` to `/7`, 255
 positions, form the prefix bitset. The 256 positions of length `/8`
@@ -157,11 +157,11 @@ instead of 512.
 
 ## Fringes fell out of the cut
 
-The cut raised a question: where does a prefix of length `/8`, `/16`, `/24`
-go, a prefix that ends exactly at the border of a node? In the node, it
-has no place any more. It belongs to the slot of its last octet.
+After the cut, a prefix that ends exactly at the border of a node, such as
+a `/8`, `/16` or `/24`, has no place in the node any more. It belongs to
+the slot of its last octet.
 
-The obvious answer would be a child node that holds the prefix as its
+The obvious solution would be a child node that holds the prefix as its
 `/0`. But a prefix at that position is **completely determined by the
 slot**: the path to the node and the octet of the slot are its address
 bits, and its length is the depth of the slot. So the slot can hold just
@@ -179,7 +179,7 @@ bytes per prefix.
 
 ## How it hangs together
 
-None of the pieces stands alone:
+The pieces depend on each other:
 
 1. The tree as a **set** makes the longest match one AND and one
    leading-zero count, with precomputed ancestor sets. Whether there is a

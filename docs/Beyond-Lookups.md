@@ -50,9 +50,9 @@ the node at depth 2 with the base `10.1.0.0/16`. There it is
   `10.0.0.0/8` as in a lookup. Result: **`10.1.0.0/16`, `10.0.0.0/8`**.
 - `Subnets(10.1.0.0/21)`: the stored prefixes in the subtree of 32: 129,
   `10.1.2.0/23`. The occupied slots among the octets 0 to 7: slot 7, the
-  fringe `10.1.7.0/24`. Result: **`10.1.2.0/23`, `10.1.7.0/24`**. Had slot 7
-  held a whole subtrie, all of it would belong to the result, without a
-  single further test.
+  fringe `10.1.7.0/24`. Result: **`10.1.2.0/23`, `10.1.7.0/24`**. If slot 7
+  held a whole subtrie, all of it would belong to the result, without any
+  further test.
 - `OverlapsPrefix` asks both directions and only needs to know whether any
   bit is left. `8.0.0.0/6` is the index 66 in the root, it covers the octets
   8 to 11, slot 10 is occupied: **true**, without descending at all.
@@ -196,13 +196,13 @@ Afterwards every lookup gives a value equal to the one before, by the
 `Equal` method of `T` if it has one: with routes compared only by their
 next hop, a lookup may return the route of the covering prefix instead of
 the removed one, with the same next hop but another metric. For this,
-`Equal` must be symmetric and transitive: if a equals b, b equals a, and
-if also b equals c, a equals c. An `Equal` with a tolerance, such as
-|a-b| <= 1, could chain 2, 1 and 0 and change a lookup from 2 to 0. And
-the rules compare in both directions, a merge the first half with the
-second, a removal a prefix with its cover: an `Equal` like "is a subset
-of" could merge {} and {y} into {}, then remove it below a cover {x}, and
-change a lookup from {y} to {x}.
+`Equal` must be symmetric and transitive: if a equals b, b equals a, and if
+also b equals c, a equals c. An `Equal` with a tolerance, such as |a-b| <=
+1, could chain 2, 1 and 0 and change a lookup from 2 to 0. And the rules
+compare in both directions: a merge compares the first half with the
+second, a removal compares a prefix with its cover. So an `Equal` like "is
+a subset of" could merge {} and {y} into {}, then remove it below a cover
+{x}, and change a lookup from {y} to {x}.
 
 Unlike the `Lite` case, the result is not always the smallest table with
 the same lookups: the rules don't pick a new value for a cover just to

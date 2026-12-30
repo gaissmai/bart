@@ -132,7 +132,7 @@ inlined somewhere itself**
 ([`exportBody`](https://github.com/golang/go/blob/go1.24.7/src/cmd/compile/internal/noder/linker.go#L219)
 in the compiler). `nodes` and `sparse` call the bitset methods only in
 generic code. That code is not compiled in its own package, so nothing is
-inlined there and no body is passed on: `bart` got it from nowhere.
+inlined there and no body is passed on to `bart`.
 
 The remedy is an import. If `bart` imports `bitset` itself, it reads the
 bodies, inlines them, and passes them on in its own export data: **your
@@ -236,13 +236,13 @@ a known range:
   `[4]uint8`, are read with that same word index, without checks. Only the
   index into the items slice is checked, its length is known only at run
   time.
-- In `Find`, the walk that `Get`, `Delete` and `Modify` share,
+- `Find` is the walk that `Get`, `Delete` and `Modify` share. It keeps a
+  path of 16 frames, which a delete needs for the cleanup on its way back.
   `f.sp&depthMask` before `f.path[...] = frame{...}` proves that the index
-  fits into the path of 16 frames that the delete keeps for the cleanup on
-  its way back, and the check disappears. For `octets[d]` in `Lookup` and
-  `Contains` it stays: the slice has 4 or 16 bytes, the compiler cannot
-  know which. That check is a compare of two registers and is always
-  predicted correctly.
+  fits into this path, and the check disappears. For `octets[d]` in
+  `Lookup` and `Contains` it stays: the slice has 4 or 16 bytes, the
+  compiler cannot know which. That check is a compare of two registers and
+  is always predicted correctly.
 
 `-gcflags=-d=ssa/check_bce` lists all checks that remain.
 
@@ -357,13 +357,14 @@ over the whole table.
 
 `BenchmarkCacheSweep` makes this visible. The table stays the same, the
 full Tier-1 IPv4 table with its 31 MB. Only the number of probe addresses
-grows, from 256 to 4 million, all of them random addresses in random
-stored prefixes, drawn in a random order up to 64k probes, 4k for the
-chase; more are read in order, too many for the branch predictor to learn,
-and the probe slice streams through the prefetcher. With few probes, the
-touched nodes fit into L1 and L2. With more, they need the L3. From a few hundred thousand probes on, the
-whole table is in play. Two variants, both with `Lookup`, on the table
-and on its [frozen copy](Frozen-Tables.md), 13 MB:
+grows, from 256 to 4 million, all of them random addresses in random stored
+prefixes. Up to 64k probes, 4k for the chase, they are drawn in a random
+order. Larger probe sets are read in order: they are too many for the
+branch predictor to learn, and the prefetcher loads the probe slice ahead.
+With few probes, the touched nodes fit into L1 and L2. With more, they need
+the L3. From a few hundred thousand probes on, the whole table is in play.
+Two variants, both with `Lookup`, on the table and on its [frozen
+copy](Frozen-Tables.md), 13 MB:
 
 - **lookup:** independent lookups. The CPU works on several lookups at
   once and overlaps their cache misses. This is the **throughput** a
@@ -373,19 +374,19 @@ and on its [frozen copy](Frozen-Tables.md), 13 MB:
   the **latency** of a single lookup.
 
 The `chase` variant needs a loaded value. A `bool` from `Contains` is the
-result of branches, and the CPU predicts it and runs ahead speculatively;
-the dependency would exist only on paper. And both variants must do the
+result of branches, and the CPU predicts it and runs ahead speculatively:
+the next lookup would not really wait for it. And both variants must do the
 same work per lookup, so `lookup` uses `Lookup` too: `Contains` stops at
-the first covering prefix, and the difference between the columns would
-mix that with the dependency.
+the first covering prefix, and the difference between the columns would mix
+that with the dependency.
 
 Measured on the EPYC 9275F, a virtual machine whose cache sizes `lscpu`
 doesn't report reliably, and for the table also on a laptop with an AMD
-Ryzen 7 PRO 4750U, no virtual machine (512 KB L2 per core, 4 MB L3 per
-core complex), ns per lookup. The Ryzen columns were measured with the
-earlier lookup that kept a stack and with the probes in a fixed order,
-their small probe sets are too fast; the EPYC columns with the current
-lookup and the probes in a random order:
+Ryzen 7 PRO 4750U, no virtual machine (512 KB L2 per core, 4 MB L3 per core
+complex), ns per lookup. The Ryzen columns were measured with the earlier
+lookup that kept a stack and with the probes in a fixed order, so their
+times for small probe sets are too low. The EPYC columns were measured with
+the current lookup and with the probes in a random order:
 
 | probes | EPYC lookup | EPYC chase | EPYC frozen lookup | EPYC frozen chase | Ryzen lookup | Ryzen chase |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -402,20 +403,20 @@ lookup and the probes in a random order:
 
 The steps are the caches:
 
-- **Between 1k and 4k probes the L2 runs full.** On the EPYC the
-  throughput rises by a third and the latency by half, on the Ryzen they
-  rise by a fifth to a third.
+- **Between 1k and 4k probes the L2 runs full.** On the EPYC the time per
+  independent lookup rises by a third and the latency by half, on the Ryzen
+  they rise by a fifth to a third.
 - **On the Ryzen, the L3 runs full at 16k probes.** The latency jumps from
-  58 to over 210 ns, the lookups go to main memory. 4 MB of L3 hold only
-  a small part of the 31 MB table. The throughput jumps as well, from 35
-  to over 125 ns: overlapping the misses saves about 40 percent, but it
-  doesn't hide main memory.
-- **On the EPYC, there is no such jump.** The latency rises slowly to
-  about 95 ns, a lookup that misses DRAM on several levels would take far
-  longer. The L3 of one core complex, 32 MB, still holds the whole table
-  of 31 MB, just: **the full IPv4 Internet table, in BART, fits into the
-  L3 cache of a server CPU.** That is the payoff of 29 bytes per prefix.
-  The next section shows where that limit is.
+  58 to over 210 ns, the lookups go to main memory. 4 MB of L3 hold only a
+  small part of the 31 MB table. The time per independent lookup jumps as
+  well, from 35 to over 125 ns: overlapping the misses saves about 40
+  percent, but the lookups still wait for main memory.
+- **On the EPYC, there is no such jump.** The latency rises slowly to about
+  95 ns; a lookup that has to go to DRAM on several levels would take far
+  longer. The L3 of one core complex, 32 MB, is just large enough for the
+  whole table of 31 MB: **the full IPv4 Internet table, in BART, fits into
+  the L3 cache of a server CPU.** That is the payoff of 29 bytes per
+  prefix. The next section shows where that limit is.
 - **The frozen copy stays flat.** From 16k probes on it needs 11 to 14 ns
   per lookup and 33 ns of latency, whatever the number of probes: with 13 MB
   it fits into the L3 with room to spare, where the table, 31 MB, fills it.
@@ -473,28 +474,26 @@ for both.
 The 8k table is the exception, its frozen copy is larger than the table, the
 two arrays of direct pointing need 512 KiB.
 
-So the honest summary for IPv4 on the EPYC: `Lookup` takes **18 to 19 ns
-warm, about 45 ns over the whole table**, and 32 to 96 ns for a single
-isolated lookup, depending on where its nodes are. On the frozen copy:
-**6 to 7 ns warm, about 11 ns over the whole table**, and 16 to 33 ns
-isolated.
+In summary, for IPv4 on the EPYC: `Lookup` takes **18 to 19 ns warm, about
+45 ns over the whole table**, and 32 to 96 ns for a single isolated lookup,
+depending on where its nodes are. On the frozen copy: **6 to 7 ns warm,
+about 11 ns over the whole table**, and 16 to 33 ns isolated.
 
 ## Experiments that did not pay
 
-Every idea in BART was measured before it stayed. Some did not survive,
-and they are worth telling.
+I measured every idea in BART before I kept it. Here are some that did not
+pay.
 
-**An inlined leaf check, twice.** `netip.Prefix.Contains` was the only
-real call in the walk. It handles every case: IPv4 and IPv6, with and
-without zone, invalid prefixes. At a leaf, BART knows the IP version, so
-a short replacement for exactly that case seemed obvious. It was inlined
-as planned. Result: no gain, and IPv6 misses got 2–5 % slower: the
-replacement still worked on `ip`, which stayed live over the whole walk.
-A second replacement compared on the octets, but converted the stored
-`netip.Prefix` on every check: neutral again. What paid in the end was
-the third way, storing the leaf as address bits and length, see above.
-The measured replacement and the measured conversion were the wrong
-places; the stored format was the right one.
+**An inlined leaf check, twice.** `netip.Prefix.Contains` was the only real
+call in the walk. It handles every case: IPv4 and IPv6, with and without
+zone, invalid prefixes. At a leaf, BART knows the IP version, so a short
+replacement for exactly that case seemed obvious. It was inlined as
+planned. Result: no gain, and IPv6 misses got 2–5 % slower: the replacement
+still worked on `ip`, which stayed live over the whole walk. A second
+replacement compared on the octets, but converted the stored `netip.Prefix`
+on every check: neutral again. What paid in the end was the third way,
+storing the leaf as address bits and length, see above. Changing only the
+check was not enough, the stored format had to change.
 
 **Lookup without a stack, the first attempt.** The old lookup pushed every
 node on a stack and walked back up. The first lookup without a stack

@@ -16,13 +16,13 @@
 
 A lookup in BART descends the trie level by level, an IPv4 lookup in the
 full Internet table passes about three levels. Where the next node is in
-memory is known only after the current node has been read: the loads
-depend on each other, the CPU cannot overlap them, and every change of
-level costs at least one full memory access. A frozen table attacks that
-chain. It is the same trie in flat arrays, indices instead of pointers,
-the first two octets are resolved by one array access, and every node has
-the longest match for each of its octets ready, so the descent keeps
-nothing and searches nothing where it ends.
+memory is known only after the current node has been read: the loads depend
+on each other, the CPU cannot overlap them, and every change of level costs
+at least one full memory access. A frozen table shortens that chain. It is
+the same trie in flat arrays, with indices instead of pointers. The first
+two octets are resolved by one array access. And every node has the longest
+match for each of its octets ready, so a lookup keeps nothing on the way
+down and searches nothing at the end.
 
 Why not build all this into `Table` itself? Because an update would no
 longer be local. In a `Table` an update changes one node, and a persistent
@@ -64,9 +64,9 @@ How the frozen table came about is told at the end, in
 ## The trie in flat arrays
 
 A frozen table has the nodes, the leaves and the skip edges of the table,
-here called jumps, each at its place in the trie. What a node does not have
-any more are its prefixes and fringes: it has their result, the longest
-match for every octet.
+here called jumps, each at its place in the trie. A node no longer has its
+prefixes and fringes. It has their result instead: the longest match for
+every octet.
 
 ![A Table node with pointers and the same node in the flat arrays of a frozen table](images/frozen-layout.svg)
 
@@ -126,13 +126,13 @@ ranges. Where not even the nodes above have a match, as in the root of this
 table without a default route, the range has a value too, but its bit in
 `matches` is not set.
 
-So a value may be stored more than once. In the full Internet table these are
-12% more values than prefixes for IPv4 and 32% for IPv6. It can't get out of
-hand, there are never more than three values per prefix: a prefix adds at most
-two ranges to those of its node, a node without prefixes has one, and with path
-compression there are no more nodes than prefixes. For a pointer or a number
-that is less than what the prefixes needed; if `T` is a large struct, use a
-pointer to it.
+So a value may be stored more than once. In the full Internet table these
+are 12% more values than prefixes for IPv4 and 32% for IPv6. But there are
+never more than three values per prefix: a prefix adds at most two ranges
+to those of its node, a node without prefixes has one, and with path
+compression there are no more nodes than prefixes. For a pointer or a
+number that is less than what the prefixes needed; if `T` is a large
+struct, use a pointer to it.
 
 The `Table` cannot do this. A prefix inserted at the top would change the
 longest match in the nodes below it; a persistent update would have to copy
@@ -141,14 +141,14 @@ them all.
 The idea is not mine, it is from Poptrie (Asai and Ohara, 2015), which stores
 equal neighbors among its leaves only once.
 
-Why not store every value only once, with an index per range? I tried it. The
-value has to wait for its index, one load more in a row. With values of 8 bytes
-`Lookup` got 18% slower for IPv4 in the caches, 44% over the whole table and
-51% if each lookup waits for the one before, and the table got larger, 15.1
-instead of 12.0 bytes per IPv4 prefix. With structs of 64 bytes it saved 8% of
-the memory for IPv4 and 17% for IPv6, but `Lookup` was 6 to 25% slower. If you
-want that trade, you can have it: a `Table[uint32]`, its values are indices
-into a slice of your own.
+Why not store every value only once, with an index per range? I tried it.
+The index must be loaded before the value, one more dependent load. With
+values of 8 bytes `Lookup` got 18% slower for IPv4 in the caches, 44% over
+the whole table and 51% if each lookup waits for the one before, and the
+table got larger, 15.1 instead of 12.0 bytes per IPv4 prefix. With structs
+of 64 bytes it saved 8% of the memory for IPv4 and 17% for IPv6, but
+`Lookup` was 6 to 25% slower. If you want that trade, you can have it: a
+`Table[uint32]`, its values are indices into a slice of your own.
 
 ## An index in three steps
 
@@ -245,11 +245,11 @@ there is one encoding for both.
 
 ## Direct pointing
 
-Direct pointing is common ground in IP lookup, not my idea. DIR-24-8
+Direct pointing is a known technique in IP lookup, not my idea. DIR-24-8
 (Gupta, Lin and McKeown, 1998) resolves the first 24 bits of an IPv4
-address with one access into a table of 16 million entries, and DPDK's
-LPM library is built on it. DXR (Zec, Rizzo and Mikuc, 2012) starts with
-an array over the first 16 to 20 bits, Poptrie with 18 bits. BART uses 16
+address with one access into a table of 16 million entries, and DPDK's LPM
+library is built on it. DXR (Zec, Rizzo and Mikuc, 2012) starts with an
+array over the first 16 to 20 bits, Poptrie with 18 bits. BART uses 16
 bits, two octets: with a stride of 8 the array ends exactly at a node
 boundary, at depth 2, and the rest of the trie stays as it is. The papers
 are listed in the [references](The-Idea-Behind-BART.md#references) of The
@@ -407,14 +407,14 @@ of a leaf or jump. The full IPv4 table has no routes longer than /24, there
 one node is enough, at depth 2, and in it one word with a bit test.
 
 For 84% of the 65,536 IPv4 keys not even this node is needed, two octets
-decide. But to return early was slower than to read a node. Of random
-addresses in random routes, the probes of the benchmarks, direct pointing
-decides about a third, the others need a node, without a pattern, and a
-mispredicted branch costs more than one more bit from the caches. So these
-keys point to one of two shared nodes, one without any address contained and
-one with all of them. Now nearly every IPv4 lookup takes the same path,
-direct pointing and one word of one node, and an address with a match is
-found in about half the time.
+decide. But returning early was slower than reading a node. The probes of
+the benchmarks are random addresses in random routes. Direct pointing
+decides about a third of them, the others need a node. This has no pattern,
+and a mispredicted branch costs more than one more bit from the caches. So
+these keys point to one of two shared nodes, one without any address
+contained and one with all of them. Now nearly every IPv4 lookup takes the
+same path, direct pointing and one word of one node, and an address with a
+match is found in about half the time.
 
 For IPv6 direct pointing still returns early, there the branch has a
 pattern: two octets decide nearly all random addresses without a match, but
@@ -539,7 +539,7 @@ where 1.06M of the 1.08M IPv4 routes lie: direct pointing resolves the
 first two octets, of three nodes one is left. Its chase of 33.5 ns is
 close to the 33 ns of the cache sweep over the whole table.
 
-What a level costs shows in the latency, the step from one group to the
+The cost of a level is the difference in latency between one group and the
 next:
 
 | | `Table` | `Frozen` |
@@ -573,15 +573,15 @@ were measured with the benchmarks of that time, which ran their probes in
 a fixed order: the branch predictor learned the lookups, and the gains in
 the caches look larger than they are.
 
-My first guess was that the pointers cost the time, every slot of a
-`Table` node an interface value, every fringe and leaf an object on the
-heap. A prototype with flat arrays and indices was 3% faster and needed a
-third of the memory: the change of level stayed, now through an index.
-The second prototype removed level changes with direct pointing, about
-30% for IPv4. The third gave each child a covered bit, so a lookup
-knew on the way down which nodes hold a match; `Table` has since taken
-the idea over as a bitset of covered octets per node
-([chapter 5](Popcount-Compression.md#the-node)).
+My first guess was that the pointers cost the time: every slot of a `Table`
+node is an interface value, every fringe and leaf an object on the heap. A
+prototype with flat arrays and indices needed a third of the memory, but
+was only 3% faster: the changes of level were still there, now through an
+index. The second prototype removed level changes with direct pointing,
+about 30% for IPv4. The third gave each child a covered bit, so a lookup
+knew on the way down which nodes hold a match; `Table` has since taken the
+idea over as a bitset of covered octets per node ([chapter
+5](Popcount-Compression.md#the-node)).
 
 With probes in a random order the frozen copy was hardly faster than the
 `Table` in the caches, 3% for IPv4 hits instead of 30%. The hardware

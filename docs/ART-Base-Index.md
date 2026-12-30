@@ -1,17 +1,17 @@
 # 3. ART: Prefixes as a Complete Binary Tree
 
 > **In short:** the Allotment Routing Table (ART), invented by Donald E.
-> Knuth and described by Yoichi Hariguchi, numbers all prefixes of a
-> stride like the nodes of a complete binary tree. That works for any
-> stride; with a stride of 8 bits, as in BART, a node handles one octet of
-> the address: the prefixes of the relative lengths /0 to /7 get the
-> **base indices** 1 to 255, the prefixes that end exactly with the octet,
-> relative /8, the **fringe indices** 256 to 511, one per octet. So the
-> strides end at /8, /16, /24. The numbers encode the tree: parent,
-> children and ancestors are simple bit operations. ART keeps a node as an
-> array of these 511 prefixes and an array of 256 children; BART keeps the
-> numbering, but puts the fringes into the slots. That is the foundation of
-> everything that follows.
+> Knuth and described by Yoichi Hariguchi, numbers all prefixes of a stride
+> like the nodes of a complete binary tree. That works for any stride. With
+> a stride of 8 bits, as in BART, a node handles one octet of the address.
+> The prefixes of the relative lengths /0 to /7 get the **base indices** 1
+> to 255. The prefixes that end exactly with the octet, relative /8, get
+> the **fringe indices** 256 to 511, one per octet. So the strides end at
+> /8, /16, /24. The numbers encode the tree: parent, children and ancestors
+> are simple bit operations. ART keeps a node as an array of these 511
+> prefixes and an array of 256 children; BART keeps the numbering, but puts
+> the fringes into the slots. That is the foundation of everything that
+> follows.
 
 ## The prefixes of one stride
 
@@ -140,7 +140,7 @@ bit operations:
   descendants. **A longer prefix always has a larger index than every
   prefix that covers it.**
 
-The last property will be the key to the next chapter.
+The next chapter is based on the last property.
 
 ### The one idea behind ART
 
@@ -246,13 +246,13 @@ from 1 to 255, or a slot for a fringe. There is no prefix expansion:
 `10.1.2.0/23` is stored once, as index 129, not in two slots. A /17 is one
 index, not 128 slots.
 
-Classic ART keeps the base index but gives up the one place: it allots
-every prefix, copies its value into every entry below it, down to the
-fringe indices, that has no longer prefix of its own, so that a lookup
-reads one entry, the fringe of its octet. The price is paid by the
-updates. In the example of
-[The Idea Behind BART](The-Idea-Behind-BART.md#what-art-does-with-it-allotment), with
-stride 3, A at index 3 and B at index 6:
+Classic ART keeps the base index but gives up the one place. It allots
+every prefix: its value is copied into every entry below it that has no
+longer prefix of its own, down to the fringe indices. So a lookup reads
+only one entry, the fringe of its octet. But updates become expensive. In
+the example of [The Idea Behind
+BART](The-Idea-Behind-BART.md#what-art-does-with-it-allotment), with stride
+3, A at index 3 and B at index 6:
 
 1. Insert A: A goes into its own entry and all six below it, 6, 7, 12,
    13, 14 and 15.
@@ -274,13 +274,14 @@ time proportional to the number of prefixes stored in the node, not to
 the range below the prefix, and a delete needs no search for the next
 shorter prefix.
 
-BART allots only one thing, and only one bit of it: each node keeps a
-bitset of the octets its prefixes cover, so that a lookup can ask with one
-bit whether the node holds a match ([chapter 5](Popcount-Compression.md#the-node)).
-An insert ORs the precomputed octets of its prefix into it, a delete
-computes it again from the remaining prefixes, one OR each. No value is
-copied and no next shorter prefix is searched: which prefix is the longest
-match, and its value, stays in the one place of each prefix.
+Each value is stored only once, in the slice of values. In addition, each
+node keeps a bitset of the octets its prefixes cover, one bit per octet, so
+that a lookup can ask with one bit whether the node holds a match ([chapter
+5](Popcount-Compression.md#the-node)). An insert ORs the precomputed octets
+of its prefix into it, a delete computes it again from the remaining
+prefixes, one OR each. No value is copied and no next shorter prefix is
+searched: which prefix is the longest match, and its value, stays in the
+one place of each prefix.
 
 A node therefore has two parts:
 
@@ -290,9 +291,9 @@ A node therefore has two parts:
   a child node, a skip edge, a leaf or a fringe, or nothing.
 
 Both are just sets of small numbers, 1 to 255 and 0 to 255. Chapter 5 shows
-how BART stores them compactly. But first the question that makes a
-routing table: which stored prefix of a node is the longest one that covers
-a given octet?
+how BART stores them compactly. But first the central question of a routing
+table: which stored prefix of a node is the longest one that covers a given
+octet?
 
 ## Source
 

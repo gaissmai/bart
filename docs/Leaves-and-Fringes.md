@@ -120,9 +120,8 @@ more than 16 MB.
 
 ## When a slot needs a node
 
-What happens when a second prefix arrives for a slot that holds a leaf or a
-fringe? The slot then has two prefixes below it and needs a node. But at
-which depth?
+When a second prefix arrives for a slot that holds a leaf or a fringe, the
+slot has two prefixes below it and needs a node.
 
 A node directly below the slot is not always enough. Two IPv6 host routes
 like `2001:db8::1/128` and `2001:db8::2/128` share 15 octets and differ
@@ -130,11 +129,10 @@ only in the last one. A node at the next depth would again hold just one
 entry, the way down to the next node, and so would the next one: a chain
 of nodes with a single entry each.
 
-BART creates exactly one node, directly at the depth where the two
-prefixes part, and jumps over the octets in between. Besides leaf and
-fringe compression, this is another kind of **path compression**: the
-classic idea of the Patricia trie from chapter 2, applied to whole octets
-instead of single bits, and the subject of the next chapter.
+BART creates exactly one node, directly at the depth where the two prefixes
+part, and jumps over the octets in between. Besides leaf and fringe
+compression, this is another kind of **path compression**, the subject of
+the next chapter.
 
 ---
 

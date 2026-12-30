@@ -130,8 +130,8 @@ pool and test. Every operation is also applied to the golden table; in the
 test of mixed operations, 120 random inserts and deletes, in place and
 persistent, both are compared after every tenth operation.
 
-The real tables still matter, for the other end: depth, size, and the
-shape of the real Internet. Both kinds of data are needed.
+The real tables are still needed, for depth, size, and the shape of the
+real Internet.
 
 ## Beyond the answers: the structure
 
@@ -161,8 +161,8 @@ At the end it checks the bound that follows from the first invariant:
 
 ## Versions must not change
 
-Persistence is a promise about the past: the old version stays exactly as
-it was. The tests check that in several ways.
+Persistence means that the old version stays exactly as it was. The tests
+check that in several ways.
 
 - **Structure and values before and after.** Before a persistent update,
   the test dumps the old table, its structure and its values. After the
@@ -294,7 +294,7 @@ silently break.
 
 | | |
 |---|---:|
-| test functions | 244 |
+| test functions | 243 |
 | examples, all with checked output | 10 |
 | fuzz targets | 7 |
 | coverage, package `bart` | 98.3 % |

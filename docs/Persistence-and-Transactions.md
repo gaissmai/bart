@@ -20,7 +20,7 @@ but every lookup pays for taking and releasing the lock, and on many CPU
 cores the shared lock word itself becomes a bottleneck. A lookup of 10
 nanoseconds can easily cost more for its lock than for the lookup.
 
-BART takes another route: **readers never wait and never take a lock.**
+BART works differently: **readers never wait and never take a lock.**
 
 ## Persistent updates
 

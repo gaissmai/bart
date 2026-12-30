@@ -120,11 +120,12 @@ So:
   place; store a new one instead, see [the rules](#rules).
 
 A frozen `Table` stores a value for each range of addresses with the same
-longest match, not for each prefix: in the full Internet table 12% more values
-for IPv4 and 32% for IPv6, at most three times as many, but with much less
-overhead, 12 instead of 29 bytes per IPv4 prefix with `*Route`. So for a frozen
-copy a large struct is better stored as a pointer or an index. A frozen `Lite`
-takes 1 byte instead of 19.
+longest match, not for each prefix. In the full Internet table that is 12%
+more values than prefixes for IPv4 and 32% for IPv6, in any table at most
+three times as many. But the overhead is much smaller: 12 instead of 29
+bytes per IPv4 prefix with `*Route`. So for a frozen copy a large struct is
+better stored as a pointer or an index. A frozen `Lite` takes 1 byte
+instead of 19.
 
 ## Which method answers which question
 
@@ -377,9 +378,9 @@ instruction directly. On an older CPU such a binary does not start, see
 
 ### In packets per second
 
-Turned around, a time per lookup is a rate: 10⁹ divided by the
-nanoseconds. On one core of the EPYC that gives, roughly, for `Lookup` on
-`Table` and `Frozen`:
+The lookups per second are 10⁹ divided by the nanoseconds per lookup. On
+one core of the EPYC that gives, roughly, for `Lookup` on `Table` and
+`Frozen`:
 
 | lookups per second, one core | IPv4 | IPv6 |
 |---|---:|---:|

@@ -29,7 +29,7 @@ positions:
 - a **slice** with the items of the occupied positions only, packed, in
   ascending order of their index. An item is the **payload** of its index:
   in the prefix table a value of type `T`, e.g. a next hop; in the slots a
-  child node, or one of the space savers of the next chapters.
+  child node, a leaf, a fringe or a skip edge (chapters 6 and 7).
 
 ![A popcount-compressed sparse array](images/sparse-array.svg)
 
@@ -118,18 +118,17 @@ The size of the items is known:
   routing table that is typically a pointer to a larger route structure,
   **8 bytes**.
 - **slot items** are of type `any`, because a slot can hold different kinds
-  of content: a child node, or one of the space savers of the next two
-  chapters. An `any` is an interface, a type word and a pointer,
-  **16 bytes**.
+  of content: a child node, a leaf, a fringe or a skip edge. An `any` is an
+  interface, a type word and a pointer, **16 bytes**.
 
 ## What popcount compression gives
 
 An uncompressed ART node needs 4 KiB, however few entries it has. A
-popcount-compressed BART node needs 160 bytes plus 8 bytes per prefix and 16
-bytes per occupied slot: with 3 prefixes and 2 slots that is
-160 + 3 × 8 + 2 × 16 = **216 bytes**, about a nineteenth. On both sides that
-is the node alone, without spare capacity and without the objects its slots
-point to; [chapter 6](Leaves-and-Fringes.md) counts those.
+popcount-compressed BART node needs 160 bytes plus 8 bytes per prefix and
+16 bytes per occupied slot: with 3 prefixes and 2 slots that is 160 + 3 ×
+8 + 2 × 16 = **216 bytes**, about a nineteenth. Both numbers are for the
+node alone, without spare capacity and without the objects its slots point
+to; [chapter 6](Leaves-and-Fringes.md) counts those.
 
 Real nodes are mostly far from full. The nodes of the Tier-1 tables below
 the root, counted by their entries, prefixes plus occupied slots:
@@ -154,9 +153,9 @@ the slot is occupied, one popcount for its position, one load.
 slot with a single array access, as fast as it gets, but pays with 4 KiB
 per node. BART pays one popcount per step and needs, values included, less
 than a third of that memory for the full IPv4 table and less than a tenth
-for the IPv6 table. It gives up the last bit of speed for a large gain in
-memory, and with millions of prefixes, memory that fits into the caches
-also makes the lookups fast again.
+for the IPv6 table. It gives up a little speed and saves a lot of memory.
+And with millions of prefixes, a table that fits into the caches also makes
+the lookups fast again.
 
 But some nodes would still be wasteful: a node with a single entry, just to
 carry one prefix further down. The next chapter removes them.
