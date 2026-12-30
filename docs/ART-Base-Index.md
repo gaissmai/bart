@@ -274,14 +274,14 @@ time proportional to the number of prefixes stored in the node, not to
 the range below the prefix, and a delete needs no search for the next
 shorter prefix.
 
-Each value is stored only once, in the slice of values. In addition, each
-node keeps a bitset of the octets its prefixes cover, one bit per octet, so
-that a lookup can ask with one bit whether the node holds a match ([chapter
-5](Popcount-Compression.md#the-node)). An insert ORs the precomputed octets
-of its prefix into it, a delete computes it again from the remaining
-prefixes, one OR each. No value is copied and no next shorter prefix is
-searched: which prefix is the longest match, and its value, stays in the
-one place of each prefix.
+The value of a prefix /0 to /7 is stored only once, in the slice of values.
+In addition, each node keeps a bitset of the octets its prefixes cover, one
+bit per octet, so that a lookup can ask with one bit whether the node holds
+a match ([chapter 5](Popcount-Compression.md#the-node)). An insert ORs the
+precomputed octets of its prefix into it, a delete computes it again from
+the remaining prefixes, one OR each. No value is copied and no next shorter
+prefix is searched: which prefix is the longest match, and its value, stays
+in the one place of each prefix.
 
 A node therefore has two parts:
 
