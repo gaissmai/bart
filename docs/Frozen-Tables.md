@@ -25,9 +25,10 @@ match for each of its octets ready, so a lookup keeps nothing on the way
 down and searches nothing at the end.
 
 Why not build all this into `Table` itself? Because an update would no
-longer be local. In a `Table` an update changes one node, and a persistent
-one copies only the path to it, about 10 KB for IPv4, and shares the rest
-with the old version. A frozen table is fast because it gives that up:
+longer be local. In a `Table` an update changes one or two nodes, and a
+persistent one copies only the path to them, about 10 KB for IPv4, and
+shares the rest with the old version. A frozen table is fast because it
+gives that up:
 
 - The nodes, their children and their values lie one after the other in a few
   arrays, none of them can grow or be shared on its own.
@@ -39,8 +40,9 @@ with the old version. A frozen table is fast because it gives that up:
 
 A transaction would not change that: at best it does once per batch what
 `Freeze` does after the batch anyway. So all updates go into the `Table`,
-one by one or in a `Txn`, and the next `Freeze` takes them over, after every
-batch if you like.
+one by one or in a `Txn`, and then you freeze it again, after every batch
+if you like. With a `Txn`, freeze the table that `Commit` returns, the old
+one stays unchanged.
 
 So the work is split, as in a router. The control plane keeps the routing
 table, the RIB: complete, updated whenever a route changes. The data
@@ -539,8 +541,8 @@ where 1.06M of the 1.08M IPv4 routes lie: direct pointing resolves the
 first two octets, of three nodes one is left. Its chase of 33.5 ns is
 close to the 33 ns of the cache sweep over the whole table.
 
-The cost of a level is the difference in latency between one group and the
-next:
+The difference in latency between one group and the next shows roughly what
+one more level costs:
 
 | | `Table` | `Frozen` |
 |---|---:|---:|
