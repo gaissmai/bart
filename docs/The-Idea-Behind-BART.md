@@ -150,7 +150,7 @@ Performance Engineering in Go](Performance-Engineering-in-Go.md)).
 
 The cut changes where a lookup starts. The key itself, 13 in the drawing,
 has no bit in the prefix bitset any more, so the search begins one level
-higher, at its parent, 13 >> 1 = 6. That is why the drawing takes
+higher, at its parent, `13>>1 = 6`. That is why the drawing takes
 `LookupTbl[6]` for key 5. In BART `art.OctetToIdx` computes this index
 directly from the octet, and the lookup table needs only 256 entries
 instead of 512.
