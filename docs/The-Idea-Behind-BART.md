@@ -52,9 +52,9 @@ stride of 3, so that the numbers stay small and the tree fits in a drawing:
 
 | | bits | call | index |
 |---|---|---|---|
-| prefix A | `1₂` | `baseIndex(100₂, 1)` | `11₂` = 3 |
-| prefix B | `10₂` | `baseIndex(100₂, 2)` | `110₂` = 6 |
-| key 5 | `101₂` | `baseIndex(101₂, 3)` | `1101₂` = 13 |
+| <span class="in-blue">prefix A</span> | <span class="in-blue">`1₂`</span> | `baseIndex(100₂, 1)` | <span class="in-blue">`11₂` = 3</span> |
+| <span class="in-green">prefix B</span> | <span class="in-green">`10₂`</span> | `baseIndex(100₂, 2)` | <span class="in-green">`110₂` = 6</span> |
+| **key 5** | **`101₂`** | `baseIndex(101₂, 3)` | **`1101₂` = 13** |
 
 The key of a lookup needs no rule of its own, it is the prefix with the
 full length. And now the tree comes for free:
