@@ -180,7 +180,7 @@
 <line x1="815.0" y1="125" x2="762.5" y2="151" class="ln"/>
 <line x1="815.0" y1="125" x2="867.5" y2="151" class="ln"/>
 <circle cx="710.0" cy="60" r="13" class="bxw"/>
-<text x="710.0" y="64" class="ts" text-anchor="middle">1</text>
+<text x="710.0" y="64" class="tb" text-anchor="middle">1</text>
 <circle cx="605.0" cy="112" r="13" class="bx"/>
 <text x="605.0" y="116" class="ts" text-anchor="middle">2</text>
 <circle cx="815.0" cy="112" r="13" class="bxa"/>
