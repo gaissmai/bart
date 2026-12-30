@@ -49,9 +49,10 @@ code, kbd, pre {
   background-color: rgba(128, 128, 128, 0.12);
 }
 
-/* The interactive figures, see javascripts/demo.js, in the colors of the SVGs. */
+/* The interactive figures, see javascripts/demo.js, and names in the text,
+   in the colors of the SVGs. */
 
-.bart-demo {
+.bart-demo, .in-blue, .in-green {
   --text: #1f2328;
   --muted: #59636e;
   --gray: #8c959f;
@@ -65,7 +66,7 @@ code, kbd, pre {
 }
 
 @media (prefers-color-scheme: dark) {
-  .bart-demo {
+  .bart-demo, .in-blue, .in-green {
     --text: #e6edf3;
     --muted: #9198a1;
     --gray: #6e7681;
@@ -78,6 +79,9 @@ code, kbd, pre {
     --yellow-bg: #3b2e00;
   }
 }
+
+.md-typeset :is(.in-blue, .in-blue code) { color: var(--blue); font-weight: bold; }
+.md-typeset :is(.in-green, .in-green code) { color: var(--green); font-weight: bold; }
 
 .bart-demo form {
   display: flex;
