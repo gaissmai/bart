@@ -83,9 +83,9 @@ prefix the **base** of the node.
 ### Problem 1: prefixes that don't end on an octet boundary
 
 `10.1.0.0/16` ends exactly after two octets: it is the slot 1 in the node
-at depth 1. But most prefixes in a real table are not that convenient.
-Where does `10.1.2.0/23` go? Its first 16 bits lead to the node at depth 2,
-and the remaining 7 bits cover two of the 256 slots there:
+at depth 1. But about a third of the prefixes in a real table do not end at
+an octet border. Where does `10.1.2.0/23` go? Its first 16 bits lead to the
+node at depth 2, and the remaining 7 bits cover two of the 256 slots there:
 
 ![Prefix expansion in a multibit trie](images/prefix-expansion.svg)
 

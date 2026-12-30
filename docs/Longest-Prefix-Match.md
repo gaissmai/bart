@@ -14,8 +14,8 @@ shorter prefix covers a larger range, a longer prefix a smaller one, and two
 prefixes are either disjoint or one lies completely inside the other. They
 never overlap partially.
 
-So a table with many prefixes contains whole towers of nested prefixes. Take
-this small routing table:
+So a table with many prefixes contains prefixes that are nested several
+levels deep. Take this small routing table:
 
 | prefix | next hop |
 |---|---|
@@ -70,13 +70,14 @@ itself needs much more memory than the prefixes.
 
 **Sorting** helps for many range problems: sort the ranges, then binary
 search. Nested ranges have no single order that finds the innermost one in
-one search, but they can be cut beforehand into disjoint ranges, each with
+one search. But they can be cut beforehand into disjoint ranges, each with
 the value of the innermost prefix that covers it, as Lampson, Srinivasan
 and Varghese did in 1998. Then one binary search finds the longest match,
 in little memory, and some libraries do just that. The price is the
-updates: a short prefix that comes or goes can change the values of many
-ranges, so the table is rebuilt instead. And a million ranges are about 20
-dependent steps per lookup, fast in the caches, much slower out of them.
+updates: inserting or deleting a short prefix can change the values of many
+ranges, so the table is rebuilt instead. And with a million ranges a lookup
+needs about 20 dependent steps, fast in the caches, much slower outside of
+them.
 
 ## What is needed
 

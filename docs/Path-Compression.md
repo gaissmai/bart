@@ -30,8 +30,7 @@ whole octets instead of single bits.
 ## Skip edges
 
 A **skip edge** is a slot content like a leaf or a fringe. It points to a
-node, but not to a node directly below: to a node at a depth more than one
-level deeper. It stores two things:
+node that is more than one level deeper. It stores two things:
 
 - the **depth** of its target node;
 - the **base** of its target, the octets that every address below the jump
@@ -207,11 +206,10 @@ A bound of 2N, as often given for trees, counts every stored element as a
 node. In BART, leaves and fringes are entries in a slot, not nodes, which
 halves the bound.
 
-The fourth invariant has a pleasant consequence: two tables with the same
-prefixes have the same shape. Comparing them for equality is a structural
-walk, and the tests can check that a table after thousands of random
-updates has exactly the structure of a table freshly built from its
-prefixes.
+Because of the fourth invariant, two tables with the same prefixes have the
+same shape. Comparing them for equality is a structural walk, and the tests
+can check that a table after thousands of random updates has exactly the
+structure of a table freshly built from its prefixes.
 
 ## The effect
 
