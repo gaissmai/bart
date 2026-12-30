@@ -30,8 +30,9 @@ during the development, as I will show below.
 
 ## The heart of ART: one function
 
-ART gives every prefix inside a node a number, its **base index**. One
-function computes it, everything else follows from it:
+ART is a multibit trie: it takes several bits of the address in one step,
+the **stride**. Every prefix within a stride gets a number, its **base
+index**. One function computes it, everything else follows from it:
 
 ```go
 // baseIndex returns the number of the prefix key/len within a stride.
@@ -46,7 +47,8 @@ value 0, but they are three different prefixes. With the 1 in front they
 are `10₂`, `100₂` and `1000₂`, three different numbers: the position of the
 1 is the length.
 
-Three prefixes with a stride of 3, so that the numbers stay small:
+An example with three prefixes. BART has a stride of 8, but here I take a
+stride of 3, so that the numbers stay small and the tree fits in a drawing:
 
 | | bits | call | index |
 |---|---|---|---|
