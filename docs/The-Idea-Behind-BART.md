@@ -109,15 +109,15 @@ says whether prefix *i* is stored. Nothing is copied, every prefix exists
 exactly once.
 
 The longest match is still easy to find, because the numbering encodes the
-tree: the prefixes that cover an octet are the parent of the octet's index
-and all its ancestors, `i>>1, i>>2, …, 1`. That set depends only on the
-parent `i>>1`, so it can be **precomputed** for every index: in the lookup
-table `lpm.LookupTbl`, entry `idx` holds `idx` and all its ancestors. The
-covering prefixes that are stored are then the intersection of two bitsets,
-**one AND**. And because a longer prefix always has a larger index, the
-highest set bit of the result is the longest match, **one leading-zero
-count**. No loop over the prefix lengths, no branch per prefix. Chapter 4
-shows this [bitset trick](The-Bitset-Trick.md) in detail.
+tree: the prefixes that cover an octet, the key of the lookup, are the
+ancestors of its base index *i*: `i>>1, i>>2, …, 1`. That set depends only
+on the key, not on what is stored, so it can be **precomputed**, as a
+bitset in the lookup table `lpm.LookupTbl`. The covering prefixes that are
+stored are then the intersection of two bitsets, **one AND**. And because a
+longer prefix always has a larger index, the highest set bit of the result
+is the longest match, **one leading-zero count**. No loop over the prefix
+lengths, no branch per prefix. Chapter 4 shows this [bitset
+trick](The-Bitset-Trick.md) in detail.
 
 The same bitset gives the second half for free. The values are kept in a
 dense array, only as many entries as there are prefixes. The position of
@@ -149,6 +149,13 @@ the compiler to **inline** them into the walk down the trie. `Contains`
 and `Lookup` call no other function on their way; they are too large to
 be inlined themselves
 ([12. Performance Engineering in Go](Performance-Engineering-in-Go.md)).
+
+The cut changes where a lookup starts. The key itself, 13 in the drawing,
+has no bit in the prefix bitset any more, so the search begins one level
+higher, at its parent, 13 >> 1 = 6. That is why the drawing takes
+`LookupTbl[6]` for key 5. In BART `art.OctetToIdx` computes this index
+directly from the octet, and the lookup table needs only 256 entries
+instead of 512.
 
 ## Fringes fell out of the cut
 
