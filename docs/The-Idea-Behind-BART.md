@@ -76,10 +76,11 @@ show below. [Chapter 3](ART-Base-Index.md) derives all this step by step.
 
 ## What ART does with it: allotment
 
-Classic ART stores the node as an array over all these indices and
-**allots** every prefix: its value is copied into every position below it
-that has no longer prefix of its own. A lookup then reads one entry, the
-one of the key, and has the longest match at once.
+A node of the trie holds the prefixes of one stride. Classic ART stores it
+as an array over all these indices and **allots** every prefix: its value
+is copied into every position below it that has no longer prefix of its
+own. A lookup then reads one entry, the one of the key, and has the longest
+match at once.
 
 The drawing shows the node with the prefixes A and B from above, on both
 sides, and the lookup of key 5:
