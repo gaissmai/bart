@@ -145,10 +145,8 @@ coincide with the octets, so they are no prefixes of this node but its
 words. With a fixed size of four words the loops over a bitset can be
 **unrolled**: four independent instructions without a loop counter, which
 the CPU runs side by side, and the bitset functions stay small enough for
-the compiler to **inline** them into the walk down the trie. `Contains`
-and `Lookup` call no other function on their way; they are too large to
-be inlined themselves
-([12. Performance Engineering in Go](Performance-Engineering-in-Go.md)).
+the compiler to **inline** them into the walk down the trie ([12.
+Performance Engineering in Go](Performance-Engineering-in-Go.md)).
 
 The cut changes where a lookup starts. The key itself, 13 in the drawing,
 has no bit in the prefix bitset any more, so the search begins one level
