@@ -1,10 +1,9 @@
 // Copyright (c) 2026 Karl Gaissmaier
 // SPDX-License-Identifier: MIT
 
-// Package art implements the base index mapping of the Allotment Routing
-// Table (ART) algorithm by Donald E. Knuth. It summarizes the functions and
-// their inverse functions for mapping between a prefix within one 8-bit
-// stride and its base index.
+// Package art implements the base index of the Allotment Routing Table (ART)
+// algorithm by Donald E. Knuth: the functions that map a prefix within one
+// 8-bit stride to its base index, and back.
 //
 // The base index numbers the prefixes of a stride like the nodes of a complete
 // binary tree, in the same way as the elements of a binary heap:

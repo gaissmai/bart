@@ -38,16 +38,17 @@ import (
 )
 
 // LiteFrozen is an immutable copy of a Lite for fast Contains, made by
-// [Lite.Freeze]. For when it pays off and how to use it see [Frozen].
+// [Lite.Freeze]. See [Frozen] for when it pays off and how to use it.
 //
-// It keeps only what Contains needs, not the prefixes: what a shorter prefix
-// covers is not stored, neighbors that fill an octet are merged. The full
-// IPv4 Internet table takes about 1 MiB, and Contains of an address with a
-// match little more than a quarter of the time of [Lite.Contains], for IPv6
-// two thirds, in the caches. An [Lite.AggregatePersist] before Freeze is not
-// necessary. Freezing the full IPv4 table takes about 7 ms.
+// It keeps only what Contains needs, not the prefixes: a prefix covered by
+// a shorter one is not stored, and neighbors that fill an octet are merged.
+// The full IPv4 Internet table takes about 1 MiB. With a match, Contains
+// takes little more than a quarter of the time of [Lite.Contains] for IPv4
+// and two thirds for IPv6, if the data is in the CPU caches. An
+// AggregatePersist before Freeze is not necessary. Freezing the full IPv4
+// table takes about 7 ms.
 //
-// The zero value and a nil *LiteFrozen are not valid, use Lite.Freeze.
+// The zero value and a nil *LiteFrozen are not valid, use [Lite.Freeze].
 type LiteFrozen struct {
 	// root node per IP version, noNode for an empty version
 	root4, root6 uint32

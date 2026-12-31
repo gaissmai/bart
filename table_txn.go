@@ -11,15 +11,15 @@ import (
 	"github.com/gaissmai/bart/internal/nodes"
 )
 
-// Txn is a transaction on a [Table]: it batches many updates into one new
-// table, much cheaper than one persistent update per change.
+// Txn is a transaction on a [Table]: many updates give one new table, much
+// cheaper than one persistent update per change.
 //
 // A persistent update copies the whole path of the prefix, also the root
-// with its large slot array, even if the previous update copied the same
-// nodes and nobody sees that intermediate version. A transaction copies
-// each node only once; its copies and new nodes are its own and are changed
-// in place afterwards. After a burst of updates, e.g. a BGP session reset,
-// most of them only cost the change itself.
+// with its large slot array, even if the update before copied the same
+// nodes and nobody sees the version in between. A transaction copies each
+// node only once. The copies and the new nodes belong to the transaction,
+// later updates change them in place. In a burst of updates, e.g. after a
+// BGP session reset, most of them only cost the change itself.
 //
 //	tx := current.Load().Txn()
 //	for _, u := range updates {
@@ -31,54 +31,41 @@ import (
 //	}
 //	current.Store(tx.Commit())
 //
-// The table the transaction started from stays unchanged during and after
-// the transaction, readers may keep using it. It must not be updated in
-// place while the transaction is open or while the committed table is in
-// use: they share nodes, see Table. Get, Lookup and Contains on the
-// transaction see its current state.
+// The transaction doesn't change the table it started from, readers may
+// keep using it. Don't update that table in place while the transaction is
+// open or while the committed table is in use: they share nodes, see
+// [Table]. Get, Lookup and Contains on the transaction see its current
+// state.
 //
-// A Txn must only be used by one goroutine. Commit returns the new table
-// and ends the transaction; any further use panics. To discard a
-// transaction, just drop it. A Txn must not be copied by value, see Copies
-// below.
+// Only one goroutine may use a Txn. Commit returns the new table and ends
+// the transaction; any further use panics. To discard a transaction, just
+// drop it. Never copy a Txn by value, see Copies below.
 //
 // Values are not copied: the committed table shares them with the table
 // the transaction started from. If T is or contains a pointer, slice or
-// map, never change a value from either table in place, also not the old
-// value in a Modify callback; store a new value instead. See Persistent
-// updates in [Table].
+// map, never change a stored value in place, neither one from these two
+// tables nor the old value in a Modify callback; store a new value instead.
+// See Persistent updates in [Table].
 //
 // # Copies
 //
-// A Txn is used through the pointer that [Table.Txn] returns and must not
-// be copied by value. Original and copy would share the nodes the
-// transaction owns and change them in place, but count the prefixes
-// separately: after a commit the size of the table could be wrong.
+// Use a Txn only through the pointer that [Table.Txn] returns. A copy by
+// value would share the nodes that belong to the transaction. Both would
+// change them in place, but each would count its prefixes on its own: after
+// a commit the size of the table could be wrong.
 //
-// Two checks catch copies:
+// Two checks catch copies, as for a [Table]: go vet reports a copy, and at
+// run time every method panics on a copy. Table.Txn stores the address of
+// the new Txn in the Txn itself, and every method compares it with its
+// receiver, see the example there. That costs one comparison of two
+// pointers per method call. The original stays usable.
 //
-//   - At compile time, go vet's copylocks check reports a copy, because a
-//     Txn contains a zero-length sync.Mutex array, as Table does.
-//   - At run time, every method panics on a copy, see below.
+// The zero value, a Txn not made by Table.Txn, has no address stored and
+// panics the same way.
 //
-// For the run time check, Table.Txn stores the address of the new Txn in
-// the Txn itself, and every method compares it with its receiver. A copy
-// by value copies that field too, but lies at another address, so in a
-// method called on the copy the stored address doesn't match:
-//
-//	original  at 0xc000100000, stored 0xc000100000: equal, ok
-//	copy      at 0xc000200000, stored 0xc000100000: different, panic
-//
-// The original stays usable, only the copy is blocked. The zero value, a
-// Txn not created by Table.Txn, has no address stored and panics the same
-// way; it would have no writer anyway. The check costs one comparison of
-// two pointers per method call. The address is stable: Table.Txn returns
-// a pointer, the Txn lives on the heap, and Go doesn't move heap objects.
-//
-// The run time check sees what go vet doesn't, e.g. copies made with
-// reflect. It reports the use of a copy, not the copying itself; and a
-// copy written back to the address of the original passes it. The same
-// technique protects strings.Builder in the standard library.
+// The run time check also finds copies that go vet can't see, e.g. those
+// made with reflect. It reports the use of a copy, not the copying itself.
+// A copy written back to the address of the original is not found.
 type Txn[T any] struct {
 	// used by -copylocks checker from `go vet`, as in Table
 	_ [0]sync.Mutex

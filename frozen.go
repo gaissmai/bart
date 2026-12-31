@@ -161,28 +161,31 @@ import (
 const frozenDirMin = 1024
 
 // Frozen is an immutable copy of a Table for fast lookups, made by
-// [Table.Freeze]. On a full Internet table a lookup of an address with a
-// match is about 60% faster for IPv4 and 40% for IPv6 than on the table,
-// in the caches; over the whole IPv4 table it is four times as fast. With
-// pointers as values the frozen table needs less than half the memory for IPv4
-// and 60% for IPv6. For a Lite see [LiteFrozen].
+// [Table.Freeze]. For a Lite see [LiteFrozen].
 //
-// It keeps the longest match of every address, not the prefixes, and a value
-// may be stored more than once, up to three times the number of prefixes in
-// total: if T is large, use pointers, or indices into a slice of your own.
+// On a full Internet table, a lookup with a match takes about 60% less time
+// than on the Table for IPv4 and 40% less for IPv6, if the data is in the
+// CPU caches; over the whole IPv4 table it is four times as fast. With
+// pointers as values, the frozen copy needs less than half the memory for
+// IPv4 and 60% for IPv6.
 //
-// The trie of the table is compiled into flat arrays, linked by indices
-// instead of pointers.
-// For an IP version with at least 1,024 prefixes, direct pointing resolves
-// the first 16 bits of an address with one array access, at a cost of
-// 512 KiB; below, a lookup starts at the root.
+// It keeps the longest match of every address, not the prefixes. A value
+// may be stored more than once, in total there are at most three times as
+// many values as prefixes: if T is large, use pointers, or indices into a
+// slice of your own.
 //
-// A frozen table never changes. It is meant for large tables that are read
-// much more often than they change, e.g. a forwarding table: keep the Table
-// for updates, freeze a snapshot and publish it, e.g. with atomic.Pointer;
-// the readers use the frozen table without locks while the next one is
-// made. Freezing the full IPv4 Internet table takes about 60 ms with
-// pointer values: freeze after a batch of updates, not after each one.
+// The trie is compiled into flat arrays, linked by indices instead of
+// pointers. For an IP version with at least 1,024 prefixes, one array
+// access resolves the first 16 bits of an address (direct pointing). That
+// array takes 512 KiB, so with a few thousand prefixes the frozen copy is
+// larger than the table. With fewer than 1,024, a lookup starts at the root.
+//
+// A frozen table never changes. Use it for large tables that are read much
+// more often than they change, e.g. a forwarding table: keep the Table for
+// updates, freeze it, and publish the copy, e.g. with atomic.Pointer. The
+// readers use the frozen copy without locks while the next one is made.
+// Freezing the full IPv4 Internet table takes about 60 ms with pointer
+// values: freeze after a batch of updates, not after each one.
 //
 //	var fib atomic.Pointer[bart.Frozen[*Route]]
 //	fib.Store(rib.Freeze()) // before the readers start, also with an empty rib
@@ -193,15 +196,16 @@ const frozenDirMin = 1024
 //	// readers
 //	route, ok := fib.Load().Lookup(ip)
 //
-// Combined with [Table.AggregatePersist], rib.AggregatePersist().Freeze(),
-// the frozen table is smaller again and every lookup gives the same result,
-// up to values that are equal by an Equal method of T, see there.
+// With [Table.AggregatePersist] before it, rib.AggregatePersist().Freeze(),
+// the frozen copy is even smaller, and every lookup gives the same result.
+// If T has an Equal method, the value may be another one that is equal, see
+// there.
 //
-// The frozen table has its own trie, but its values are copies by
-// assignment: a pointer value points to the same object as in the table,
-// see Table.Freeze.
+// The frozen copy has its own trie, but the values are copied by
+// assignment: a pointer points to the same object as in the table, see
+// [Table.Freeze].
 //
-// The zero value and a nil *Frozen are not valid, use Table.Freeze.
+// The zero value and a nil *Frozen are not valid, use [Table.Freeze].
 type Frozen[T any] struct {
 	// root node per IP version, noNode for an empty version
 	root4, root6 uint32
