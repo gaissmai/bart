@@ -6,7 +6,8 @@
 // # T as type struct{} Detection
 //
 // IsEmptyStruct[T] reports whether T is `struct{}`. Such values carry no
-// information, dumps and prints leave them out.
+// information: Table.Fprint leaves them out, and AggregatePersist doesn't
+// compare them.
 //
 // # Value Equality
 //

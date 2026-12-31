@@ -176,9 +176,10 @@ const frozenDirMin = 1024
 //
 // The trie is compiled into flat arrays, linked by indices instead of
 // pointers. For an IP version with at least 1,024 prefixes, one array
-// access resolves the first 16 bits of an address (direct pointing). That
-// array takes 512 KiB, so with a few thousand prefixes the frozen copy is
-// larger than the table. With fewer than 1,024, a lookup starts at the root.
+// access resolves the first 16 bits of an address (direct pointing). This
+// needs two arrays, together 512 KiB per IP version, so with a few thousand
+// prefixes the frozen copy is larger than the table. With fewer than 1,024,
+// a lookup starts at the root.
 //
 // A frozen table never changes. Use it for large tables that are read much
 // more often than they change, e.g. a forwarding table: keep the Table for
