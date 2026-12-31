@@ -45,9 +45,9 @@
 //
 // # Node types
 //
-// The node is the BART node: an ART prefix table for the prefixes that end
-// inside its stride (relative lengths /0../7), plus 256 slots. A slot of a
-// node at depth d holds one of:
+// A node has an ART prefix table for the prefixes that end inside its
+// stride (relative lengths /0../7), and 256 slots. A slot of a node at
+// depth d holds one of:
 //
 //	*Node[T]    plain edge, the kid is at depth d+1
 //	*Skip[T]    jump edge, the kid is at depth skip.depth > d+1,
@@ -63,9 +63,9 @@
 //	slot 3:  *Node           -> node at depth 2, base 10.3.0.0/16
 //	slot 4:  skip(depth 3)   -> node at depth 3, base e.g. 10.4.7.0/24
 //
-// Jumps are recognized by the type switch alone, without loading the target
-// node. Only jump edges pay for base and depth, one small object each; the
-// node itself stays the same 160 byte node.
+// The type switch alone recognizes a jump, without loading the target node.
+// Only jump edges need a base and a depth, one small object each. The node
+// itself has 160 bytes.
 //
 // # Placement
 //
@@ -112,9 +112,9 @@
 // match the new prefix. A new node mid is created at depth k, the first
 // depth where the two paths diverge, or where one of the prefixes ends. The
 // old slot content and the new prefix both move below mid, and mid takes
-// the old slot. No intermediate nodes are created, that is the difference
-// to BART, which pushes a colliding leaf down one level at a time and thus
-// builds chains.
+// the old slot. No intermediate nodes are created. The former Table,
+// without path compression, pushed a colliding leaf down one level at a
+// time and so built chains.
 //
 // Split of a leaf, example with two IPv6 host routes:
 //
@@ -130,7 +130,7 @@
 //	                                       └── slot 2: fringe 2001:db8::2/128
 //
 // Both host routes became fringes, because a /128 is stride aligned at depth
-// 15. In BART the same insert creates a chain of 15 nodes.
+// 15. In the former Table the same insert created a chain of 15 nodes.
 //
 // Split of a jump, example:
 //
@@ -188,18 +188,15 @@
 //
 // # Lookup
 //
-// Lookup and Contains are methods of [bart.Table], not of the node: the
-// traversal is written directly in the table method, as in the former
-// table without path compression.
-// A node method would cost a second function call per query, which is not
-// inlinable for generic code and measurably slows down the short queries.
+// Lookup and Contains are methods of [bart.Table], not of the node. A node
+// method would cost a second function call per lookup: for generic code the
+// compiler can't inline it, and short lookups would be measurably slower.
 // That's why this package exports the node fields and the skip accessors.
 //
-// They descend like BART. At a jump they verify the skip base against the
-// address before descending, so every node passed is on the path of the
-// address, and fringe and leaf hits may return at once. Lookup keeps the
-// deepest node whose prefixes cover the octet of its depth, no stack and
-// no backtracking.
+// At a jump they compare the skip base with the address before they
+// descend, so every node passed is on the path of the address, and fringe
+// and leaf hits may return at once. Lookup keeps the deepest node whose
+// prefixes cover the octet of its depth, no stack and no backtracking.
 //
 // # Prefix queries
 //
@@ -255,17 +252,16 @@
 //
 // # Aggregation
 //
-// AggregatePersist works bottom up on the node level. Without values, for
-// Lite.AggregatePersist, as the aggregation of the former Lite: per node,
-// prefixes and slots covered by a prefix of the table are removed with the
-// allot tables, and aligned pairs of sibling prefixes or fringes are merged
-// with BitSet256.AlignedPairs. With values, for Table.AggregatePersist,
-// the same two rules compare values, per pair and per prefix, and a covered
-// prefix or slot is removed only if its cover has an equal value, see
-// aggregateNodeValues for the order of its steps. In both, a node that
-// shrinks to a single entry is replaced in its parent slot by lastEntry, as
-// after a Delete, so the structure stays canonical across jumps, leaves and
-// fringes.
+// AggregatePersist works bottom up, node by node. Without values, for
+// Lite.AggregatePersist, there are two rules: prefixes and slots covered by
+// a prefix of the node are removed with the allot tables, and aligned pairs
+// of sibling prefixes or fringes are merged with BitSet256.AlignedPairs.
+// With values, for Table.AggregatePersist, a pair is merged only if both
+// values are equal, and a covered prefix or slot is removed only if its
+// cover has an equal value, see aggregateNodeValues for the order of the
+// steps. In both, a node that shrinks to a single entry is replaced in its
+// parent slot by lastEntry, as after a Delete, so the structure stays
+// canonical across jumps, leaves and fringes.
 //
 // It copies only the nodes that change, the rest is shared with the
 // original trie. A change below is detected by the returned pointer, so it

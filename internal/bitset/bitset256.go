@@ -1,23 +1,22 @@
 // Copyright (c) 2026 Karl Gaissmaier
 // SPDX-License-Identifier: MIT
 
-// Package bitset provides a compact and efficient implementation of a fixed-length
-// bitset for the range [0..255].
+// Package bitset implements a bitset of fixed length for the values 0..255.
 //
-// This implementation is optimized for internal use in a compressed routing trie
-// and prioritizes minimal allocation, performance, and inlining. It supports
-// constant-time set/test operations, iteration over the set bits (All,
+// It is made for the nodes of the trie: small functions that the compiler
+// can inline, and few allocations. It can set, clear and test a bit in
+// constant time, and it has iteration over the set bits (All,
 // FirstSet, NextSet, NextSetAfter), set operations (And, Or, Xor, Overlaps),
 // the highest bit of an intersection (AndTop, the longest-prefix-match
 // with lpm.LookupTbl) and the population count. The rank of a bit, the
 // position of its item in a sparse array, is computed in package sparse,
 // which keeps a cache for it.
 //
-// Internally, the bitset is represented by four uint64 words, providing
-// fast bit-level access through direct indexing and hardware-accelerated primitives.
+// A bitset is an array of four uint64 words. The operations use package
+// math/bits, which the compiler turns into a few CPU instructions, e.g.
+// POPCNT.
 //
-// For external consumers, the API intentionally avoids dynamic allocation except
-// when explicitly requested (via Bits()).
+// Only Bits allocates memory, and AppendBits if its buffer is too small.
 package bitset
 
 // can inline (*BitSet256).AlignedPairs with cost 54

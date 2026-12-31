@@ -10,27 +10,25 @@ import (
 )
 
 // Lite is a routing table without payload, for IP ACLs (access control
-// lists) and other sets of prefixes with plain true/false answers.
+// lists) and other sets of prefixes where the answer is only yes or no.
 //
-// Lite is a thin wrapper around Table[struct{}]: the same trie with
-// internal path compression, the same performance, with an API without
-// values. Use it when the prefixes are all you need.
+// It is a thin wrapper around Table[struct{}]: the same trie and the same
+// speed, with an API without values. Use it if you only need the prefixes.
 //
 // The zero value is ready to use.
 //
-// A Lite table must not be copied by value; always pass by pointer.
-// Nil pointers as receivers or arguments are forbidden and will panic.
+// Never copy a Lite by value, always pass a pointer. A nil *Lite as
+// receiver or argument is not allowed and panics.
 //
-// The Lite table is safe for concurrent reads, but concurrent reads and
-// writes must be externally synchronized, or use persistent updates: the
-// ...Persist methods and transactions ([Lite.Txn]) return a new table and
-// leave the receiver unchanged, see Persistent updates in [Table]. Don't
-// mix them with the in place updates (Insert, Delete, Modify, Union,
-// Difference) on tables that share nodes, also not for the argument o of
-// Union and Difference.
+// Concurrent reads are safe. If another goroutine writes at the same time,
+// use a lock, or persistent updates: the ...Persist methods and
+// transactions ([Lite.Txn]) return a new table and don't change the old
+// one, see Persistent updates in [Table]. Don't mix them with in place
+// updates (Insert, Delete, Modify, Union, Difference) on tables that share
+// nodes. This also holds for the argument o of Union and Difference.
 //
-// IPv4-mapped IPv6 addresses and prefixes, e.g. ::ffff:192.0.2.0/120, are
-// IPv6 for the table, they are not unmapped. Unmap them before use if they
+// IPv4-mapped IPv6 addresses and prefixes, e.g. ::ffff:192.0.2.0/120, count
+// as IPv6, the table does not unmap them. Unmap them before use if they
 // should match IPv4 prefixes.
 type Lite struct {
 	tbl Table[struct{}]
@@ -354,9 +352,9 @@ func dropSeq2[T any](seq2 iter.Seq2[netip.Prefix, T]) iter.Seq[netip.Prefix] {
 
 // ---- transactions ----
 
-// LiteTxn is a transaction on a [Lite] table, see [Txn] for the
-// semantics: many updates, each node copied at most once, Commit returns
-// the new table, the original stays unchanged.
+// LiteTxn is a transaction on a [Lite], it works like [Txn]: many updates,
+// each node copied at most once. Commit returns the new table, the original
+// stays unchanged.
 type LiteTxn struct {
 	tx *Txn[struct{}]
 }

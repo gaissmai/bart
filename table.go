@@ -17,16 +17,15 @@ import (
 	"github.com/gaissmai/bart/internal/value"
 )
 
-// Table is an IPv4 and IPv6 routing table with payload T.
+// Table is an IPv4 and IPv6 routing table with a payload of type T.
 //
 // It is a BART multibit trie with 8-bit strides, leaf and fringe
 // compression, and internal path compression: a node may hang directly
-// below an ancestor several levels up, the skipped octets are stored on
-// the edge. Long common paths, e.g. IPv6 host routes that differ only in
-// the last octets, don't create chains of nodes. There are never more
-// nodes than prefixes, independent of the prefix distribution. The
-// structure is canonical: it depends only on the stored prefixes, not on
-// the order of inserts and deletes.
+// below an ancestor several levels up, the edge stores the octets in
+// between. So long common paths, e.g. of IPv6 host routes that differ only
+// in the last octets, don't create chains of nodes. There are never more
+// nodes than prefixes, whatever the prefixes are. The structure depends
+// only on the stored prefixes, not on the order of inserts and deletes.
 //
 // The methods by purpose:
 //
@@ -38,33 +37,33 @@ import (
 //	exact match          Get
 //	longest prefix match Contains, Lookup, LookupPrefix, LookupPrefixLPM
 //	related prefixes     Supernets, Subnets, OverlapsPrefix
-//	two tables           Overlaps, Equal, Union
+//	two tables           Overlaps, Equal, Union, Difference
 //	all prefixes         All, AllSorted, Size, Fprint, String
 //	copy                 Clone, Freeze for an immutable one
 //
 // The zero value is ready to use.
 //
-// A Table must not be copied by value; always pass by pointer, see Copies
-// below. Nil pointers as receivers are forbidden and will panic.
+// Never copy a Table by value, always pass a pointer, see Copies below. A
+// nil *Table as receiver or argument is not allowed and panics.
 //
-// The Table is safe for concurrent reads, but concurrent reads and writes
-// must be externally synchronized, or use persistent updates.
+// Concurrent reads are safe. If another goroutine writes at the same time,
+// use a lock, or persistent updates.
 //
-// IPv4-mapped IPv6 addresses and prefixes, e.g. ::ffff:192.0.2.0/120, are
-// IPv6 for the table, they are not unmapped. Unmap them before use if they
+// IPv4-mapped IPv6 addresses and prefixes, e.g. ::ffff:192.0.2.0/120, count
+// as IPv6, the table does not unmap them. Unmap them before use if they
 // should match IPv4 prefixes.
 //
 // # Persistent updates
 //
 // InsertPersist, DeletePersist and ModifyPersist don't change the table,
 // they return a new one. The new table copies only the nodes on the path
-// of the prefix and shares everything else with the old one, so an update
-// costs a few allocations, independent of the table size. Old versions
-// stay valid and unchanged as long as they are referenced.
+// of the prefix and shares all others with the old one. So an update needs
+// only a few allocations, no matter how large the table is. The old
+// versions stay valid and unchanged for as long as you use them.
 //
-// This allows lock-free readers with a single writer, e.g. in a routing
-// daemon: the writer publishes each new version atomically, readers use
-// whatever version they loaded.
+// With one writer, the readers need no locks, e.g. in a routing daemon: the
+// writer publishes each new version atomically, and every reader uses the
+// version it has loaded.
 //
 //	var current atomic.Pointer[bart.Table[Route]]
 //	current.Store(new(bart.Table[Route]))
@@ -79,52 +78,48 @@ import (
 // pointer, slice or map, never change a stored value in place, neither one
 // returned by Get or Lookup nor the old value in a Modify callback; store a
 // new value instead. Values without pointers, e.g. int or a plain struct,
-// are copied anyway and need no care. A Clone method on T is not required
-// for this; it is only used by [Table.Clone].
+// need no care, you always get a copy. T needs no Clone method for this,
+// only [Table.Clone] uses it.
 //
 // Don't mix persistent updates or transactions with in place updates
 // (Insert, Delete, Modify, Union, Difference) on versions that share nodes:
-// an in place update would change the other versions. This holds for the
-// argument of Union and Difference too: t.Union(o) and t.Difference(o)
-// with an o that shares nodes with t, e.g. o from a persistent update of
-// t, give wrong results, corrupt o and may panic.
+// an in place update would change the other versions too. This also holds
+// for the argument o of t.Union(o) and t.Difference(o): if o shares nodes
+// with t, e.g. because it comes from a persistent update of t, the result
+// is wrong, o is corrupted, and the call may panic.
 //
 // # Copies
 //
-// A copy of a Table by value shares all nodes with the original, but
-// counts the prefixes separately. An in place update of one of them
-// (Insert, Delete, Modify, Union, Difference) changes the nodes of the
-// other too, and
-// the sizes no longer match the content. To get an independent copy, use
-// [Table.Clone]; to get a new version, use the persistent methods or
+// A copy of a Table by value shares all nodes with the original, but each
+// of the two counts its prefixes on its own. An in place update (Insert,
+// Delete, Modify, Union, Difference) of one changes the nodes of the other
+// too, and the sizes no longer match the content. For an independent copy
+// use [Table.Clone], for a new version the persistent methods or
 // [Table.Txn].
 //
 // Two checks catch copies:
 //
-//   - At compile time, go vet's copylocks check reports a copy, because a
-//     Table contains a zero-length sync.Mutex array.
-//   - At run time, the in place updates panic on a copy, see below.
+//   - go vet reports a copy: its copylocks check finds the zero-length
+//     sync.Mutex array in the Table.
+//   - At run time, the in place updates panic on a copy.
 //
 // For the run time check, the first in place update stores the address of
 // the Table in the Table itself, and every later one compares it with its
-// receiver. A copy by value copies that field too, but lies at another
-// address, so an in place update of the copy finds an address that is not
-// its own:
+// receiver. A copy has the same address stored, but lies at another one:
 //
 //	original  at 0xc000100000, stored 0xc000100000: equal, ok
 //	copy      at 0xc000200000, stored 0xc000100000: different, panic
 //
-// The original stays usable, only updates of the copy are blocked. Reading
-// a copy and the persistent methods on it are harmless, they don't change
-// the table, and are not checked; Lookup and Contains stay as fast as they
+// The original stays usable, only updates of the copy panic. Reading a copy
+// and the persistent methods on it don't change the table, so they are
+// harmless and not checked, and Lookup and Contains stay as fast as they
 // are. The check costs one comparison of two pointers per in place update.
-// A Lite contains its Table by value, so a copied Lite is caught the same
-// way.
+// A copied Lite is found the same way, it contains its Table by value.
 //
 // The address is stored at the first update, not when the Table is made,
 // because the zero value must be ready to use. So a copy made before the
-// first in place update is not caught: both get their own address then.
-// The same technique protects strings.Builder in the standard library.
+// first in place update is not found: each of the two then stores its own
+// address. strings.Builder in the standard library uses the same technique.
 type Table[T any] struct {
 	// used by -copylocks checker from `go vet`.
 	_ [0]sync.Mutex
@@ -242,7 +237,7 @@ func (t *Table[T]) Get(pfx netip.Prefix) (val T, exists bool) {
 	return t.root(pfx.Addr().Is4()).Get(pfx)
 }
 
-// Op is the decision of a Modify callback, what to do with the prefix.
+// Op tells Modify what to do with the prefix, the callback returns it.
 type Op int
 
 const (

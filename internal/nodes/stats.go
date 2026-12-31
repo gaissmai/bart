@@ -20,7 +20,7 @@ const entryBuckets = 9
 // documentation. Per depth arrays are indexed by the depth of the node;
 // leaves and fringes count at the depth of the node whose slot holds them.
 type Stats struct {
-	// ---- 1. basic counts, as in BART, plus skips ----
+	// ---- 1. basic counts ----
 
 	Nodes    int // all nodes, including the root
 	Prefixes int // prefixes in the prefix tables

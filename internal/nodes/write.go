@@ -295,9 +295,9 @@ func (w *writer[T]) insertFrom(n *Node[T], d int, pfx netip.Prefix, val T) (exis
 			//    there. A bound for the reader, not a case.
 			// Also k > d: both share the slot octet d.
 			//
-			// This is the decisive difference to BART: BART pushes the leaf
-			// down one level and loops, which builds a chain of nodes for
-			// every common octet. Here the split lands directly at depth k.
+			// The split lands directly at depth k. The former Table, without
+			// path compression, pushed the leaf down one level at a time and
+			// built a chain, one node for every common octet.
 			la := ToU128(kid.Prefix().Addr())
 			k := min(commonOctets(a, la), strideCount, kid.Prefix().Bits()>>3, maxDepth) // k > d
 			mid := w.newNode()

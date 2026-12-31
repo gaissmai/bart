@@ -1,34 +1,26 @@
 // Copyright (c) 2026 Karl Gaissmaier
 // SPDX-License-Identifier: MIT
 
-// Package value provides runtime utilities for working with generic type
-// parameters as payload values in bart data structures.
-//
-// The package offers three main categories of utilities:
+// Package value has the helpers for the payload type T of the tables.
 //
 // # T as type struct{} Detection
 //
-// IsEmptyStruct[T] detects whether a type parameter T is a `struct{}`. These
-// types carry no information in their values. Omitting them from dumps
-// and prints reduces line noise and improves readability.
+// IsEmptyStruct[T] reports whether T is `struct{}`. Such values carry no
+// information, dumps and prints leave them out.
 //
 // # Value Equality
 //
-// The [Equal] function enables custom equality logic for payload values,
-// used by Table.Equal and AggregatePersist. When T implements an
-// `Equal(T) bool` method, [Equal] uses that implementation. The decision is
+// [Equal] compares two values, for Table.Equal and AggregatePersist: with
+// the method `Equal(T) bool` if T has it, otherwise with ==. The decision is
 // made on the type T, as for Clone, not on the dynamic type of a value: for
 // an interface type T, e.g. any, it is always ==.
 //
 // # Value Cloning
 //
-// The [CloneFnFactory] supports deep copies of payload values. When T
-// implements a `Clone() T` method, Table.Clone uses the generated clone
-// function to copy the values. Only Table.Clone does: persistent updates,
-// transactions and Union never clone, the versions of a table share their
-// values.
-//
-// This is an internal package used by the bart data structure implementation.
+// If T has a method `Clone() T`, [CloneFnFactory] returns a function that
+// calls it, and Table.Clone copies the values with it. Only Table.Clone
+// does: persistent updates, transactions and Union never clone, the
+// versions of a table share their values.
 package value
 
 // IsEmptyStruct reports whether type T is the unnamed empty struct type `struct{}`.

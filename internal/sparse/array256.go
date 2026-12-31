@@ -1,25 +1,18 @@
 // Copyright (c) 2026 Karl Gaissmaier
 // SPDX-License-Identifier: MIT
 
-// Package sparse provides a compact and efficient sparse array
-// implementation for addressable key ranges from [0..255].
+// Package sparse implements a sparse array for the keys 0..255.
 //
-// It is optimized for use in radix tries and lookup structures
-// where only a small subset of possible keys contain actual data.
+// It is made for the nodes of a trie, where most keys have no data.
 //
-// Internally, an Array256 combines a fixed-size BitSet256 with
-// a compact packed items slice. The bitset tracks which key slots
-// are occupied, while the items slice stores the associated payloads.
-// The position of a payload in items is the number of set bits below
-// its key, the rank. To keep this mapping cheap, the Array256 carries a
-// tiny rank cache with the cumulative popcounts of the bitset words, so
+// An Array256 is a BitSet256 and a dense slice of items. The bitset says
+// which keys are occupied, the slice has only their items. The position of
+// an item in the slice is the number of set bits below its key, the rank.
+// A small rank cache has the cumulative popcounts of the bitset words, so
 // that a rank needs one popcount instead of four.
 //
 // Lookup is O(1). Insertion and deletion are O(1) for the bitset and the
-// rank cache and O(n) only for shifting the items in items.
-//
-// This module avoids memory allocations where possible and provides
-// predictable performance even under heavy insert/delete workloads.
+// rank cache, and O(n) for shifting the items.
 package sparse
 
 import (
